@@ -5,8 +5,7 @@
   "build": {
     "beforeDevCommand": "",
     "beforeBuildCommand": "",
-    "devUrl": null,
-    "frontendDist": "../simple-ui"
+    "devUrl": "http://localhost:3000"
   },
   "app": {
     "windows": [
