@@ -37,7 +37,7 @@ GameStringer is an advanced system for automatic and manual video game translati
 - **File formats**: CSV, JSON, XML, PO/POT, YAML, TXT, SRT, VTT, ASS/SSA and others
 - **AI Providers**: Claude, Gemini, GPT, DeepSeek, Mistral, Groq, Ollama, **Qwen 3**, **NLLB-200** (18+ providers)
 - **Languages**: 200+ supported languages (with NLLB-200)
-- **Multilingual UI**: IT, EN, ES, FR, DE, JA, ZH
+- **Multilingual UI**: IT, EN, ES, FR, DE, JA, ZH, KO, PT, RU, PL (11 languages)
 - **Gaming Stores**: Steam, Epic Games, GOG, Origin, Battle.net, Ubisoft, itch.io, Amazon Games
 - **NEW v1.0.5**: Voice Clone Studio, VR Text Overlay, Quality Gates, Player Feedback
 - **NEW v1.0.6**: Qwen 3 (Asian languages), NLLB-200 (200 languages), bug fixes
@@ -935,4 +935,4 @@ Each translated row now shows visual quality indicators:
 
 ---
 
-*GameStringer v1.4.0 - Guide updated 13/02/2026*
+*GameStringer v1.4.1 - Guide updated 02/03/2026*
