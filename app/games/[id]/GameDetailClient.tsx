@@ -30,8 +30,18 @@ import AudioPatcher from '@/components/audio-patcher';
 export default function GameDetailPage() {
   const params = useParams();
   const router = useRouter();
-  const gameId = params.id as string;
   const { t, language } = useTranslation();
+  
+  // Read gameId from path params (dev) or query params (Tauri static export)
+  const [gameId, setGameId] = useState<string>(params.id as string || '');
+  
+  useEffect(() => {
+    if (!gameId) {
+      const urlParams = new URLSearchParams(window.location.search);
+      const qId = urlParams.get('id');
+      if (qId) setGameId(qId);
+    }
+  }, [gameId]);
   
   const [game, setGame] = useState<any>(null);
   const [translations, setTranslations] = useState<any[]>([]);
