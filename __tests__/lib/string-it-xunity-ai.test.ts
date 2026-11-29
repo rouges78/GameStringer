@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 
-import { runXUnityAiTranslation, labelLimit, labelThreshold, type XUnityAiDeps, type XUnityEntry } from '@/lib/string-it/xunity-ai';
+import { runXUnityAiTranslation, labelLimit, labelThreshold, mergeSplitTags, type XUnityAiDeps, type XUnityEntry } from '@/lib/string-it/xunity-ai';
 
 const CAPTURED: XUnityEntry[] = [
   { original: 'New Game', translated: 'Nieuw spel', line_number: 1 },
@@ -382,6 +382,41 @@ describe('ritraduzione AI dei testi catturati da XUnity', () => {
       const out = await runXUnityAiTranslation({ ...base, translate, deps: d });
 
       expect(out).toMatchObject({ status: 'done', changed: 100, failed: 900, stopped: true });
+    });
+  });
+  describe('tag spezzati', () => {
+    // Dai pensieri del protagonista di The Séance of Blake Manor.
+    const G = '<color=#929292>';
+    it('riunisce i tag chiusi e riaperti uguali', () => {
+      expect(mergeSplitTags(`${G}<i>She arrived in Lisbon in Ju</i></color>${G}<i>ne</i></color>${G}<i>. She then</i></color>`))
+        .toBe(`${G}<i>She arrived in Lisbon in June. She then</i></color>`);
+      expect(mergeSplitTags(`${G}<i>they </i></color>${G}<i><b>can't</b></i></color>${G}<i> be</i></color>`))
+        .toBe(`${G}<i>they <b>can't</b> be</i></color>`);
+    });
+
+    it('lascia stare tag diversi, testo in mezzo e tag senza chiusura', () => {
+      const cases = [
+        `${G}<i>a</i></color><color=#ff0000><i>b</i></color>`,
+        '<i>a</i> <i>b</i>',
+        '<b>[</b> <b>TELL HIM THE TRUTH</b>',
+        '<i><sprite index=6 tint=1>a</i>',
+        'Plain text',
+      ];
+      for (const c of cases) expect(mergeSplitTags(c)).toBe(c);
+      expect(mergeSplitTags('<b>[</b><b> TELL</b>')).toBe('<b>[ TELL</b>');
+    });
+
+    it('manda al modello il testo riunito e scrive la riga sotto l\'originale', async () => {
+      const original = `${G}<i>What is... Is </i></color>${G}<i>that</i></color>`;
+      const d = deps({ readCaptured: async () => [], scriptTexts: async () => [original] });
+      const translate = vi.fn(async (texts: string[]) => texts.map(() => `${G}<i>Cos'è... È quello</i></color>`));
+      const out = await runXUnityAiTranslation({ ...base, translate, deps: d });
+
+      expect(translate.mock.calls[0][0]).toEqual([`${G}<i>What is... Is that</i></color>`]);
+      expect(d.write.mock.calls.at(-1)![3]).toEqual([
+        { original, translated: `${G}<i>Cos'è... È quello</i></color>`, line_number: 0 },
+      ]);
+      expect(out).toMatchObject({ status: 'done', changed: 1 });
     });
   });
 });

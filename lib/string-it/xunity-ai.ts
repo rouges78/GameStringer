@@ -122,6 +122,9 @@ export async function runXUnityAiTranslation(options: XUnityAiOptions): Promise<
   // `texts` tiene l'ordine di `all`: prima le catture, poi i testi dei file.
   const bulk = new Set(fromScript);
   const capturedCount = texts.filter(t => !bulk.has(t)).length;
+  // Al modello va il testo coi tag spezzati riuniti; la riga del file resta
+  // quella originale, perché XUnity la cerca così com'è.
+  const sources = texts.map(mergeSplitTags);
 
   // A gruppi nell'ordine di cattura, che segue lo schermo: ogni gruppo va al
   // modello con i suoi testi come contesto. Da soli, una stringa alla volta,
@@ -140,7 +143,7 @@ export async function runXUnityAiTranslation(options: XUnityAiOptions): Promise<
     const entries: XUnityEntry[] = unchanged.map(original => ({ original, translated: original, line_number: 0 }));
     texts.forEach((original, i) => {
       const translated = results[i]?.trim();
-      if (translated && translated !== original.trim() && sameMarkup(original, translated)) {
+      if (translated && translated !== original.trim() && translated !== sources[i].trim() && sameMarkup(sources[i], translated)) {
         entries.push({ original, translated, line_number: 0 });
       }
     });
@@ -156,7 +159,7 @@ export async function runXUnityAiTranslation(options: XUnityAiOptions): Promise<
   // Un gruppo non mescola catture e testi dei file, che si traducono senza critico.
   for (let start = 0, end = 0, chunkNo = 1; start < texts.length; start = end, chunkNo++) {
     end = Math.min(start + CHUNK, start < capturedCount ? capturedCount : texts.length);
-    const chunk = texts.slice(start, end);
+    const chunk = sources.slice(start, end);
     const context = neighborsContext(chunk);
     chunk.forEach(() => contexts.push(context));
     try {
@@ -197,9 +200,9 @@ export async function runXUnityAiTranslation(options: XUnityAiOptions): Promise<
   // Blake Manor «Press {InteractionA}» usciva giusto due volte su quattro.
   for (let i = 0; i < texts.length; i++) {
     const t = results[i]?.trim();
-    if (!t || t === texts[i].trim() || sameMarkup(texts[i], t)) continue;
+    if (!t || t === sources[i].trim() || sameMarkup(sources[i], t)) continue;
     try {
-      [results[i]] = await translate([texts[i]], contexts[i], i >= capturedCount);
+      [results[i]] = await translate([sources[i]], contexts[i], i >= capturedCount);
     } catch {
       // resta la prima, che il controllo sotto scarta
     }
@@ -244,14 +247,14 @@ async function shortenLongLabels(entries: XUnityEntry[], translate: XUnityAiOpti
     let s: string | undefined;
     try {
       [s] = (await translate(
-        [e.original],
+        [mergeSplitTags(e.original)],
         `Short UI label (menu tab, button or settings row) in a fixed-width slot. The translation "${e.translated}" is too long: shorten it to at most ${labelLimit(e.original)} characters by removing its least important words. Keep the remaining words exactly as they are; do not abbreviate or add new words.`,
       )).map(t => t?.trim());
     } catch {
       continue; // resta la prima traduzione
     }
     if (
-      s && s !== e.original.trim() && sameMarkup(e.original, s)
+      s && s !== e.original.trim() && sameMarkup(mergeSplitTags(e.original), s)
       && visible(s).length < current && visible(s).length <= labelThreshold(e.original)
       && words(s).every(w => words(e.translated).includes(w))
     ) {
@@ -291,6 +294,45 @@ const MARKUP = /<[^<>]+>|\{[^{}]+\}/g;
 
 function hasWords(text: string): boolean {
   return /\p{L}/u.test(text.replace(MARKUP, ''));
+}
+
+/**
+ * Riunisce i tag che il testo chiude e riapre uguali subito dopo:
+ * `<color=#929292><i>a </i></color><color=#929292><i>means</i></color>`
+ * diventa `<color=#929292><i>a means</i></color>`, che a schermo è identico.
+ * Su Blake Manor 173 pensieri del protagonista erano spezzati così a ogni
+ * frammento: il modello non rimetteva tutti i pezzi e il controllo dei tag
+ * scartava la traduzione, che restava in inglese. Se i tag non si chiudono in
+ * ordine (o c'è un tag senza chiusura, come `<sprite>`), il testo resta com'è.
+ */
+export function mergeSplitTags(text: string): string {
+  if (!text.includes('</')) return text;
+  const tokens = text.split(/(<[^<>]+>)/).filter(t => t !== '');
+  const isClose = (t: string) => /^<\/[^<>]+>$/.test(t);
+  const isOpen = (t: string) => /^<[^/<>][^<>]*>$/.test(t);
+  const name = (t: string) => (t.replace(/^<\/?/, '').match(/^[a-z]+/i)?.[0] ?? '').toLowerCase();
+  const out: string[] = [];
+  const open: string[] = [];
+  for (let i = 0; i < tokens.length;) {
+    if (!isClose(tokens[i])) {
+      if (isOpen(tokens[i])) open.push(tokens[i]);
+      out.push(tokens[i++]);
+      continue;
+    }
+    const closes: string[] = [];
+    while (i < tokens.length && isClose(tokens[i])) closes.push(tokens[i++]);
+    const reopens: string[] = [];
+    while (i < tokens.length && isOpen(tokens[i])) reopens.push(tokens[i++]);
+    if (closes.length > open.length) return text;
+    const closed = open.splice(open.length - closes.length); // dal più esterno
+    if (closes.some((c, k) => name(c) !== name(closed[closed.length - 1 - k]))) return text;
+    // I tag più esterni riaperti identici non si chiudono affatto.
+    let same = 0;
+    while (same < closed.length && same < reopens.length && reopens[same] === closed[same]) same++;
+    out.push(...closes.slice(0, closes.length - same), ...reopens.slice(same));
+    open.push(...closed.slice(0, same), ...reopens.slice(same));
+  }
+  return out.join('');
 }
 
 /** Coppie di tag senza niente dentro: `<color=#b17e0f></color>`. */

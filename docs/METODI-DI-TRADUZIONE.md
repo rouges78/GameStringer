@@ -1231,6 +1231,24 @@ pausa dura 5 minuti). Se i traduttori non tornano si ferma, e la pagina dice
 di premere di nuovo String it. Inoltre una traduzione riuscita ora azzera la
 scala delle pause (`clearProviderFailures`).
 
+Seconda corsa con la correzione (29/11/2026, ~18:20–23:07): 20.917 testi su
+21.640 nel file (96,7%), arrivata fino all'ultimo indice. Ollama ha dato 110
+errori 500 in quelle ore (69 tra le 20 e le 21), senza fermare il passo. Dei
+723 mancanti, 417 hanno tag: 173 sono righe col tag spezzato a ogni pezzo
+(`<color=#929292><i>a </i></color><color=#929292><i>means…`), dove il modello
+non rimette i tag uguali e il controllo scarta la risposta. Molti dei 277
+senza tag sono nomi propri e nomi di tipo .NET (`UnityEngine.CanvasGroup,
+UnityEngine`) che tornano uguali e vanno bene così.
+
+Correzione per i tag spezzati (`mergeSplitTags` in `xunity-ai.ts`): prima di
+mandare il testo al modello, i tag chiusi e riaperti identici subito dopo si
+riuniscono (`…Ju</i></color><color=#929292><i>ne` → `…June`). A schermo il
+testo è lo stesso. La riga del file resta sotto la chiave originale, perché
+XUnity la cerca così com'è, e il controllo dei tag confronta la traduzione col
+testo riunito. Se i tag non si chiudono in ordine, o c'è un tag senza
+chiusura come `<sprite>`, il testo resta com'è. Dei 723 mancanti, 162 cambiano.
+Non ancora rilanciato sul gioco.
+
 Qualità sul campione: buona sui dialoghi. Il registro però cambia da una
 riga all'altra, «Sei molto occupato, signore?» accanto a «Che ne pensa?»: in
 un gioco del 1897 ci vorrebbe il Lei.
