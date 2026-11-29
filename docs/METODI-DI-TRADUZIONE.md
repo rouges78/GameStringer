@@ -1247,7 +1247,24 @@ testo è lo stesso. La riga del file resta sotto la chiave originale, perché
 XUnity la cerca così com'è, e il controllo dei tag confronta la traduzione col
 testo riunito. Se i tag non si chiudono in ordine, o c'è un tag senza
 chiusura come `<sprite>`, il testo resta com'è. Dei 723 mancanti, 162 cambiano.
-Non ancora rilanciato sul gioco.
+Rilanciato sul gioco (29/11/2026, ~23:18–23:35): 21.168 testi su 21.640
+(97,8%). Dei 162, 144 sono entrati; gli altri ~107 recuperati erano testi
+riusciti al secondo tentativo. Restano 472 mancanti: 190 con tag, 282 senza
+(nomi propri e nomi di tipo). Difetto rimasto, anche nei testi non riuniti:
+a volte il modello chiude i tag troppo presto e il resto della frase esce dal
+grigio corsivo («…Henry Blake</i></color>, erede spodestato…»). Il controllo
+guarda solo che i tag siano gli stessi, non dove stanno.
+
+Correzione: per ogni tag si misura quanta parte delle lettere del testo copre,
+in proporzione. Se tra originale (riunito) e traduzione la differenza supera
+0,4, la traduzione è scartata (`spanShift` in `xunity-ai.ts`). Sulle 3.777
+righe con tag del file la soglia ne prende 10, tutte rotte («È lei <i>, non è
+vero? …</i>»). Già a 0,3 prende traduzioni giuste: «<color><i>resurrectix</i></color>»
+diventa «<color><i>simboli di resurrezione druidica</i></color>» e il tag si
+allarga. La stima di ~260 righe fatta prima era sbagliata per eccesso. Le
+righe già nel nostro file che il controllo di oggi scarta si rifanno al clic
+dopo; se la nuova traduzione fallisce resta quella vecchia. Non ancora
+rilanciato sul gioco.
 
 Qualità sul campione: buona sui dialoghi. Il registro però cambia da una
 riga all'altra, «Sei molto occupato, signore?» accanto a «Che ne pensa?»: in

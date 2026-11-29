@@ -418,5 +418,32 @@ describe('ritraduzione AI dei testi catturati da XUnity', () => {
       ]);
       expect(out).toMatchObject({ status: 'done', changed: 1 });
     });
+
+    it('scarta una traduzione che chiude i tag troppo presto, e rifà quella già nel file', async () => {
+      const original = `${G}<i>Simon Coventry is really Henry Blake, ousted heir of the Blake title.</i></color>`;
+      const early = `${G}<i>Simon Coventry è in realtà Henry Blake</i></color>, erede spodestato del titolo dei Blake.`;
+      const good = `${G}<i>Simon Coventry è in realtà Henry Blake, erede spodestato del titolo dei Blake.</i></color>`;
+      const d = deps({
+        readCaptured: async () => [],
+        scriptTexts: async () => [original],
+        readOwn: async () => [{ original, translated: early, line_number: 1 }],
+      });
+      const translate = vi.fn()
+        .mockResolvedValueOnce([early])
+        .mockResolvedValueOnce([good]);
+      const out = await runXUnityAiTranslation({ ...base, translate, deps: d });
+
+      expect(translate).toHaveBeenCalledTimes(2);
+      expect(d.write.mock.calls.at(-1)![3]).toEqual([{ original, translated: good, line_number: 0 }]);
+      expect(out).toMatchObject({ status: 'done', changed: 1 });
+    });
+
+    it('un termine tradotto in più parole può allargare il suo tag', async () => {
+      const original = '<i>Look up the </i><color=#FFA61A><i>resurrectix</i></color><i>.</i>';
+      const translated = '<i>Cerca i </i><color=#FFA61A><i>simboli di resurrezione druidica</i></color><i>.</i>';
+      const d = deps({ readCaptured: async () => [], scriptTexts: async () => [original] });
+      const out = await runXUnityAiTranslation({ ...base, translate: async () => [translated], deps: d });
+      expect(out).toMatchObject({ status: 'done', changed: 1 });
+    });
   });
 });

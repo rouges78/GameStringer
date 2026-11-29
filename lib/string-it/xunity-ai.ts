@@ -102,7 +102,9 @@ export async function runXUnityAiTranslation(options: XUnityAiOptions): Promise<
   // Si ritraduce anche ciò che Google ha già tradotto: è il motivo del passo.
   const capturedTexts = Array.from(new Set(captured.map(e => e.original).filter(t => t.trim() !== '')));
   const seen = new Set(capturedTexts); // `script` arriva già senza doppioni
-  const fromScript = script.filter(t => t.trim() !== '' && !seen.has(t) && !own.has(t));
+  // Una riga già nostra che il controllo dei tag di oggi scarterebbe si rifà.
+  const done = (t: string) => own.has(t) && sameMarkup(mergeSplitTags(t), own.get(t)!);
+  const fromScript = script.filter(t => t.trim() !== '' && !seen.has(t) && !done(t));
   const all = [...capturedTexts, ...fromScript];
   if (all.length === 0 && own.size === 0) return { status: 'no-captures' };
 
@@ -349,5 +351,53 @@ function sameMarkup(original: string, translated: string): boolean {
   // Stessi tag non basta: su Blake Manor l'AI ha portato "Mindmap" fuori dal
   // suo <color>, lasciandolo vuoto.
   return tags(original) === tags(translated) && empty(translated) <= empty(original)
-    && brackets(original) === brackets(translated);
+    && brackets(original) === brackets(translated) && spanShift(original, translated) <= MAX_SPAN_SHIFT;
+}
+
+/**
+ * Stessi tag non basta nemmeno: su Blake Manor il modello ha chiuso il grigio
+ * corsivo dopo tre parole («…Henry Blake</i></color>, erede spodestato…») e il
+ * resto del pensiero usciva in testo normale. Per ogni tag si guarda quanta
+ * parte del testo copre, in proporzione; oltre 0,4 di differenza la traduzione
+ * è scartata. Sulle 3.777 righe con tag del file di Blake Manor la soglia
+ * prende 10 righe, tutte rotte; più in basso (0,3) comincia a prendere
+ * traduzioni giuste, perché un termine tradotto in più parole allarga il suo tag.
+ */
+const MAX_SPAN_SHIFT = 0.4;
+/** Tag che non si chiudono: non coprono testo. */
+const VOID_TAGS = new Set(['sprite', 'br', 'space', 'page']);
+
+function spanShift(original: string, translated: string): number {
+  const a = tagCoverage(original);
+  const b = tagCoverage(translated);
+  if (a.total === 0 || b.total === 0) return 0;
+  let max = 0;
+  for (const tag of new Set([...a.covered.keys(), ...b.covered.keys()])) {
+    max = Math.max(max, Math.abs((a.covered.get(tag) ?? 0) / a.total - (b.covered.get(tag) ?? 0) / b.total));
+  }
+  return max;
+}
+
+/** Lettere e cifre del testo, in tutto e dentro ciascun tag (per nome). */
+function tagCoverage(text: string): { covered: Map<string, number>; total: number } {
+  const open: string[] = [];
+  const covered = new Map<string, number>();
+  let total = 0;
+  for (const part of text.split(/(<[^<>]+>)/)) {
+    const tag = /^<(\/?)([a-z]+)[^<>]*>$/i.exec(part);
+    if (tag) {
+      const name = tag[2].toLowerCase();
+      if (tag[1]) {
+        const at = open.lastIndexOf(name);
+        if (at >= 0) open.splice(at, 1);
+      } else if (!VOID_TAGS.has(name)) {
+        open.push(name);
+      }
+      continue;
+    }
+    const letters = (part.match(/[\p{L}\p{N}]/gu) ?? []).length;
+    total += letters;
+    for (const name of new Set(open)) covered.set(name, (covered.get(name) ?? 0) + letters);
+  }
+  return { covered, total };
 }
