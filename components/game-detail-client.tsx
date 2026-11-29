@@ -2924,16 +2924,25 @@ export default function GameDetailPage() {
         const xuStatus = await invoke<{ bepinex_installed: boolean; translation_dir_exists: boolean; captured_strings: number }>(
           'get_translation_status', { gamePath: game.installPath, lang: xuLang, gameName: xuGameName },
         ).catch(() => null);
-        if (xuStatus?.bepinex_installed && xuStatus.translation_dir_exists) {
+        // Passo AI: ritraduce le catture e traduce in anticipo i testi dei
+        // file del gioco. Gira anche subito dopo l'installazione, perché i
+        // testi dei file non aspettano che si giochi.
+        const xuPath = game.installPath;
+        const runXUnityAiStep = async () => {
           const stepLabel = `🧠 ${t('stringItPlan.xunityAiStep')}`;
           setAutoTranslateSteps([{ label: stepLabel, status: 'running' }]);
           const outcome = await runXUnityAiTranslation({
-            gamePath: game.installPath,
+            gamePath: xuPath,
             lang: xuLang,
             gameName: xuGameName,
-            translate: async (texts, context) => {
+            translate: async (texts, context, bulk) => {
               const res = await translateWithFallbackBatched(
-                { texts, context, targetLanguage: tgt, sourceLanguage: 'en', gameId: game.id || game.appid?.toString() || gameId },
+                {
+                  texts, context, targetLanguage: tgt, sourceLanguage: 'en', gameId: game.id || game.appid?.toString() || gameId,
+                  // Testi dei file del gioco: su Blake Manor il critico prendeva
+                  // il 73% del tempo, ~20 ore per 21.500 testi.
+                  ...(bulk ? { reflection: 'off' as const } : {}),
+                },
                 20,
               );
               return res.success ? res.translations : texts.map(() => null);
@@ -2961,6 +2970,9 @@ export default function GameDetailPage() {
             setAutoTranslateError(msg);
             runToast.error(msg);
           }
+        };
+        if (xuStatus?.bepinex_installed && xuStatus.translation_dir_exists) {
+          await runXUnityAiStep();
           setAutoTranslateBusy(false);
           setAutoTranslateProgress('');
           autoTranslateRunningRef.current = false;
@@ -2982,6 +2994,7 @@ export default function GameDetailPage() {
           if (ok) {
             setAutoTranslateSteps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'done', detail: `${t('heroJob.unityRouteDone')} ${t('stringItPlan.xunityAiNext')}` }]);
             runToast.success(t('heroJob.unityRouteDone'));
+            await runXUnityAiStep();
           } else {
             setAutoTranslateSteps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'error', detail: t('heroJob.unityRouteFail') }]);
             setAutoTranslateError(t('heroJob.unityRouteFail'));
@@ -3736,12 +3749,19 @@ export default function GameDetailPage() {
         return;
       }
 
-      // 4. Scrivi file di traduzione statica
+      // 4. Scrivi file di traduzione statica, sopra quello che c'è già: il
+      // file è lo stesso di String it, che può contenere ore di
+      // pre-traduzione. Le righe nuove dell'AI vincono, quelle di String it
+      // vincono su Google.
+      const own = await invoke<CapturedEntry[]>('read_translation_file', { gamePath: game.installPath, lang, gameName })
+        .catch((): CapturedEntry[] => []);
+      const merged = new Map<string, CapturedEntry>();
+      for (const e of [...alreadyTranslated, ...own, ...translated.slice(alreadyTranslated.length)]) merged.set(e.original, e);
       const resultPath = await invoke<string>('write_translation_file', {
         gamePath: game.installPath,
         lang,
         gameName,
-        entries: translated,
+        entries: Array.from(merged.values()),
       });
 
       if (fallitiOra > 0) {

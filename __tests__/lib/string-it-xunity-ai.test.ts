@@ -13,6 +13,8 @@ const CAPTURED: XUnityEntry[] = [
 function deps(over: Partial<XUnityAiDeps> = {}) {
   return {
     readCaptured: vi.fn(async () => CAPTURED),
+    readOwn: vi.fn(async (): Promise<XUnityEntry[]> => []),
+    scriptTexts: vi.fn(async (): Promise<string[]> => []),
     write: vi.fn(async () => 'C:/game/BepInEx/Translation/nl/Text/Game.txt'),
     ...over,
   };
@@ -29,7 +31,7 @@ describe('ritraduzione AI dei testi catturati da XUnity', () => {
     const translate = vi.fn(translateAll);
     const out = await runXUnityAiTranslation({ ...base, translate, deps: d });
 
-    expect(translate).toHaveBeenCalledWith(['New Game', 'Options', 'Quit'], expect.stringContaining('"Options"'));
+    expect(translate).toHaveBeenCalledWith(['New Game', 'Options', 'Quit'], expect.stringContaining('"Options"'), false);
     expect(d.write).toHaveBeenCalledWith('C:/game', 'nl', 'Game', [
       { original: 'New Game', translated: 'Nieuw spel (AI)', line_number: 0 },
       { original: 'Options', translated: 'Opties', line_number: 0 },
@@ -78,7 +80,7 @@ describe('ritraduzione AI dei testi catturati da XUnity', () => {
     const translate = vi.fn(async (texts: string[]) => texts.map(() => '<sprite index=6 tint=1> Indietro'));
     const out = await runXUnityAiTranslation({ ...base, translate, deps: d });
 
-    expect(translate).toHaveBeenCalledWith(['<sprite index=6 tint=1> Back'], expect.any(String));
+    expect(translate).toHaveBeenCalledWith(['<sprite index=6 tint=1> Back'], expect.any(String), false);
     expect(d.write.mock.calls[0][3]).toEqual([
       { original: '<sprite index=69 tint=1>', translated: '<sprite index=69 tint=1>', line_number: 0 },
       { original: '{Submit}', translated: '{Submit}', line_number: 0 },
@@ -149,7 +151,7 @@ describe('ritraduzione AI dei testi catturati da XUnity', () => {
     const translate = vi.fn(async (texts: string[]) => texts.map(() => 'Opzioni (AI)'));
     await runXUnityAiTranslation({ ...base, translate, deps: d });
 
-    expect(translate).toHaveBeenCalledWith(['Options'], expect.any(String));
+    expect(translate).toHaveBeenCalledWith(['Options'], expect.any(String), false);
     expect(d.write.mock.calls[0][3]).toEqual([
       { original: '<b>Inv</b>', translated: '<b>Inv</b>', line_number: 0 },
       { original: '<b>Fre</b> / <sprite index=20 tint=1>', translated: '<b>Fre</b> / <sprite index=20 tint=1>', line_number: 0 },
@@ -262,5 +264,87 @@ describe('ritraduzione AI dei testi catturati da XUnity', () => {
     expect(await runXUnityAiTranslation({
       ...base, translate: translateAll, deps: deps({ write: async () => { throw new Error('disco pieno'); } }),
     })).toMatchObject({ status: 'failed', reason: expect.stringContaining('disco pieno') });
+  });
+
+  describe('pre-traduzione dai file del gioco', () => {
+    const LINES = ['And your task?', 'It is firmly locked.', 'Investigate the chapel'];
+    const IT: Record<string, string> = {
+      'And your task?': 'E il suo compito?', 'It is firmly locked.': 'È ben chiuso a chiave.',
+      'Investigate the chapel': 'Indaga nella cappella', 'New Game': 'Nuova partita',
+    };
+    const translateIt = async (texts: string[]) => texts.map(t => IT[t] ?? null);
+
+    it('traduce i testi dei file anche se XUnity non ha ancora catturato niente', async () => {
+      const d = deps({ readCaptured: async () => { throw new Error('File traduzioni non trovato'); }, scriptTexts: async () => LINES });
+      const out = await runXUnityAiTranslation({ ...base, translate: translateIt, deps: d });
+
+      expect(d.write).toHaveBeenCalledWith('C:/game', 'nl', 'Game', LINES.map(original => ({ original, translated: IT[original], line_number: 0 })));
+      expect(out).toMatchObject({ status: 'done', changed: 3, failed: 0, total: 3 });
+    });
+
+    it('riprende: non ritraduce i testi già nel file, che restano; le catture si ritraducono sempre', async () => {
+      const d = deps({
+        readCaptured: async () => [{ original: 'New Game', translated: 'Nuovo gioco', line_number: 1 }],
+        readOwn: async () => [
+          { original: 'And your task?', translated: 'E il tuo compito?', line_number: 1 },
+          { original: 'New Game', translated: 'Gioco nuovo', line_number: 2 },
+        ],
+        scriptTexts: async () => LINES,
+      });
+      const translate = vi.fn(translateIt);
+      const out = await runXUnityAiTranslation({ ...base, translate, deps: d });
+
+      expect(translate.mock.calls.map(c => c[0])).toEqual([['New Game'], ['It is firmly locked.', 'Investigate the chapel']]);
+      expect(d.write).toHaveBeenCalledWith('C:/game', 'nl', 'Game', [
+        { original: 'And your task?', translated: 'E il tuo compito?', line_number: 0 },
+        { original: 'New Game', translated: 'Nuova partita', line_number: 0 },
+        { original: 'It is firmly locked.', translated: 'È ben chiuso a chiave.', line_number: 0 },
+        { original: 'Investigate the chapel', translated: 'Indaga nella cappella', line_number: 0 },
+      ]);
+      expect(out).toMatchObject({ status: 'done', changed: 3, total: 3 });
+    });
+
+    it('una ritraduzione fallita lascia quella di prima', async () => {
+      const d = deps({
+        readCaptured: async () => [{ original: 'Quit', translated: 'Esci', line_number: 1 }],
+        readOwn: async () => [{ original: 'Quit', translated: 'Esci dal gioco', line_number: 1 }],
+      });
+      await runXUnityAiTranslation({ ...base, translate: async texts => texts.map(() => null), deps: d });
+
+      expect(d.write).not.toHaveBeenCalled(); // tutto fallito: il file resta com'è
+      const d2 = deps({
+        readCaptured: async () => [{ original: 'Quit', translated: 'Esci', line_number: 1 }, { original: 'New Game', translated: '', line_number: 2 }],
+        readOwn: async () => [{ original: 'Quit', translated: 'Esci dal gioco', line_number: 1 }],
+      });
+      await runXUnityAiTranslation({ ...base, translate: translateIt, deps: d2 });
+      expect(d2.write).toHaveBeenCalledWith('C:/game', 'nl', 'Game', [
+        { original: 'Quit', translated: 'Esci dal gioco', line_number: 0 },
+        { original: 'New Game', translated: 'Nuova partita', line_number: 0 },
+      ]);
+    });
+
+    it('segna come «bulk» i gruppi dei file, senza mescolarli con le catture', async () => {
+      const d = deps({
+        readCaptured: async () => [{ original: 'New Game', translated: '', line_number: 1 }],
+        scriptTexts: async () => LINES,
+      });
+      const translate = vi.fn(translateIt);
+      await runXUnityAiTranslation({ ...base, translate, deps: d });
+
+      expect(translate.mock.calls.map(c => [c[0], c[2]])).toEqual([
+        [['New Game'], false],
+        [LINES, true],
+      ]);
+    });
+
+    it("salva il file a intervalli, così chiudere l'app non butta ore di lavoro", async () => {
+      const many = Array.from({ length: 250 }, (_, i) => `Line number ${i}`);
+      const d = deps({ readCaptured: async () => [], scriptTexts: async () => many });
+      await runXUnityAiTranslation({ ...base, translate: async texts => texts.map(t => `Riga ${t}`), deps: d });
+
+      expect(d.write).toHaveBeenCalledTimes(2);
+      expect((d.write.mock.calls[0] as unknown[])[3]).toHaveLength(200);
+      expect((d.write.mock.calls[1] as unknown[])[3]).toHaveLength(250);
+    });
   });
 });

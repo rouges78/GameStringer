@@ -3036,6 +3036,27 @@ pub async fn read_captured_translations(game_path: String, lang: String) -> Resu
     Ok(entries)
 }
 
+/// Legge il file di `write_translation_file`. Vuoto se non c'è ancora. Serve
+/// a String it per non ritradurre ciò che ha già tradotto: la pre-traduzione
+/// di un gioco intero dura ore e deve poter riprendere.
+#[command]
+pub async fn read_translation_file(game_path: String, lang: String, game_name: String) -> Result<Vec<TranslationEntry>, String> {
+    let safe_name: String = game_name.chars()
+        .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .collect();
+    let file_path = Path::new(&game_path)
+        .join("BepInEx").join("Translation").join(&lang).join("Text")
+        .join(format!("{}.txt", safe_name));
+    let Ok(content) = fs::read_to_string(&file_path) else { return Ok(Vec::new()) };
+    Ok(content.lines().enumerate()
+        .filter(|(_, l)| { let l = l.trim(); !l.is_empty() && !l.starts_with('#') && !l.starts_with(';') })
+        .filter_map(|(i, line)| {
+            xunity_decode_line(line).map(|(original, translated)| TranslationEntry { original, translated, line_number: i + 1 })
+        })
+        .filter(|e| !e.original.trim().is_empty() && !e.translated.is_empty())
+        .collect())
+}
+
 /// Scrive il file di traduzione statica nel formato XUnity (originale=tradotto)
 /// Percorso: BepInEx/Translation/{lang}/Text/{GameName}.txt
 #[command]

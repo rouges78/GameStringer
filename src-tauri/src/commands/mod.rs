@@ -146,6 +146,8 @@ pub mod unity_fs;
 pub mod unity_strings;
 // Traduzione statica dei testi incorporati nelle scene Unity (metodo di String it)
 pub mod unity_static;
+// Testi degli script di un gioco Unity, per la pre-traduzione di String it
+pub mod unity_texts;
 // Riconoscitore delle tabelle di localizzazione nei TextAsset Unity
 pub mod unity_loc_tables;
 // Rilevamento lingue gioco da file di localizzazione

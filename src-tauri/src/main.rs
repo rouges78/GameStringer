@@ -648,6 +648,7 @@ fn main() {
             commands::unity_patcher::save_xunity_translation,
             commands::unity_patcher::read_captured_translations,
             commands::unity_patcher::write_translation_file,
+            commands::unity_patcher::read_translation_file,
             commands::unity_patcher::get_translation_status,
 
             // Unity .assets file manager (UABEA integration)
@@ -675,6 +676,7 @@ fn main() {
             commands::unity_static::unity_static_probe,
             commands::unity_static::unity_static_apply,
             commands::unity_static::unity_static_restore,
+            commands::unity_texts::unity_script_texts,
             commands::string_it_restore::string_it_restore,
             commands::string_it_restore::string_it_restore_probe,
 
