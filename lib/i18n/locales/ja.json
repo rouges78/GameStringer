@@ -6345,6 +6345,7 @@
     "xunityAiStep": "XUnity が取得したテキストを AI で再翻訳",
     "xunityAiDone": "{changed} 件のテキストを AI で再翻訳しました。ゲームを再起動すると反映されます。",
     "xunityAiFailedPart": "翻訳できなかった {failed} 件は XUnity の翻訳のままです。",
+    "xunityAiStopped": "数分間翻訳エンジンから応答がないため、この手順を停止しました。作業は保存済みです。もう一度 String it を押すと、ここから再開します。",
     "xunityAiNoCaptures": "XUnity はインストール済みですが、まだテキストを取得していません。ゲームを起動してしばらく遊び、終了してからもう一度 String it を押してください。",
     "xunityAiFailed": "AI が取得したテキストを翻訳できませんでした ({reason})。ゲームは変更されていません。",
     "xunityAiNext": "しばらく遊んだらゲームを終了し、もう一度 String it を押してください。取得したテキストが AI で再翻訳されます。",

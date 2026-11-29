@@ -20,7 +20,8 @@ export interface XUnityEntry {
 }
 
 export type XUnityAiOutcome =
-  | { status: 'done'; changed: number; failed: number; total: number; path: string }
+  /** `stopped`: i traduttori non rispondevano più, il clic dopo riprende. */
+  | { status: 'done'; changed: number; failed: number; total: number; path: string; stopped: boolean }
   /** XUnity non ha ancora catturato niente: serve giocare prima. */
   | { status: 'no-captures' }
   /** Nessun testo tradotto, o scrittura fallita: nel gioco non è cambiato nulla. */
@@ -33,6 +34,7 @@ export interface XUnityAiDeps {
   /** I testi che il gioco tiene nei suoi file (vedi `unity_texts.rs`). */
   scriptTexts: (gamePath: string) => Promise<string[]>;
   write: (gamePath: string, lang: string, gameName: string, entries: XUnityEntry[]) => Promise<string>;
+  sleep: (ms: number) => Promise<void>;
 }
 
 const tauriDeps: XUnityAiDeps = {
@@ -41,6 +43,7 @@ const tauriDeps: XUnityAiDeps = {
   scriptTexts: gamePath => invoke<string[]>('unity_script_texts', { gamePath }),
   write: (gamePath, lang, gameName, entries) =>
     invoke<string>('write_translation_file', { gamePath, lang, gameName, entries }),
+  sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
 };
 
 export interface XUnityAiOptions {
@@ -67,6 +70,17 @@ const CHUNK = 20;
  * dura ore (Blake Manor: ~21.500 testi), e chiudere l'app non deve buttarla.
  */
 const SAVE_EVERY = 10;
+/**
+ * Gruppi vuoti di fila oltre i quali i traduttori sono fermi, non sfortunati.
+ * Su Blake Manor (29/11/2026) erano tutti in pausa dopo un errore e i ~600
+ * gruppi rimasti sono tornati vuoti in 11 minuti: 12.000 testi passati a
+ * vuoto. Ora si salva e si aspetta un minuto, fino a 6 volte di fila (la
+ * prima pausa di un provider gratuito dura 5 minuti); poi ci si ferma, e il
+ * clic dopo riprende. I gruppi vuoti restano da fare al clic dopo.
+ */
+const EMPTY_IN_A_ROW = 3;
+const WAIT_MS = 60_000;
+const MAX_WAITS = 6;
 
 function neighborsContext(chunk: string[]): string {
   const shown = chunk.map(t => `"${t.replace(/\s+/g, ' ').trim().slice(0, 60)}"`).join(', ');
@@ -117,6 +131,9 @@ export async function runXUnityAiTranslation(options: XUnityAiOptions): Promise<
   const contexts: string[] = [];
   let failedChunks = 0;
   let lastError: unknown = null;
+  let emptyInARow = 0;
+  let waits = 0;
+  let stopped = false;
   // Il nostro file con le traduzioni nuove sopra: quelle vecchie dei testi
   // non ritradotti (o la cui nuova traduzione è fallita) restano.
   const fresh = () => {
@@ -154,6 +171,23 @@ export async function runXUnityAiTranslation(options: XUnityAiOptions): Promise<
     if (chunkNo % SAVE_EVERY === 0 && end < texts.length) {
       await deps.write(gamePath, lang, gameName, merged(fresh())).catch(() => undefined);
     }
+    const usable = chunk.some((t, i) => {
+      const r = results[start + i]?.trim();
+      return !!r && r !== t.trim();
+    });
+    if (usable) {
+      emptyInARow = 0;
+      waits = 0;
+    } else if (++emptyInARow >= EMPTY_IN_A_ROW && end < texts.length) {
+      if (waits === MAX_WAITS) {
+        stopped = true;
+        break;
+      }
+      waits++;
+      emptyInARow = 0;
+      await deps.write(gamePath, lang, gameName, merged(fresh())).catch(() => undefined);
+      await deps.sleep(WAIT_MS);
+    }
   }
   if (texts.length > 0 && failedChunks === Math.ceil(capturedCount / CHUNK) + Math.ceil((texts.length - capturedCount) / CHUNK)) {
     return { status: 'failed', reason: String(lastError) };
@@ -183,7 +217,7 @@ export async function runXUnityAiTranslation(options: XUnityAiOptions): Promise<
 
   try {
     const path = await deps.write(gamePath, lang, gameName, merged(entries));
-    return { status: 'done', changed: entries.length, failed: all.length - entries.length, total: all.length, path };
+    return { status: 'done', changed: entries.length, failed: all.length - entries.length, total: all.length, path, stopped };
   } catch (e: unknown) {
     return { status: 'failed', reason: String(e) };
   }

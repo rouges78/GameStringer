@@ -6345,6 +6345,7 @@
     "xunityAiStep": "Teksty przechwycone przez XUnity, przetłumaczone ponownie twoją AI",
     "xunityAiDone": "Przetłumaczono ponownie {changed} tekstów twoją AI. Uruchom grę ponownie, aby je zobaczyć.",
     "xunityAiFailedPart": "{failed} nieprzetłumaczonych tekstów zostaje tak, jak przetłumaczyło je XUnity.",
+    "xunityAiStopped": "Tłumacze nie odpowiadają od kilku minut, więc krok został zatrzymany. Praca jest zapisana: naciśnij ponownie String it, aby wznowić od tego miejsca.",
     "xunityAiNoCaptures": "XUnity jest zainstalowane, ale nie przechwyciło jeszcze tekstów. Uruchom grę, pograj chwilę, zamknij ją i ponownie naciśnij String it.",
     "xunityAiFailed": "Twoja AI nie przetłumaczyła przechwyconych tekstów ({reason}). Gra pozostaje bez zmian.",
     "xunityAiNext": "Po chwili gry zamknij ją i ponownie naciśnij String it: przechwycone teksty zostaną przetłumaczone ponownie twoją AI.",

@@ -37,6 +37,15 @@ export function blockProvider(name: string, permanent = true, reason = 'rate-lim
   }
 }
 
+/**
+ * Una traduzione riuscita chiude la serie di fallimenti: la scala 5 min → 15 min
+ * → 1 h vale per i fallimenti di fila. Senza, su Blake Manor (29/11/2026) tre
+ * intoppi sparsi in ore di traduzione hanno messo Ollama in pausa per un'ora.
+ */
+export function clearProviderFailures(name: string) {
+  cooldownFailCount.delete(name);
+}
+
 export function isProviderBlocked(name: string): boolean {
   if (blockedProviders.has(name)) return true;
   const cooldownUntil = cooldownProviders.get(name);

@@ -16,6 +16,7 @@ function deps(over: Partial<XUnityAiDeps> = {}) {
     readOwn: vi.fn(async (): Promise<XUnityEntry[]> => []),
     scriptTexts: vi.fn(async (): Promise<string[]> => []),
     write: vi.fn(async () => 'C:/game/BepInEx/Translation/nl/Text/Game.txt'),
+    sleep: vi.fn(async () => undefined),
     ...over,
   };
 }
@@ -345,6 +346,42 @@ describe('ritraduzione AI dei testi catturati da XUnity', () => {
       expect(d.write).toHaveBeenCalledTimes(2);
       expect((d.write.mock.calls[0] as unknown[])[3]).toHaveLength(200);
       expect((d.write.mock.calls[1] as unknown[])[3]).toHaveLength(250);
+    });
+  });
+
+  describe('traduttori fermi', () => {
+    const many = Array.from({ length: 1000 }, (_, i) => `Line number ${i}`);
+
+    it('con tutti i traduttori in pausa si ferma invece di passare i gruppi a vuoto', async () => {
+      const d = deps({ readCaptured: async () => [], scriptTexts: async () => many });
+      const translate = vi.fn(async (texts: string[]) => texts.map(() => null));
+      const out = await runXUnityAiTranslation({ ...base, translate, deps: d });
+
+      // 3 gruppi vuoti, un minuto d'attesa, per 6 volte; poi altri 3 e basta.
+      expect(d.sleep).toHaveBeenCalledTimes(6);
+      expect(d.sleep).toHaveBeenCalledWith(60_000);
+      expect(translate).toHaveBeenCalledTimes(21);
+      expect(out).toMatchObject({ status: 'failed' });
+    });
+
+    it('riparte quando i traduttori tornano, e dice che si è fermato solo se non tornano', async () => {
+      const d = deps({ readCaptured: async () => [], scriptTexts: async () => many });
+      let calls = 0;
+      // I primi 4 gruppi vuoti (pausa di un provider), poi traduce tutto.
+      const translate = async (texts: string[]) => texts.map(t => (++calls > 80 ? `Riga ${t}` : null));
+      const out = await runXUnityAiTranslation({ ...base, translate, deps: d });
+
+      expect(d.sleep).toHaveBeenCalledTimes(1);
+      expect(out).toMatchObject({ status: 'done', changed: 920, failed: 80, stopped: false });
+    });
+
+    it('fermo a metà: tiene ciò che ha tradotto e lo segnala', async () => {
+      const d = deps({ readCaptured: async () => [], scriptTexts: async () => many });
+      let calls = 0;
+      const translate = async (texts: string[]) => texts.map(t => (++calls <= 100 ? `Riga ${t}` : null));
+      const out = await runXUnityAiTranslation({ ...base, translate, deps: d });
+
+      expect(out).toMatchObject({ status: 'done', changed: 100, failed: 900, stopped: true });
     });
   });
 });

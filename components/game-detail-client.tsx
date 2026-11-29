@@ -2954,9 +2954,10 @@ export default function GameDetailPage() {
           });
           if (outcome.status === 'done') {
             const done = t('stringItPlan.xunityAiDone').replace('{changed}', String(outcome.changed));
-            const detail = outcome.failed > 0
+            const failedPart = outcome.failed > 0
               ? `${done} ${t('stringItPlan.xunityAiFailedPart').replace('{failed}', String(outcome.failed))}`
               : done;
+            const detail = outcome.stopped ? `${failedPart} ${t('stringItPlan.xunityAiStopped')}` : failedPart;
             setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail }]);
             runToast.success(done, { description: detail === done ? undefined : detail, duration: 20000 });
             void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), detail);

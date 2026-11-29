@@ -6345,6 +6345,7 @@
     "xunityAiStep": "XUnity가 수집한 텍스트를 AI로 재번역",
     "xunityAiDone": "{changed}개 텍스트를 AI로 재번역했습니다. 게임을 다시 시작하면 보입니다.",
     "xunityAiFailedPart": "번역되지 않은 {failed}개 텍스트는 XUnity 번역 그대로 남습니다.",
+    "xunityAiStopped": "몇 분 동안 번역기가 응답하지 않아 이 단계를 멈췄습니다. 작업은 저장되었습니다. String it을 다시 누르면 여기서부터 이어집니다.",
     "xunityAiNoCaptures": "XUnity가 설치되어 있지만 아직 수집한 텍스트가 없습니다. 게임을 실행해 잠시 플레이한 뒤 종료하고 String it을 다시 누르세요.",
     "xunityAiFailed": "AI가 수집된 텍스트를 번역하지 못했습니다 ({reason}). 게임은 변경되지 않았습니다.",
     "xunityAiNext": "잠시 플레이한 뒤 게임을 종료하고 String it을 다시 누르세요. 수집된 텍스트가 AI로 재번역됩니다.",

@@ -25,6 +25,7 @@ import {
   FREE_PROVIDERS,
   LANG_SENSITIVE_PROVIDERS,
   setCooldown,
+  clearProviderFailures,
 } from '@/lib/translation/provider-blocking';
 import {
   type ChainPreset,
@@ -2177,6 +2178,7 @@ export async function translateWithFallback(
             break; // esce dal retry loop, passa al prossimo provider
           }
           recordProviderQuality(provider.name, opts.targetLanguage, unchangedRatio, true);
+          clearProviderFailures(provider.name);
           clientLogger.debug(`[translateWithFallback] ✅ ${provider.name}: ${translations.length} traduzioni, ${translations.length - unchanged} modificate (es: "${opts.texts[0]?.substring(0, 40)}" → "${translations[0]?.substring(0, 40)}")`);
 
           // Pipeline auto-correttiva (write → reflect → refine): un secondo passaggio

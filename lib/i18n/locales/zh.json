@@ -6345,6 +6345,7 @@
     "xunityAiStep": "XUnity 捕获的文本,用你的 AI 重新翻译",
     "xunityAiDone": "已用你的 AI 重新翻译 {changed} 条文本。重启游戏即可看到。",
     "xunityAiFailedPart": "{failed} 条未翻译的文本保留 XUnity 的翻译。",
+    "xunityAiStopped": "翻译器已有几分钟没有响应，此步骤已停止。工作已保存：再次按 String it 即可从这里继续。",
     "xunityAiNoCaptures": "XUnity 已安装,但还没有捕获到文本。启动游戏玩一会儿,关闭后再次点击 String it。",
     "xunityAiFailed": "你的 AI 未能翻译捕获的文本({reason})。游戏保持不变。",
     "xunityAiNext": "玩一会儿后关闭游戏,再次点击 String it:捕获的文本将用你的 AI 重新翻译。",

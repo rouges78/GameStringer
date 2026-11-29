@@ -6345,6 +6345,7 @@
     "xunityAiStep": "Textes capturés par XUnity, retraduits avec ton IA",
     "xunityAiDone": "{changed} textes retraduits avec ton IA. Relance le jeu pour les voir.",
     "xunityAiFailedPart": "{failed} textes non traduits restent tels que XUnity les avait traduits.",
+    "xunityAiStopped": "Les traducteurs ne répondent plus depuis quelques minutes, l'étape s'est donc arrêtée. Le travail est enregistré : appuie de nouveau sur String it pour reprendre d'ici.",
     "xunityAiNoCaptures": "XUnity est installé mais n'a encore capturé aucun texte. Lance le jeu, joue un moment, ferme-le et appuie de nouveau sur String it.",
     "xunityAiFailed": "Ton IA n'a pas traduit les textes capturés ({reason}). Le jeu reste inchangé.",
     "xunityAiNext": "Après avoir joué un moment, ferme le jeu et appuie de nouveau sur String it : les textes capturés seront retraduits avec ton IA.",
