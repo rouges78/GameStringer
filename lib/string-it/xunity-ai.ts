@@ -103,7 +103,12 @@ export async function runXUnityAiTranslation(options: XUnityAiOptions): Promise<
   const capturedTexts = Array.from(new Set(captured.map(e => e.original).filter(t => t.trim() !== '')));
   const seen = new Set(capturedTexts); // `script` arriva già senza doppioni
   // Una riga già nostra che il controllo dei tag di oggi scarterebbe si rifà.
-  const done = (t: string) => own.has(t) && sameMarkup(mergeSplitTags(t), own.get(t)!);
+  // Quelle fatte prima di `mergeSplitTags` hanno i tag spezzati come
+  // l'originale, e vanno bene così.
+  const done = (t: string) => {
+    const mine = own.get(t);
+    return mine !== undefined && (sameMarkup(t, mine) || sameMarkup(mergeSplitTags(t), mine));
+  };
   const fromScript = script.filter(t => t.trim() !== '' && !seen.has(t) && !done(t));
   const all = [...capturedTexts, ...fromScript];
   if (all.length === 0 && own.size === 0) return { status: 'no-captures' };

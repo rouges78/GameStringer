@@ -1263,8 +1263,16 @@ vero? …</i>»). Già a 0,3 prende traduzioni giuste: «<color><i>resurrectix</
 diventa «<color><i>simboli di resurrezione druidica</i></color>» e il tag si
 allarga. La stima di ~260 righe fatta prima era sbagliata per eccesso. Le
 righe già nel nostro file che il controllo di oggi scarta si rifanno al clic
-dopo; se la nuova traduzione fallisce resta quella vecchia. Non ancora
-rilanciato sul gioco.
+dopo; se la nuova traduzione fallisce resta quella vecchia.
+
+Rilanciato (30/11/2026, ~00:08–00:14): 21.225 su 21.640 (98,1%). Le 10 righe
+rotte sono rimaste uguali: sono tornate al modello, che le ha sbagliate di
+nuovo due volte, e la vecchia è rimasta. **Trappola:** il controllo delle righe
+già nostre confrontava la traduzione col testo riunito, e così 417 traduzioni
+giuste, fatte coi tag spezzati come l'originale, sembravano da rifare e
+tornavano al modello a ogni clic. Ora una riga nostra va bene se passa il
+controllo contro l'originale o contro il testo riunito: sui dati veri tornano
+al modello solo le 10 rotte.
 
 Qualità sul campione: buona sui dialoghi. Il registro però cambia da una
 riga all'altra, «Sei molto occupato, signore?» accanto a «Che ne pensa?»: in

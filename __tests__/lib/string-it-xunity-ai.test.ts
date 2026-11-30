@@ -438,6 +438,19 @@ describe('ritraduzione AI dei testi catturati da XUnity', () => {
       expect(out).toMatchObject({ status: 'done', changed: 1 });
     });
 
+    it('una riga già nel file coi tag spezzati come l’originale non si rifà', async () => {
+      const original = `${G}<i>This is Ward </i></color>${G}<i>thinking to himself.</i></color>`;
+      const translated = `${G}<i>Questo è Ward </i></color>${G}<i>che pensa tra sé.</i></color>`;
+      const d = deps({
+        readCaptured: async () => [],
+        scriptTexts: async () => [original],
+        readOwn: async () => [{ original, translated, line_number: 1 }],
+      });
+      const translate = vi.fn(async (texts: string[]) => texts.map(() => null));
+      await runXUnityAiTranslation({ ...base, translate, deps: d });
+      expect(translate).not.toHaveBeenCalled();
+    });
+
     it('un termine tradotto in più parole può allargare il suo tag', async () => {
       const original = '<i>Look up the </i><color=#FFA61A><i>resurrectix</i></color><i>.</i>';
       const translated = '<i>Cerca i </i><color=#FFA61A><i>simboli di resurrezione druidica</i></color><i>.</i>';
