@@ -1,0 +1,22 @@
+name: Repo guard
+
+# Gira su OGNI push, di qualsiasi ramo, e su ogni PR. ci.yml copre solo main e le
+# PR verso main: il 02/12/2026 i testi di gioco e le credenziali erano anche in
+# rami che non sono mai diventati PR. Il controllo dura pochi secondi.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+      - name: Game asset, secret and binary guard
+        run: node scripts/check-game-assets.js --report

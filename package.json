@@ -50,6 +50,7 @@
     "tauri:check-cmds:report": "node scripts/check-tauri-commands.js --report",
     "tauri:check-cmds:update": "node scripts/check-tauri-commands.js --update",
     "postinstall": "node scripts/prepare-tesseract-assets.js",
+    "prepare": "node scripts/install-guard-hook.js",
     "tauri": "tauri",
     "tauri:dev": "node scripts/unified-dev.js tauri",
     "tauri:build": "npm run version:build && tauri build",

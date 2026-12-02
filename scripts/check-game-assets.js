@@ -45,14 +45,38 @@
  *     ricevono via GS_UE_AUTHENTIC_LOCRES). Il tetto resta come cintura di
  *     sicurezza per le fixture sintetiche.
  *
- * COSA QUESTO GATE NON FA. Non guarda dentro i file: un .json pieno di dialoghi
- * di un gioco passa liscio, perché .json è l'estensione di mezzo progetto.
- * Contro quello serve il buon senso, non uno script. E non ripulisce la storia:
- * i 18 file restano dentro 9c6971e0 finché non si decide di riscriverla.
+ * COSA QUESTO GATE NON FA. Non legge il contenuto dei file. E non ripulisce la
+ * storia: quella si riscrive a parte (vedi sotto).
+ *
+ * IL 02/12/2026 IL GATE NON BASTAVA. Un controllo sulla storia pubblica ha
+ * trovato, oltre ai 18 .locres: 12.800 file di testo di Danganronpa
+ * (tools/drat/, estensione .rawtext), le stringhe di Esoteric Ebb (.json), i
+ * dialoghi completi di Decarnation (un .txt da 2 MB in patches/, tracciato da
+ * v1.0.0), le stringhe di Tangy TD (.json) e le credenziali cifrate di sei store
+ * (src-tauri/.cache/*_credentials.json), con una chiave ricavabile. Nessuno
+ * aveva un'estensione da motore, quindi il gate li lasciava passare, e girava
+ * solo in CI, cioè dopo il push. La storia è stata riscritta (filter-repo) e il
+ * gate ora ha altre tre regole e gira anche prima di ogni commit:
+ *
+ *  4. Nessun binario o archivio tracciato (.dll, .exe, .7z, .rar, .zip, …) senza
+ *     una voce in ALLOWLIST. Gli strumenti esterni si scaricano, non si committano.
+ *
+ *  5. Nessun dato locale o segreto: .enc, .log, chiavi (.pem, .key, .p12, .pfx),
+ *     .env (tranne .env.example), cartelle .cache/ e src-tauri/profiles/, e file
+ *     di dati con "credential" nel nome. Il codice che le gestisce (.rs, .ts) è
+ *     escluso: conta il file di dati, non chi lo legge.
+ *
+ *  6. Niente testo di gioco riconoscibile: file di dati (.json, .txt, .csv, .tsv,
+ *     .xml) con strings/dialog/dump/extracted/estratti/rawtext nel nome, oppure
+ *     oltre MAX_DATA_BYTES, fuori da __tests__/fixtures/.
  *
  * Uso:
  *   node scripts/check-game-assets.js           # verifica (esce 1 se rosso)
  *   node scripts/check-game-assets.js --report  # elenca tutto ciò che vede
+ *
+ * Gira in CI e, dopo `npm install`, prima di ogni commit (.githooks/pre-commit).
+ * `git ls-files` legge l'indice, quindi al pre-commit controlla esattamente
+ * quello che sta per entrare nel commit.
  */
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -73,17 +97,37 @@ const GAME_EXT = new Set([
   // GameMaker / Godot / Ren'Py / RPG Maker
   'win', 'pck', 'rpa', 'rpyc', 'rvdata', 'rvdata2', 'rgssad', 'rgss3a',
   // Bethesda / CRI / Danganronpa / Wwise
-  'bsa', 'ba2', 'esp', 'esm', 'cpk', 'acb', 'awb', 'stx', 'bnk',
+  'bsa', 'ba2', 'esp', 'esm', 'cpk', 'acb', 'awb', 'stx', 'bnk', 'rawtext', 'lin',
   // dump di memoria
   'dmp',
 ]);
+
+// Regola 4: binari e archivi. Uno strumento esterno committato porta con sé
+// licenze altrui (e in tools/drat/ c'era anche una DLL proprietaria di CRI).
+const BIN_EXT = new Set(['dll', 'exe', 'so', 'dylib', 'msi', '7z', 'rar', 'zip']);
+
+// Regola 5: dati locali e segreti.
+const SECRET_EXT = new Set(['enc', 'log', 'pem', 'key', 'p12', 'pfx']);
+const DATA_EXT = new Set(['json', 'txt', 'csv', 'tsv', 'xml', 'dat', 'db', 'ini', 'enc']);
+const LOCAL_DIRS = [/(^|\/)\.cache\//, /^src-tauri\/profiles\//];
+
+// Regola 6: testo di gioco riconoscibile dal nome o dalla mole.
+const TEXT_EXT = new Set(['json', 'txt', 'csv', 'tsv', 'xml']);
+const GAME_TEXT_NAME = /(strings|dialog|dump|extracted|estratt|rawtext)/i;
+// Le traduzioni dell'interfaccia arrivano a ~500 KB, package-lock a ~460 KB.
+const MAX_DATA_BYTES = 1024 * 1024;
 
 /**
  * Eccezioni FUORI da __tests__/fixtures/. Ogni voce vuole un motivo scritto e
  * un percorso esatto — niente glob, altrimenti l'eccezione cresce da sola.
  * Formato: { file: 'percorso/relativo', perche: 'motivo' }
  */
-const ALLOWLIST = [];
+const ALLOWLIST = [
+  {
+    file: 'src-tauri/resources/unity-translator/unity_auto_translator.dll',
+    perche: 'build nostra di unity-translator-dll/ (CMake, OUTPUT_NAME unity_auto_translator), caricata da unity_injector.rs',
+  },
+];
 
 function tracked() {
   const out = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 })
@@ -101,6 +145,25 @@ function isGameFile(f) {
   // confronto case-insensitive: .LOCRES esiste, e un gate che non lo vede è peggio di nessun gate
   for (const known of GAME_EXT) if (known.toLowerCase() === e.toLowerCase()) return true;
   return false;
+}
+
+function extIs(f, set) {
+  return set.has(extOf(f).toLowerCase());
+}
+
+/** Regola 5: restituisce il motivo se il file è un dato locale o un segreto. */
+function secretReason(f) {
+  const base = path.posix.basename(f);
+  if (extIs(f, SECRET_EXT)) return `estensione .${extOf(f)}`;
+  if (base === '.env' || (base.startsWith('.env.') && base !== '.env.example')) return 'file .env';
+  if (LOCAL_DIRS.some((re) => re.test(f))) return 'cartella di dati locali';
+  if (/credential/i.test(base) && extIs(f, DATA_EXT)) return 'credenziali';
+  return null;
+}
+
+function sizeOf(rel) {
+  const abs = path.join(ROOT, rel);
+  return fs.existsSync(abs) ? fs.statSync(abs).size : 0;
 }
 
 /** README candidati: la cartella del file, quella sopra, e la radice delle fixture. */
@@ -156,6 +219,25 @@ function main() {
     }
   }
 
+  // Regole 4-6: valgono per tutti i file tracciati, non solo per le estensioni
+  // da motore. Le fixture restano governate dalle regole 1-3.
+  const binari = [];
+  const segreti = [];
+  const testoDiGioco = [];
+  for (const rel of files) {
+    if (allowed.has(rel)) continue;
+    const reason = secretReason(rel);
+    if (reason) {
+      segreti.push(`${rel}  (${reason})`);
+      continue;
+    }
+    if (rel.startsWith(FIXTURE_PREFIX)) continue;
+    if (extIs(rel, BIN_EXT)) binari.push(rel);
+    else if (extIs(rel, TEXT_EXT) && GAME_TEXT_NAME.test(path.posix.basename(rel))) testoDiGioco.push(`${rel}  (nome)`);
+    else if (extIs(rel, TEXT_EXT) && sizeOf(rel) > MAX_DATA_BYTES)
+      testoDiGioco.push(`${rel}  (${(sizeOf(rel) / 1024).toFixed(0)} KB)`);
+  }
+
   if (report) {
     console.log(`File tracciati: ${files.length} · con estensione da gioco: ${gameFiles.length}`);
     for (const f of gameFiles) {
@@ -207,11 +289,45 @@ function main() {
     );
   }
 
+  if (segreti.length) {
+    rosso = true;
+    console.error(`\n✖ ${segreti.length} file con dati locali o segreti tracciati:`);
+    for (const f of segreti) console.error(`    ${f}`);
+    console.error(
+      '\n  Credenziali, profili, log e chiavi non vanno mai nel repo pubblico:\n' +
+        '    git rm --cached <file>   e aggiungilo al .gitignore\n' +
+        '  Se il file era già stato pushato, toglierlo dal commit non basta:\n' +
+        '  cambia le credenziali e riscrivi la storia.'
+    );
+  }
+
+  if (binari.length) {
+    rosso = true;
+    console.error(`\n✖ ${binari.length} binari o archivi tracciati senza eccezione dichiarata:`);
+    for (const f of binari) console.error(`    ${f}`);
+    console.error(
+      '\n  Gli strumenti esterni si scaricano (o si compilano), non si committano.\n' +
+        '  Se il binario è una build nostra, dichiaralo in ALLOWLIST con il motivo.'
+    );
+  }
+
+  if (testoDiGioco.length) {
+    rosso = true;
+    console.error(`\n✖ ${testoDiGioco.length} file che sembrano testo estratto da un gioco:`);
+    for (const f of testoDiGioco) console.error(`    ${f}`);
+    console.error(
+      '\n  Stringhe, dialoghi e dump di un gioco commerciale non vanno nel repo pubblico.\n' +
+        '  Tienili in una cartella ignorata (estratti-<qualcosa>/). Se è un file nostro\n' +
+        '  con un nome sfortunato, dichiaralo in ALLOWLIST con il motivo.'
+    );
+  }
+
   if (rosso) process.exit(1);
 
   console.log(
     `✅ Nessun file di gioco fuori posto (${gameFiles.length} file con estensione da gioco, ` +
-      `tutti sotto ${FIXTURE_PREFIX}, documentati e sotto i ${(MAX_FIXTURE_BYTES / 1024).toFixed(0)} KB).`
+      `tutti sotto ${FIXTURE_PREFIX}, documentati e sotto i ${(MAX_FIXTURE_BYTES / 1024).toFixed(0)} KB). ` +
+      `Nessun segreto, binario non dichiarato o testo di gioco riconoscibile.`
   );
 }
 

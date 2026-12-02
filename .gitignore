@@ -163,6 +163,14 @@ _gs_split/
 # i nomi che qualcuno si è ricordato di aggiungere; il glob copre anche quelli
 # di domani. Se serve una cartella di lavoro nuova, chiamala estratti-<qualcosa>.
 /estratti*/
+# Testi di gioco prodotti dagli script una tantum (02/12/2026: erano tracciati e
+# pubblici). Gli script li rigenerano con il loro comando "extract".
+/patches/tangy-td/
+/patches/tangy-td-strings*.json
+/patches/decarnation/dialogues-*.txt
+/patches/decarnation/decarnation-italian-translations.json
+/decarnation-dialogues-patched.txt
+/scripts/dr1_extracted_text.json
 /stringhe-dump.txt
 # Dump della sonda gm-strg-probe (stringhe di gioco: mai nel repo, stesso
 # motivo di /estratti*/ — vedi il commento sopra)
