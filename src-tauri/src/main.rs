@@ -381,7 +381,6 @@ fn main() {
             commands::epic::check_legendary_status,
             commands::epic::install_legendary,
             commands::epic::authenticate_legendary,
-            commands::epic::save_epic_credentials,
             commands::epic::load_epic_credentials,
             commands::epic::clear_epic_credentials,
             commands::gog::get_gog_game_details,

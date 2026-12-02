@@ -57,8 +57,12 @@ describe('Progress Calculations', () => {
 
     it('should return 0 for zero elapsed time', () => {
       const startTime = new Date();
+      // Orologio fermo: se tra new Date() e Date.now() scatta un millisecondo,
+      // il tempo trascorso vale 1 e il test falliva a caso (25 invece di 0).
+      const now = vi.spyOn(Date, 'now').mockReturnValue(startTime.getTime());
       const rate = calculateProgressRate(startTime, 25);
-      
+      now.mockRestore();
+
       expect(rate).toBe(0);
     });
   });
