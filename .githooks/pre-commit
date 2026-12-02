@@ -3,6 +3,11 @@
 
 echo "🚀 GameStringer Pre-commit Hook"
 
+# ── Guardia file di gioco, segreti e binari ────────────────────────
+# Il 02/12/2026 la storia pubblica conteneva testi di gioco e credenziali
+# (vedi scripts/check-game-assets.js). Controlla l'indice, cioè il commit.
+node scripts/check-game-assets.js || exit 1
+
 # ── Guardia check-linux (anti-E0433) ───────────────────────────────
 # Ogni #[tauri::command] Windows-only registrato nell'invoke_handler deve
 # avere lo stub corrispondente in platform_stubs.rs, altrimenti check-linux
