@@ -190,6 +190,14 @@ fn find_steam_executable() -> Result<String, String> {
     }
 }
 
+/// ID di Epic e GOG finiscono dentro un URL di protocollo: solo caratteri da
+/// identificatore, così un ID non può cambiare il percorso o la query.
+fn is_safe_store_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 200
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'))
+}
+
 // ================================================================================================
 // EPIC GAMES LAUNCH SYSTEM
 // ================================================================================================
@@ -247,12 +255,16 @@ pub async fn launch_epic_game(app_name: String) -> Result<LaunchResult, String> 
 /// Avvia gioco Epic Games usando il protocollo com.epicgames.launcher://
 async fn launch_with_epic_protocol(epic_url: &str, app_name: &str) -> Result<LaunchResult, String> {
     debug!("🔗 Tentativo avvio via protocollo Epic: {}", epic_url);
+    if !is_safe_store_id(app_name) {
+        return Err(format!("ID Epic Games non valido: {}", app_name));
+    }
     
     #[cfg(target_os = "windows")]
     {
-        match no_window_command("cmd")
-            .args(["/C", "start", epic_url])
-            .spawn()
+        // ShellExecute (crate `open`), non `cmd /C start`: cmd interpreta `&`
+        // e `|`, quindi un ID con quei caratteri eseguiva comandi, e già la `&`
+        // di `&silent=true` spezzava l'URL.
+        match open::that(epic_url)
         {
             Ok(_) => {
                 info!("✅ Protocollo Epic Games eseguito con successo");
@@ -406,12 +418,16 @@ pub async fn launch_gog_game(game_id: String) -> Result<LaunchResult, String> {
 /// Avvia gioco GOG usando il protocollo goggalaxy://
 async fn launch_with_gog_protocol(gog_url: &str, game_id: &str) -> Result<LaunchResult, String> {
     debug!("🔗 Tentativo avvio via protocollo GOG: {}", gog_url);
+    if !is_safe_store_id(game_id) {
+        return Err(format!("ID GOG non valido: {}", game_id));
+    }
     
     #[cfg(target_os = "windows")]
     {
-        match no_window_command("cmd")
-            .args(["/C", "start", gog_url])
-            .spawn()
+        // ShellExecute (crate `open`), non `cmd /C start`: cmd interpreta `&`
+        // e `|`, quindi un ID con quei caratteri eseguiva comandi, e già la `&`
+        // di `&silent=true` spezzava l'URL.
+        match open::that(gog_url)
         {
             Ok(_) => {
                 info!("✅ Protocollo GOG Galaxy eseguito con successo");
@@ -926,4 +942,24 @@ pub async fn open_path(path: String) -> Result<(), String> {
     }
     
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_safe_store_id;
+
+    #[test]
+    fn store_ids_accept_real_formats() {
+        assert!(is_safe_store_id("Fortnite"));
+        assert!(is_safe_store_id("9d2d0eb64d5c44529cece33fe2a46482"));
+        assert!(is_safe_store_id("namespace:catalog-item:app_name.v2"));
+        assert!(is_safe_store_id("1207658924"));
+    }
+
+    #[test]
+    fn store_ids_reject_shell_and_url_tricks() {
+        for bad in ["", "x&calc", "x|calc", "x\"y", "a/b", "a?b=c", "a b", "../x", "a%26b"] {
+            assert!(!is_safe_store_id(bad), "accepted {:?}", bad);
+        }
+    }
 }

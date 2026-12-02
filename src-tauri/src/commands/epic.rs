@@ -25,8 +25,6 @@ use crate::models::GameInfo;
 use std::fs;
 use log::{debug, info, error};
 use base64::{Engine as _, engine::general_purpose};
-use aes_gcm::{Aes256Gcm, Nonce, aead::{Aead, KeyInit}};
-use rand::Rng;
 use chrono;
 
 // ============================================================================
@@ -252,7 +250,7 @@ async fn start_oauth_callback_server() -> Result<(), Box<dyn std::error::Error +
         
         if let Ok(n) = stream.read(&mut buffer).await {
             let request = String::from_utf8_lossy(&buffer[..n]);
-            println!("[EPIC OAUTH] 📨 Request ricevuta: {}", request);
+            // La richiesta contiene il codice di autorizzazione: non va nei log.
             
             // Estrai il code dalla query string
             if let Some(code_start) = request.find("code=") {
@@ -260,7 +258,7 @@ async fn start_oauth_callback_server() -> Result<(), Box<dyn std::error::Error +
                 let code_end = code_part.find(&[' ', '&', '\n', '\r'][..]).unwrap_or(code_part.len());
                 let authorization_code = &code_part[..code_end];
                 
-                println!("[EPIC OAUTH] 🔑 Authorization code estratto: {}", authorization_code);
+                println!("[EPIC OAUTH] 🔑 Authorization code ricevuto");
                 
                 // Scambia il code con un access token
                 match exchange_oauth_code_for_token(authorization_code).await {
@@ -301,7 +299,7 @@ async fn start_oauth_callback_server() -> Result<(), Box<dyn std::error::Error +
 
 /// Scambia authorization code OAuth con access token
 async fn exchange_oauth_code_for_token(authorization_code: &str) -> Result<EpicAuthData, String> {
-    println!("[EPIC OAUTH] 🔄 Scambio authorization code: {}", authorization_code);
+    println!("[EPIC OAUTH] 🔄 Scambio authorization code");
     
     let client = reqwest::Client::new();
     
@@ -328,8 +326,8 @@ async fn exchange_oauth_code_for_token(authorization_code: &str) -> Result<EpicA
             let status = response.status();
             let response_text = response.text().await.unwrap_or_default();
             
+            // Il body contiene access e refresh token: si logga solo lo stato.
             println!("[EPIC OAUTH] Response status: {}", status);
-            println!("[EPIC OAUTH] Response body: {}", response_text);
             
             if status.is_success() {
                 match serde_json::from_str::<serde_json::Value>(&response_text) {
@@ -376,33 +374,19 @@ async fn exchange_oauth_code_for_token(authorization_code: &str) -> Result<EpicA
     }
 }
 
-/// Salva i dati di autenticazione Epic Games (crittografato su disco)
+/// Salva i dati di autenticazione Epic Games (protetti con DPAPI su disco)
+///
+/// Prima la chiave AES casuale veniva scritta nello stesso file del testo
+/// cifrato, quindi chiunque leggesse il file leggeva anche i token. Ora il
+/// blob è legato all'utente Windows: fuori da Windows non si salva nulla.
 async fn save_epic_auth_data(auth_data: &EpicAuthData) -> Result<(), String> {
     println!("[EPIC OAUTH] 💾 Salvataggio auth data per account: {}", auth_data.account_id);
     
     let json = serde_json::to_string(auth_data)
         .map_err(|e| format!("Errore serializzazione: {}", e))?;
     
-    // Genera chiave e nonce casuali
-    let mut key_bytes = [0u8; 32];
-    let mut nonce_bytes = [0u8; 12];
-    rand::rng().fill_bytes(&mut key_bytes);
-    rand::rng().fill_bytes(&mut nonce_bytes);
-    
-    // Cripta con AES-256-GCM
-    let cipher = Aes256Gcm::new_from_slice(&key_bytes)
-        .map_err(|e| format!("Errore creazione cipher: {}", e))?;
-    let nonce = Nonce::from_slice(&nonce_bytes);
-    let encrypted = cipher.encrypt(nonce, json.as_bytes())
-        .map_err(|e| format!("Errore crittografia: {}", e))?;
-    
-    // Salva su file: key(base64) + "." + nonce(base64) + "." + data(base64)
-    let encoded = format!(
-        "{}.{}.{}",
-        general_purpose::STANDARD.encode(key_bytes),
-        general_purpose::STANDARD.encode(nonce_bytes),
-        general_purpose::STANDARD.encode(&encrypted)
-    );
+    let sealed = super::secure_storage::protect_for_user(json.as_bytes())?;
+    let encoded = general_purpose::STANDARD.encode(sealed);
     
     let config_dir = dirs::config_dir()
         .unwrap_or_else(|| std::path::PathBuf::from("."))
@@ -2670,226 +2654,6 @@ fn get_epic_credentials_path() -> Result<std::path::PathBuf, String> {
     Ok(canonical_app_dir.join("epic_credentials.json"))
 }
 
-/// Genera una chiave di crittografia basata sulla macchina (machine-specific key)
-fn get_machine_key() -> Result<[u8; 32], String> {
-    // SECURITY FIX: Enhanced key derivation with multiple entropy sources
-    use std::collections::hash_map::DefaultHasher;
-    use std::hash::{Hash, Hasher};
-    
-    // Gather multiple entropy sources for better security
-    let mut entropy_sources = Vec::new();
-    
-    // Computer name (if available)
-    if let Ok(computer_name) = std::env::var("COMPUTERNAME") {
-        entropy_sources.push(computer_name);
-    }
-    
-    // Username (if available)
-    if let Ok(username) = std::env::var("USERNAME") {
-        entropy_sources.push(username);
-    }
-    
-    // System drive (Windows-specific)
-    if let Ok(system_drive) = std::env::var("SYSTEMDRIVE") {
-        entropy_sources.push(system_drive);
-    }
-    
-    // Processor architecture
-    if let Ok(processor_arch) = std::env::var("PROCESSOR_ARCHITECTURE") {
-        entropy_sources.push(processor_arch);
-    }
-    
-    // Fallback if no entropy sources available
-    if entropy_sources.is_empty() {
-        entropy_sources.push("gamestringer_epic_default_entropy".to_string());
-    }
-    
-    // Create combined entropy string
-    let entropy_combined = entropy_sources.join("|");
-    
-    // Generate hash using DefaultHasher
-    let mut hasher = DefaultHasher::new();
-    entropy_combined.hash(&mut hasher);
-    let hash = hasher.finish();
-    
-    // Convert to 32-byte key using SHA-256-like expansion
-    let mut key = [0u8; 32];
-    let hash_bytes = hash.to_le_bytes();
-    
-    // Expand 8 bytes to 32 bytes using repetition and XOR
-    for i in 0..32 {
-        key[i] = hash_bytes[i % 8] ^ ((i as u8) * 37);
-    }
-    
-    Ok(key)
-}
-
-/// Cripta username e password usando AES-256-GCM
-fn encrypt_epic_credentials(username: &str, password: &str) -> Result<(String, String, String), String> {
-    // SECURITY FIX: Validate credentials before encryption
-    if username.is_empty() || password.is_empty() {
-        return Err("Username and password cannot be empty".to_string());
-    }
-    
-    // SECURITY FIX: Validate username format (basic email validation)
-    if !username.contains('@') || username.len() < 5 {
-        return Err("Invalid username format".to_string());
-    }
-    
-    // SECURITY FIX: Validate password strength
-    if password.len() < 6 {
-        return Err("Password must be at least 6 characters long".to_string());
-    }
-    
-    let key = get_machine_key()?;
-    let cipher = Aes256Gcm::new(&key.into());
-    
-    // SECURITY FIX: Add timestamp for integrity verification
-    let timestamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs();
-    
-    // SECURITY FIX: Generate cryptographically secure nonce
-    let mut nonce_bytes = [0u8; 12];
-    rand::rng().fill_bytes(&mut nonce_bytes);
-    let nonce = Nonce::from_slice(&nonce_bytes);
-    
-    // Create payload with credentials and timestamp
-    let username_payload = format!("{}:{}", username, timestamp);
-    let password_payload = format!("{}:{}", password, timestamp);
-    
-    // Encrypt username
-    let encrypted_username = cipher.encrypt(nonce, username_payload.as_bytes())
-        .map_err(|e| format!("Username encryption failed: {}", e))?;
-    
-    // Encrypt password
-    let encrypted_password = cipher.encrypt(nonce, password_payload.as_bytes())
-        .map_err(|e| format!("Password encryption failed: {}", e))?;
-    
-    // SECURITY FIX: Encode to base64 for safe storage
-    let username_b64 = general_purpose::STANDARD.encode(&encrypted_username);
-    let password_b64 = general_purpose::STANDARD.encode(&encrypted_password);
-    let nonce_b64 = general_purpose::STANDARD.encode(nonce);
-    
-    debug!("[EPIC] 🔒 Credenziali Epic crittografate con successo (AES-256-GCM)");
-    
-    Ok((username_b64, password_b64, nonce_b64))
-}
-
-/// Decripta username e password usando AES-256-GCM
-/// FUTURE USE: Will be used for decrypting stored Epic Games credentials
-#[allow(dead_code)]
-fn decrypt_epic_credentials(username_encrypted: &str, password_encrypted: &str, nonce_b64: &str) -> Result<(String, String), String> {
-    // SECURITY FIX: Validate input parameters
-    if username_encrypted.is_empty() || password_encrypted.is_empty() || nonce_b64.is_empty() {
-        return Err("Encrypted data and nonce cannot be empty".to_string());
-    }
-    
-    // SECURITY FIX: Validate base64 format before decoding
-    if !username_encrypted.chars().all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/' || c == '=') {
-        return Err("Invalid base64 format in encrypted username".to_string());
-    }
-    
-    if !password_encrypted.chars().all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/' || c == '=') {
-        return Err("Invalid base64 format in encrypted password".to_string());
-    }
-    
-    if !nonce_b64.chars().all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/' || c == '=') {
-        return Err("Invalid base64 format in nonce".to_string());
-    }
-    
-    let key = get_machine_key()?;
-    let cipher = Aes256Gcm::new(&key.into());
-    
-    // SECURITY FIX: Decode from base64 with error handling
-    let encrypted_username = general_purpose::STANDARD.decode(username_encrypted)
-        .map_err(|e| format!("Username base64 decode failed: {}", e))?;
-    
-    let encrypted_password = general_purpose::STANDARD.decode(password_encrypted)
-        .map_err(|e| format!("Password base64 decode failed: {}", e))?;
-    
-    let nonce_bytes = general_purpose::STANDARD.decode(nonce_b64)
-        .map_err(|e| format!("Nonce base64 decode failed: {}", e))?;
-    
-    // SECURITY FIX: Validate nonce length
-    if nonce_bytes.len() != 12 {
-        return Err("Invalid nonce length".to_string());
-    }
-    
-    let nonce = Nonce::from_slice(&nonce_bytes);
-    
-    // Decrypt username
-    let decrypted_username = cipher.decrypt(nonce, encrypted_username.as_slice())
-        .map_err(|e| format!("Username decryption failed: {}", e))?;
-    
-    // Decrypt password
-    let decrypted_password = cipher.decrypt(nonce, encrypted_password.as_slice())
-        .map_err(|e| format!("Password decryption failed: {}", e))?;
-    
-    // SECURITY FIX: Parse timestamp for integrity check
-    let username_payload = String::from_utf8(decrypted_username)
-        .map_err(|e| format!("Username UTF-8 decode failed: {}", e))?;
-    
-    let password_payload = String::from_utf8(decrypted_password)
-        .map_err(|e| format!("Password UTF-8 decode failed: {}", e))?;
-    
-    // Extract username and timestamp
-    let username_parts: Vec<&str> = username_payload.split(':').collect();
-    if username_parts.len() != 2 {
-        return Err("Invalid username payload format".to_string());
-    }
-    
-    let password_parts: Vec<&str> = password_payload.split(':').collect();
-    if password_parts.len() != 2 {
-        return Err("Invalid password payload format".to_string());
-    }
-    
-    let username = username_parts[0].to_string();
-    let password = password_parts[0].to_string();
-    
-    // SECURITY FIX: Verify timestamp integrity (basic check)
-    let _username_timestamp = username_parts[1].parse::<u64>()
-        .map_err(|_| "Invalid username timestamp".to_string())?;
-    
-    let _password_timestamp = password_parts[1].parse::<u64>()
-        .map_err(|_| "Invalid password timestamp".to_string())?;
-    
-    debug!("[EPIC] 🔓 Credenziali Epic decriptate con successo");
-    
-    Ok((username, password))
-}
-
-/// Salva le credenziali Epic Games in modo sicuro
-#[tauri::command]
-pub async fn save_epic_credentials(username: String, password: String) -> Result<String, String> {
-    debug!("[RUST] 🔒 save_epic_credentials called per username: {}", username);
-    
-    if username.is_empty() || password.is_empty() {
-        return Err("Username e password sono obbligatori".to_string());
-    }
-    
-    // 🔒 Cripta username e password
-    let (encrypted_username, encrypted_password, nonce) = encrypt_epic_credentials(&username, &password)?;
-    
-    let credentials = EpicCredentials {
-        username_encrypted: encrypted_username,
-        password_encrypted: encrypted_password,
-        saved_at: chrono::Utc::now().to_rfc3339(),
-        nonce,
-    };
-    
-    let credentials_path = get_epic_credentials_path()?;
-    let json_data = serde_json::to_string_pretty(&credentials)
-        .map_err(|e| format!("Errore serializzazione: {}", e))?;
-    
-    fs::write(&credentials_path, json_data)
-        .map_err(|e| format!("Errore scrittura file: {}", e))?;
-    
-    debug!("[RUST] ✅ Credenziali Epic salvate in modo sicuro per username: {}", username);
-    Ok("Credenziali Epic salvate con encryption AES-256".to_string())
-}
-
 /// Carica le credenziali Epic Games salvate
 #[tauri::command]
 pub async fn load_epic_credentials() -> Result<EpicCredentials, String> {
@@ -2904,8 +2668,23 @@ pub async fn load_epic_credentials() -> Result<EpicCredentials, String> {
     let json_data = fs::read_to_string(&credentials_path)
         .map_err(|e| format!("Errore lettura file: {}", e))?;
     
-    let credentials: EpicCredentials = serde_json::from_str(&json_data)
+    let mut credentials: EpicCredentials = serde_json::from_str(&json_data)
         .map_err(|e| format!("Errore parsing JSON: {}", e))?;
+    
+    // La password Epic non si salva più. Un file scritto dalle versioni
+    // precedenti la conteneva, cifrata con una chiave ricostruibile: la si
+    // cancella dal disco e si tiene solo il segno che l'account era collegato.
+    if !credentials.password_encrypted.is_empty() {
+        credentials.password_encrypted.clear();
+        match serde_json::to_string_pretty(&credentials) {
+            Ok(scrubbed) => {
+                if let Err(e) = fs::write(&credentials_path, scrubbed) {
+                    error!("[RUST] Password Epic legacy non rimossa: {}", e);
+                }
+            }
+            Err(e) => error!("[RUST] Password Epic legacy non rimossa: {}", e),
+        }
+    }
     
     // 🔒 NOTA: Per sicurezza, NON decriptiamo le credenziali qui
     // La decryption avverrà solo quando necessario
@@ -2934,38 +2713,4 @@ pub async fn clear_epic_credentials() -> Result<String, String> {
     } else {
         Ok("Nessuna credenziale Epic da cancellare".to_string())
     }
-}
-
-// 🔒 Funzione helper per ottenere le credenziali decriptate (uso interno)
-/// FUTURE USE: Internal helper for getting decrypted Epic Games credentials
-#[allow(dead_code)]
-async fn get_decrypted_epic_credentials() -> Result<(String, String), String> {
-    // SECURITY FIX: Use secure credential loading with integrity verification
-    let credentials = load_epic_credentials().await?;
-    
-    // SECURITY FIX: Validate credential data before decryption
-    if credentials.username_encrypted.is_empty() || credentials.password_encrypted.is_empty() {
-        return Err("Credenziali Epic corrotte o vuote".to_string());
-    }
-    
-    // SECURITY FIX: Validate saved timestamp
-    if let Ok(saved_time) = chrono::DateTime::parse_from_rfc3339(&credentials.saved_at) {
-        let now = chrono::Utc::now();
-        let age = now.signed_duration_since(saved_time.with_timezone(&chrono::Utc));
-        
-        // SECURITY FIX: Expire credentials after 30 days
-        if age.num_days() > 30 {
-            return Err("Credenziali Epic scadute (> 30 giorni)".to_string());
-        }
-    }
-    
-    // Decrypt credentials
-    let (username, password) = decrypt_epic_credentials(
-        &credentials.username_encrypted,
-        &credentials.password_encrypted,
-        &credentials.nonce
-    )?;
-    
-    debug!("[RUST] 🔓 Credenziali Epic decriptate per uso interno");
-    Ok((username, password))
 }
