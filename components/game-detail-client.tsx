@@ -2924,30 +2924,40 @@ export default function GameDetailPage() {
         const xuStatus = await invoke<{ bepinex_installed: boolean; translation_dir_exists: boolean; captured_strings: number }>(
           'get_translation_status', { gamePath: game.installPath, lang: xuLang, gameName: xuGameName },
         ).catch(() => null);
-        if (xuStatus?.bepinex_installed && xuStatus.translation_dir_exists) {
+        // Passo AI: ritraduce le catture e traduce in anticipo i testi dei
+        // file del gioco. Gira anche subito dopo l'installazione, perché i
+        // testi dei file non aspettano che si giochi.
+        const xuPath = game.installPath;
+        const runXUnityAiStep = async () => {
           const stepLabel = `🧠 ${t('stringItPlan.xunityAiStep')}`;
           setAutoTranslateSteps([{ label: stepLabel, status: 'running' }]);
           const outcome = await runXUnityAiTranslation({
-            gamePath: game.installPath,
+            gamePath: xuPath,
             lang: xuLang,
             gameName: xuGameName,
-            translate: async texts => {
+            translate: async (texts, context, bulk) => {
               const res = await translateWithFallbackBatched(
-                { texts, targetLanguage: tgt, sourceLanguage: 'en', gameId: game.id || game.appid?.toString() || gameId },
+                {
+                  texts, context, targetLanguage: tgt, sourceLanguage: 'en', gameId: game.id || game.appid?.toString() || gameId,
+                  // Testi dei file del gioco: su Blake Manor il critico prendeva
+                  // il 73% del tempo, ~20 ore per 21.500 testi.
+                  ...(bulk ? { reflection: 'off' as const } : {}),
+                },
                 20,
-                (done, total) => setAutoTranslateSteps([{
-                  label: stepLabel, status: 'running',
-                  detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(done)).replace('{total}', String(total)),
-                }]),
               );
               return res.success ? res.translations : texts.map(() => null);
             },
+            onProgress: (done, total) => setAutoTranslateSteps([{
+              label: stepLabel, status: 'running',
+              detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(done)).replace('{total}', String(total)),
+            }]),
           });
           if (outcome.status === 'done') {
             const done = t('stringItPlan.xunityAiDone').replace('{changed}', String(outcome.changed));
-            const detail = outcome.failed > 0
+            const failedPart = outcome.failed > 0
               ? `${done} ${t('stringItPlan.xunityAiFailedPart').replace('{failed}', String(outcome.failed))}`
               : done;
+            const detail = outcome.stopped ? `${failedPart} ${t('stringItPlan.xunityAiStopped')}` : failedPart;
             setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail }]);
             runToast.success(done, { description: detail === done ? undefined : detail, duration: 20000 });
             void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), detail);
@@ -2961,6 +2971,9 @@ export default function GameDetailPage() {
             setAutoTranslateError(msg);
             runToast.error(msg);
           }
+        };
+        if (xuStatus?.bepinex_installed && xuStatus.translation_dir_exists) {
+          await runXUnityAiStep();
           setAutoTranslateBusy(false);
           setAutoTranslateProgress('');
           autoTranslateRunningRef.current = false;
@@ -2982,6 +2995,7 @@ export default function GameDetailPage() {
           if (ok) {
             setAutoTranslateSteps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'done', detail: `${t('heroJob.unityRouteDone')} ${t('stringItPlan.xunityAiNext')}` }]);
             runToast.success(t('heroJob.unityRouteDone'));
+            await runXUnityAiStep();
           } else {
             setAutoTranslateSteps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'error', detail: t('heroJob.unityRouteFail') }]);
             setAutoTranslateError(t('heroJob.unityRouteFail'));
@@ -3713,12 +3727,14 @@ export default function GameDetailPage() {
         const parts = await traduciConSplit(batch.map(e => e.original), lang);
         batch.forEach((e, idx) => {
           const tr = parts[idx];
-          if (tr && tr !== e.original) cambiateOra++; else fallitiOra++;
-          translated.push({
-            original: e.original,
-            translated: tr || e.original,
-            line_number: e.line_number,
-          });
+          // Una non tradotta non si passa: write_translation_file scrive anche
+          // le righe uguali all'originale, e l'inglese coprirebbe Google.
+          if (tr && tr !== e.original) {
+            cambiateOra++;
+            translated.push({ original: e.original, translated: tr, line_number: e.line_number });
+          } else {
+            fallitiOra++;
+          }
         });
 
         setAiUpgradeProgress({ current: Math.min(i + BATCH, total), total });
@@ -3734,12 +3750,19 @@ export default function GameDetailPage() {
         return;
       }
 
-      // 4. Scrivi file di traduzione statica
+      // 4. Scrivi file di traduzione statica, sopra quello che c'è già: il
+      // file è lo stesso di String it, che può contenere ore di
+      // pre-traduzione. Le righe nuove dell'AI vincono, quelle di String it
+      // vincono su Google.
+      const own = await invoke<CapturedEntry[]>('read_translation_file', { gamePath: game.installPath, lang, gameName })
+        .catch((): CapturedEntry[] => []);
+      const merged = new Map<string, CapturedEntry>();
+      for (const e of [...alreadyTranslated, ...own, ...translated.slice(alreadyTranslated.length)]) merged.set(e.original, e);
       const resultPath = await invoke<string>('write_translation_file', {
         gamePath: game.installPath,
         lang,
         gameName,
-        entries: translated,
+        entries: Array.from(merged.values()),
       });
 
       if (fallitiOra > 0) {

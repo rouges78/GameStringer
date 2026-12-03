@@ -6343,6 +6343,7 @@
     "xunityAiStep": "Texts captured by XUnity, retranslated with your AI",
     "xunityAiDone": "{changed} texts retranslated with your AI. Restart the game to see them.",
     "xunityAiFailedPart": "{failed} untranslated texts stay as XUnity had translated them.",
+    "xunityAiStopped": "The translators have not answered for several minutes, so the step stopped. The work is saved: press String it again to resume from here.",
     "xunityAiNoCaptures": "XUnity is installed but has not captured any text yet. Launch the game, play for a while, close it and press String it again.",
     "xunityAiFailed": "Your AI did not translate the captured texts ({reason}). The game is unchanged.",
     "xunityAiNext": "After playing for a while, close the game and press String it again: the captured texts will be retranslated with your AI.",
