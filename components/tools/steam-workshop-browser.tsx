@@ -53,11 +53,11 @@ interface WorkshopSearchResult {
   total: number;
 }
 
-interface SteamCredentials {
-  api_key_encrypted: string;
+// La API key resta in Rust: la webview sa solo se c'è
+interface SteamAccountInfo {
   steam_id: string;
   saved_at: string;
-  nonce: string;
+  has_api_key: boolean;
 }
 
 export function SteamWorkshopBrowser() {
@@ -68,17 +68,15 @@ export function SteamWorkshopBrowser() {
   const [searchQuery, setSearchQuery] = useState('');
   const [appidFilter, setAppidFilter] = useState('');
   const [sortBy, setSortBy] = useState<string>('popular');
-  const [apiKey, setApiKey] = useState('');
+  const [hasApiKey, setHasApiKey] = useState(false);
   const [loadingKey, setLoadingKey] = useState(true);
   const [_hasSearched, setHasSearched] = useState(false);
 
   useEffect(() => {
     const loadKey = async () => {
       try {
-        const creds = await invoke<SteamCredentials>('load_steam_credentials');
-        if (creds?.api_key_encrypted) {
-          setApiKey(creds.api_key_encrypted);
-        }
+        const creds = await invoke<SteamAccountInfo>('load_steam_credentials');
+        setHasApiKey(!!creds?.has_api_key);
       } catch {
         // Nessuna credenziale Steam salvata
       } finally {
@@ -89,7 +87,7 @@ export function SteamWorkshopBrowser() {
   }, []);
 
   const searchWorkshop = useCallback(async () => {
-    if (!apiKey) {
+    if (!hasApiKey) {
       toast.error('Configura prima Steam nella sezione Stores per usare il Workshop.');
       return;
     }
@@ -98,7 +96,7 @@ export function SteamWorkshopBrowser() {
     setHasSearched(true);
     try {
       const result = await invoke<WorkshopSearchResult>('search_steam_workshop', {
-        apiKey,
+        apiKey: null,
         searchText: searchQuery || null,
         appid: appidFilter ? parseInt(appidFilter, 10) : null,
         page: 1,
@@ -116,7 +114,7 @@ export function SteamWorkshopBrowser() {
     } finally {
       setLoading(false);
     }
-  }, [apiKey, searchQuery, appidFilter, sortBy]);
+  }, [hasApiKey, searchQuery, appidFilter, sortBy]);
 
   const openWorkshopPage = useCallback(async (url: string) => {
     try {
@@ -184,7 +182,7 @@ export function SteamWorkshopBrowser() {
           </div>
         </div>
 
-        {!loadingKey && !apiKey && (
+        {!loadingKey && !hasApiKey && (
           <div className="relative mt-4 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
             <div className="flex items-center gap-2 mb-2">
               <AlertTriangle className="h-4 w-4 text-amber-400" />
@@ -240,7 +238,7 @@ export function SteamWorkshopBrowser() {
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           </Button>
 
-          {apiKey && (
+          {hasApiKey && (
             <Badge className="bg-emerald-500/15 text-emerald-400 border-emerald-500/30 text-2xs h-8 px-2 flex items-center gap-1">
               <CheckCircle className="h-3 w-3" />
               Steam connesso

@@ -2468,8 +2468,13 @@ pub async fn steam_openid_verify(params: HashMap<String, String>) -> Result<Stri
 
 /// 🔐 Ottieni info profilo Steam da SteamID
 #[tauri::command]
-pub async fn steam_get_user_profile(steam_id: String, api_key: Option<String>) -> Result<SteamUser, String> {
+pub async fn steam_get_user_profile(
+    steam_id: String,
+    api_key: Option<String>,
+    profile_state: tauri::State<'_, crate::commands::profiles::ProfileManagerState>,
+) -> Result<SteamUser, String> {
     info!("🔐 Recuperando profilo Steam per: {}", steam_id);
+    let api_key = super::steam::api_key_or_stored(api_key, profile_state).await;
     
     // Se abbiamo API key, usa l'API ufficiale
     if let Some(key) = api_key {
@@ -2574,8 +2579,13 @@ pub async fn steam_load_auth() -> Result<Option<SteamUser>, String> {
 
 /// 🎮 Importa wishlist Steam
 #[tauri::command]
-pub async fn steam_get_wishlist(steam_id: String, api_key: Option<String>) -> Result<Vec<WishlistGame>, String> {
+pub async fn steam_get_wishlist(
+    steam_id: String,
+    api_key: Option<String>,
+    profile_state: tauri::State<'_, crate::commands::profiles::ProfileManagerState>,
+) -> Result<Vec<WishlistGame>, String> {
     info!("🎮 Importando wishlist Steam per: {}", steam_id);
+    let api_key = super::steam::api_key_or_stored(api_key, profile_state).await;
     
     let client = reqwest::Client::builder()
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")

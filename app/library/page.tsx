@@ -659,7 +659,7 @@ function LibraryListView() {
         last_played?: number | null; added_date?: number | null;
       }>>;
 
-      const credsPromise = invoke('load_steam_credentials').catch(() => null) as Promise<{ api_key_encrypted?: string; steam_id?: string } | null>;
+      const credsPromise = invoke('load_steam_credentials').catch(() => null) as Promise<{ has_api_key?: boolean; steam_id?: string } | null>;
 
       // Altri store (Epic, GOG, Origin, Ubisoft, etc.) — con timeout 15s
       const otherStoresPromise = Promise.race([
@@ -678,12 +678,13 @@ function LibraryListView() {
 
       // Lancia anche API Steam (lenta, ~30-40s) in parallelo — NON attendiamo
       const steamApiPromise = credsPromise.then(async (credentials) => {
-        const creds = credentials as { api_key_encrypted?: string; steam_id?: string } | null;
-        if (!creds?.api_key_encrypted || !creds?.steam_id) return null;
+        const creds = credentials as { has_api_key?: boolean; steam_id?: string } | null;
+        if (!creds?.has_api_key || !creds?.steam_id) return null;
         try {
           clientLogger.debug('🔑 Calling Steam API (background)...');
+          // Chiave vuota: Rust usa quella salvata nel profilo attivo
           return await invoke('get_steam_games', {
-            apiKey: creds.api_key_encrypted,
+            apiKey: '',
             steamId: creds.steam_id,
             forceRefresh: false
           }) as unknown[];
@@ -699,7 +700,7 @@ function LibraryListView() {
       // ═══════════════════════════════════════════════════════════
       const [scanResult, otherStoreGames, steamCreds] = await Promise.all([localScanPromise, otherStoresPromise, credsPromise]);
       // Con credenziali Steam i giochi posseduti non installati arrivano dopo dall'API (che può fallire)
-      const steamConfigured = !!(steamCreds?.api_key_encrypted && steamCreds?.steam_id);
+      const steamConfigured = !!(steamCreds?.has_api_key && steamCreds?.steam_id);
 
       // Sostituisce la lista solo con un quadro completo; altrimenti unisce, così una
       // fonte lenta o fallita non fa sparire i giochi già mostrati

@@ -32,17 +32,18 @@ pub struct WorkshopSearchResult {
 /// Cerca item nel Workshop Steam usando IPublishedFileService/QueryFiles
 #[tauri::command]
 pub async fn search_steam_workshop(
-    api_key: String,
+    api_key: Option<String>,
     search_text: Option<String>,
     appid: Option<u64>,
     page: Option<u32>,
     numperpage: Option<u32>,
     query_type: Option<u32>,
     sort_by: Option<String>,
+    profile_state: tauri::State<'_, crate::commands::profiles::ProfileManagerState>,
 ) -> Result<WorkshopSearchResult, String> {
-    if api_key.is_empty() {
+    let Some(api_key) = super::steam::api_key_or_stored(api_key, profile_state).await else {
         return Err("Steam API Key non configurata. Vai su https://steamcommunity.com/dev/apikey per ottenerne una.".to_string());
-    }
+    };
 
     let client = reqwest::Client::builder()
         .user_agent("GameStringer")

@@ -693,7 +693,7 @@ pub async fn force_refresh_all_games(
     
     // Forza refresh Steam bypassando cache usando il metodo completo con Family Sharing
     log::info!("🔄 Tentativo caricamento credenziali Steam per refresh...");
-    match steam::load_steam_credentials(profile_state.clone()).await {
+    match steam::stored_steam_credentials(profile_state.clone()).await {
         Ok(credentials) => {
             log::info!("📋 Credenziali caricate - API Key len: {}, Steam ID: {}", 
                 credentials.api_key_encrypted.len(), 
@@ -1287,7 +1287,7 @@ pub async fn get_games(
             // Fallback al sistema normale se il metodo veloce fallisce
             
             // Prima prova a caricare giochi Steam con metadati completi
-            match steam::load_steam_credentials(profile_state.clone()).await {
+            match steam::stored_steam_credentials(profile_state.clone()).await {
                 Ok(credentials) => {
                     log::info!("🔑 Credenziali Steam trovate, recupero giochi con metadati completi...");
                     // 🔒 Decripta l'API key
