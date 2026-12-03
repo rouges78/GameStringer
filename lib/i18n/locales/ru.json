@@ -2180,7 +2180,7 @@
   },
   "genericCredentialsModalComp": {
     "email": "Email",
-    "password": "Пароль"
+    "noPasswordNeeded": "GameStringer не нужен ваш пароль: он находит игры на этом ПК. Email нужен только, чтобы запомнить, какой аккаунт вы подключили."
   },
   "updateBellComp": {
     "installazioneInCorso": "Установка...",
@@ -2621,8 +2621,6 @@
     "feedRssRipristinati": "RSS-ленты восстановлены",
     "mostraNascondi": "Показать/Скрыть",
     "scaricaGogGalaxy": "Загрузить GOG Galaxy",
-    "perFavoreInserisciSiaEmailChePassword": "Пожалуйста, введите и email, и пароль.",
-    "perFavoreInserisciIlCodice2fa": "Пожалуйста, введите код 2FA",
     "accountSteamCollegatoConSuccesso": "Аккаунт Steam успешно подключён!",
     "accountItchioCollegatoConSuccesso": "Аккаунт itch.io успешно подключён!",
     "howlongtobeatRaggiungibile": "HowLongToBeat доступен!",

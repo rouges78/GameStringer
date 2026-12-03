@@ -10,7 +10,6 @@ use crate::commands::library::InstalledGame;
 use std::path::PathBuf;
 use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
 use aes_gcm::aead::Aead;
-use rand::Rng;
 use base64::{Engine as _, engine::general_purpose};
 use chrono;
 
@@ -25,14 +24,6 @@ pub struct UbisoftGame {
     pub last_modified: Option<u64>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-struct UbisoftCredentials {
-    pub email_encrypted: String,
-    pub password_encrypted: String,
-    pub username: Option<String>,
-    pub saved_at: String,
-    pub nonce: String,
-}
 
 /// Represents a Ubisoft Connect user account with authentication details
 /// 
@@ -193,14 +184,11 @@ pub async fn test_ubisoft_connection() -> Result<String, String> {
     // Prima prova a caricare credenziali salvate
     match load_ubisoft_credentials().await {
         Ok(credentials) => {
-            if let (Some(email), Some(password)) = (
-                credentials.get("email").and_then(|v| v.as_str()),
-                credentials.get("password").and_then(|v| v.as_str())
-            ) {
+            if let Some(email) = credentials.get("email").and_then(|v| v.as_str()) {
                 println!("[UBISOFT] Utilizzando credenziali salvate");
                 
                 // Testa l'autenticazione
-                match test_ubisoft_auth(email, password).await {
+                match test_ubisoft_auth(email).await {
                     Ok(user) => {
                         let games = get_ubisoft_installed_games().await?;
                         Ok(format!("✅ Connesso come '{}' - {} giochi locali trovati", 
@@ -485,41 +473,8 @@ fn get_machine_key() -> Result<[u8; 32], String> {
     Ok(key)
 }
 
-fn encrypt_credentials(email: &str, password: &str) -> Result<(String, String, String), String> {
-    if email.is_empty() || password.is_empty() {
-        return Err("Email e password non possono essere vuoti".to_string());
-    }
-    
-    let key = get_machine_key()?;
-    let cipher = Aes256Gcm::new(&key.into());
-    
-    // Aggiungi timestamp per verifica integrità
-    let timestamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs();
-    
-    let email_payload = format!("{}:{}", email, timestamp);
-    let password_payload = format!("{}:{}", password, timestamp);
-    
-    // Genera nonce sicuro
-    let mut nonce_bytes = [0u8; 12];
-    rand::rng().fill_bytes(&mut nonce_bytes);
-    let nonce = Nonce::from_slice(&nonce_bytes);
-    
-    // Cripta con AES-GCM
-    let email_ciphertext = cipher.encrypt(nonce, email_payload.as_bytes())
-        .map_err(|e| format!("Email encryption failed: {}", e))?;
-    let password_ciphertext = cipher.encrypt(nonce, password_payload.as_bytes())
-        .map_err(|e| format!("Password encryption failed: {}", e))?;
-    
-    Ok((
-        general_purpose::STANDARD.encode(&email_ciphertext),
-        general_purpose::STANDARD.encode(&password_ciphertext),
-        general_purpose::STANDARD.encode(nonce_bytes)
-    ))
-}
 
+/// Solo per leggere l'email dai file scritti dalle versioni precedenti.
 fn decrypt_credentials(email_encrypted: &str, password_encrypted: &str, nonce_str: &str) -> Result<(String, String), String> {
     let key = get_machine_key()?;
     let cipher = Aes256Gcm::new(&key.into());
@@ -559,24 +514,21 @@ fn decrypt_credentials(email_encrypted: &str, password_encrypted: &str, nonce_st
 }
 
 /// Test autenticazione Ubisoft Connect (simulato)
-pub async fn test_ubisoft_auth(email: &str, password: &str) -> Result<UbisoftUser, String> {
+pub async fn test_ubisoft_auth(email: &str) -> Result<UbisoftUser, String> {
     println!("[UBISOFT] Testing authentication for: {}", email);
     
     // NOTA: Ubisoft Connect non ha API pubblica facilmente accessibile
     // Per ora simulo l'autenticazione controllando che le credenziali non siano vuote
     // In futuro si potrebbe implementare l'integrazione con l'API Ubisoft Connect
     
-    if email.is_empty() || password.is_empty() {
-        return Err("Email e password sono obbligatorie".to_string());
+    if email.is_empty() {
+        return Err("Email obbligatoria".to_string());
     }
     
     if !email.contains("@") {
         return Err("Email non valida".to_string());
     }
     
-    if password.len() < 6 {
-        return Err("Password troppo corta".to_string());
-    }
     
     // Simula un utente autenticato
     let username = email.split('@').next().unwrap_or("User").to_string();
@@ -590,14 +542,14 @@ pub async fn test_ubisoft_auth(email: &str, password: &str) -> Result<UbisoftUse
 
 /// Connetti account Ubisoft Connect
 #[tauri::command]
-pub async fn connect_ubisoft(email: String, password: String) -> Result<String, String> {
+pub async fn connect_ubisoft(email: String) -> Result<String, String> {
     println!("[UBISOFT] Connessione account");
     
     // Test autenticazione
-    match test_ubisoft_auth(&email, &password).await {
+    match test_ubisoft_auth(&email).await {
         Ok(user) => {
             // Salva le credenziali
-            let save_result = save_ubisoft_credentials(email, password, user.username.clone()).await;
+            let save_result = save_ubisoft_credentials(email, user.username.clone()).await;
             match save_result {
                 Ok(_) => println!("[UBISOFT] Credenziali salvate con successo"),
                 Err(e) => println!("[UBISOFT] Avviso: Non è stato possibile salvare le credenziali: {}", e),
@@ -616,70 +568,30 @@ pub async fn connect_ubisoft(email: String, password: String) -> Result<String, 
     }
 }
 
-/// Salva credenziali Ubisoft Connect criptate
+/// Salva l'account Ubisoft collegato: email e nome utente, mai la password
+/// (il login non è verificato e la libreria si legge dal disco).
 #[tauri::command]
-pub async fn save_ubisoft_credentials(email: String, password: String, username: String) -> Result<String, String> {
-    println!("[UBISOFT] Salvando credenziali per user: {}", username);
-    
-    if email.is_empty() || password.is_empty() {
-        return Err("Email e password sono obbligatorie".to_string());
+pub async fn save_ubisoft_credentials(email: String, username: String) -> Result<String, String> {
+    if email.trim().is_empty() {
+        return Err("Email obbligatoria".to_string());
     }
-    
-    // Cripta le credenziali
-    let (email_encrypted, password_encrypted, nonce) = encrypt_credentials(&email, &password)?;
-    
-    let credentials = UbisoftCredentials {
-        email_encrypted,
-        password_encrypted,
-        username: Some(username.clone()),
+    let account = super::store_account::StoreAccount {
+        email: Some(email),
+        username: Some(username),
         saved_at: chrono::Utc::now().to_rfc3339(),
-        nonce,
     };
-    
-    let credentials_path = get_ubisoft_credentials_path()?;
-    let json_data = serde_json::to_string_pretty(&credentials)
-        .map_err(|e| format!("Errore serializzazione: {}", e))?;
-    
-    fs::write(&credentials_path, json_data)
-        .map_err(|e| format!("Errore scrittura file: {}", e))?;
-    
-    println!("[UBISOFT] ✅ Credenziali salvate per: {}", username);
-    Ok("Credenziali Ubisoft Connect salvate con encryption AES-256".to_string())
+    super::store_account::save(&get_ubisoft_credentials_path()?, &account)?;
+    Ok("Account Ubisoft salvato".to_string())
 }
 
-/// Carica credenziali Ubisoft Connect
+/// Carica l'account Ubisoft collegato. Un file delle versioni precedenti
+/// viene riscritto senza password (vedi store_account).
 #[tauri::command]
 pub async fn load_ubisoft_credentials() -> Result<serde_json::Value, String> {
-    let credentials_path = get_ubisoft_credentials_path()?;
-    
-    if !credentials_path.exists() {
-        return Err("Nessuna credenziale Ubisoft Connect salvata".to_string());
+    match super::store_account::load(&get_ubisoft_credentials_path()?, decrypt_credentials)? {
+        Some(account) => Ok(super::store_account::to_json(&account)),
+        None => Err("Nessuna credenziale Ubisoft Connect salvata".to_string()),
     }
-    
-    let json_data = fs::read_to_string(&credentials_path)
-        .map_err(|e| format!("Errore lettura file: {}", e))?;
-    
-    let credentials: UbisoftCredentials = serde_json::from_str(&json_data)
-        .map_err(|e| format!("Errore parsing JSON: {}", e))?;
-
-    // Decripta le credenziali. Se la chiave AEAD non corrisponde più (tipicamente
-    // dopo un upgrade della toolchain Rust che cambia DefaultHasher), il file è
-    // di fatto inutilizzabile: lo cancelliamo e segnaliamo come "nessuna credenziale".
-    let (email, password) = match decrypt_credentials(&credentials.email_encrypted, &credentials.password_encrypted, &credentials.nonce) {
-        Ok(creds) => creds,
-        Err(e) if e.contains("decryption failed") => {
-            let _ = fs::remove_file(&credentials_path);
-            return Err("Nessuna credenziale Ubisoft Connect salvata".to_string());
-        }
-        Err(e) => return Err(e),
-    };
-
-    Ok(serde_json::json!({
-        "email": email,
-        "password": password,
-        "username": credentials.username,
-        "saved_at": credentials.saved_at
-    }))
 }
 
 /// Cancella credenziali Ubisoft Connect

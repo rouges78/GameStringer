@@ -12,80 +12,61 @@ import { useTranslation } from '@/lib/i18n';
 interface GenericCredentialsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (email: string, password: string, twoFactorCode?: string) => Promise<void>;
+  // Solo l'email: per questi store il login non viene verificato e i giochi
+  // si leggono dal disco, quindi la password non serve e non si chiede.
+  onSubmit: (email: string) => Promise<void>;
   provider: string;
   isLoading?: boolean;
 }
 
-const providerInfo: Record<string, { title: string; description: string; helpText?: string; helpUrl?: string; helpLinkText?: string; resetUrl?: string; resetLinkText?: string }> = {
+const providerInfo: Record<string, { title: string; description: string; helpUrl?: string; helpLinkText?: string }> = {
   gog: {
     title: 'GOG Galaxy',
     description: 'Accedi con le tue Credentials GOG',
-    helpText: 'Usa le stesse Credentials che usi per accedere a GOG.com',
     helpUrl: 'https://login.gog.com/register',
-    helpLinkText: 'Crea account o recupera password su GOG.com',
-    resetUrl: 'https://login.gog.com/password/reset',
-    resetLinkText: 'Password dimenticata?'
+    helpLinkText: 'Gestisci il tuo account GOG',
   },
   origin: {
     title: 'EA App / Origin',
     description: 'Accedi con il tuo account EA',
-    helpText: 'Usa le Credentials del tuo account EA (ex Origin)',
     helpUrl: 'https://myaccount.ea.com/cp-ui/aboutme/index',
     helpLinkText: 'Gestisci il tuo account EA',
-    resetUrl: 'https://signin.ea.com/p/juno/resetPassword',
-    resetLinkText: 'Password dimenticata?'
   },
   battlenet: {
     title: 'Battle.net',
     description: 'Accedi con il tuo account Blizzard',
-    helpText: 'Usa le Credentials del tuo account Battle.net',
     helpUrl: 'https://account.blizzard.com/overview',
     helpLinkText: 'Gestisci il tuo account Blizzard',
-    resetUrl: 'https://account.blizzard.com/support/password-reset',
-    resetLinkText: 'Password dimenticata?'
   },
   ubisoft: {
     title: 'Ubisoft Connect',
     description: 'Accedi con il tuo account Ubisoft',
-    helpText: 'Usa le Credentials di Ubisoft Connect (ex Uplay)',
     helpUrl: 'https://account.ubisoft.com/en-US/login',
     helpLinkText: 'Gestisci il tuo account Ubisoft',
-    resetUrl: 'https://account.ubisoft.com/en-US/security-settings',
-    resetLinkText: 'Password dimenticata?'
   },
   itchio: {
     title: 'itch.io',
     description: 'Accedi con il tuo account itch.io',
-    helpText: 'Usa email e password del tuo account itch.io',
     helpUrl: 'https://itch.io/user/settings/api-keys',
     helpLinkText: 'Ottieni la tua API Key su itch.io',
-    resetUrl: 'https://itch.io/user/forgot-password',
-    resetLinkText: 'Password dimenticata?'
   },
   rockstar: {
     title: 'Rockstar Games',
     description: 'Accedi con il tuo account Rockstar Social Club',
-    helpText: 'Usa le Credentials del tuo account Rockstar Social Club',
     helpUrl: 'https://socialclub.rockstargames.com/settings',
     helpLinkText: 'Gestisci il tuo account Rockstar',
-    resetUrl: 'https://signin.rockstargames.com/recover',
-    resetLinkText: 'Password dimenticata?'
   },
   amazon: {
     title: 'Amazon Games',
     description: 'Accedi con il tuo account Amazon',
-    helpText: 'Usa le Credentials del tuo account Amazon per accedere ai giochi Prime Gaming',
     helpUrl: 'https://gaming.amazon.com/home',
     helpLinkText: 'Apri Prime Gaming',
-    resetUrl: 'https://www.amazon.com/ap/forgotpassword',
-    resetLinkText: 'Password dimenticata?'
   }
 };
 
 export function GenericCredentialsModal({ isOpen, onClose, onSubmit, provider, isLoading = false }: GenericCredentialsModalProps) {
   const { t } = useTranslation();
-  const [credentials, setCredentials] = useState({ email: '', password: '' });
+  const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const info = providerInfo[provider] || {
@@ -97,8 +78,7 @@ export function GenericCredentialsModal({ isOpen, onClose, onSubmit, provider, i
     e?.preventDefault();
     
     // Validazione Credentials
-    if (!credentials.email.trim() || !credentials.password.trim()) {
-      setError('Per favore, inserisci sia email che password.');
+    if (!email.trim()) {
       return;
     }
 
@@ -106,7 +86,7 @@ export function GenericCredentialsModal({ isOpen, onClose, onSubmit, provider, i
     
     // Procedi con la connection per tutti i provider
     try {
-      await onSubmit(credentials.email, credentials.password);
+      await onSubmit(email.trim());
       handleClose();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Connection error.');
@@ -116,7 +96,7 @@ export function GenericCredentialsModal({ isOpen, onClose, onSubmit, provider, i
 
 
   const handleClose = () => {
-    setCredentials({ email: '', password: '' });
+    setEmail('');
     setError(null);
     onClose();
   };
@@ -137,37 +117,22 @@ export function GenericCredentialsModal({ isOpen, onClose, onSubmit, provider, i
         </DialogHeader>
 
         <div className="space-y-4 py-4">
-          {info.helpText && (
-            <Alert>
-              <Info className="h-4 w-4" />
-              <AlertDescription>{info.helpText}</AlertDescription>
-            </Alert>
-          )}
+          <Alert>
+            <Info className="h-4 w-4" />
+            <AlertDescription>{t('genericCredentialsModalComp.noPasswordNeeded')}</AlertDescription>
+          </Alert>
 
-          {(info.helpUrl || info.resetUrl) && (
+          {info.helpUrl && (
             <div className="flex flex-wrap gap-x-4 gap-y-1">
-              {info.helpUrl && (
-                <a
-                  href={info.helpUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs text-noir-400 hover:text-noir-300 underline underline-offset-2"
-                >
-                  <ExternalLink className="h-3 w-3" />
-                  {info.helpLinkText || 'Gestisci account'}
-                </a>
-              )}
-              {info.resetUrl && (
-                <a
-                  href={info.resetUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs text-orange-400 hover:text-orange-300 underline underline-offset-2"
-                >
-                  <ExternalLink className="h-3 w-3" />
-                  {info.resetLinkText || 'Password dimenticata?'}
-                </a>
-              )}
+              <a
+                href={info.helpUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs text-noir-400 hover:text-noir-300 underline underline-offset-2"
+              >
+                <ExternalLink className="h-3 w-3" />
+                {info.helpLinkText || 'Gestisci account'}
+              </a>
             </div>
           )}
 
@@ -178,24 +143,10 @@ export function GenericCredentialsModal({ isOpen, onClose, onSubmit, provider, i
                 id="email"
                 type="email"
                 placeholder="La tua email"
-                value={credentials.email}
-                onChange={(e) => setCredentials({ ...credentials, email: e.target.value })}
-                onKeyDown={(e) => e.key === 'Enter' && document.getElementById('password')?.focus()}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 disabled={isLoading}
                 autoComplete="email"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="password">{t('genericCredentialsModalComp.password')}</Label>
-              <Input
-                id="password"
-                type="password"
-                placeholder="La tua password"
-                value={credentials.password}
-                onChange={(e) => setCredentials({ ...credentials, password: e.target.value })}
-                disabled={isLoading}
-                autoComplete="current-password"
               />
             </div>
 
@@ -216,7 +167,7 @@ export function GenericCredentialsModal({ isOpen, onClose, onSubmit, provider, i
               </Button>
               <Button
                 type="submit"
-                disabled={isLoading || !credentials.email.trim() || !credentials.password.trim()}
+                disabled={isLoading || !email.trim()}
               >
                 {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Connect Account

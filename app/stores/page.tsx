@@ -592,23 +592,20 @@ export default function StoresPage() {
     setLoadingProvider(null);
   };
 
-  const handleUbisoftLogin = async (email: string, password: string, twoFactorCode?: string) => {
-    if (!email || !password) {
-      toast.error(t('common.perFavoreInserisciSiaEmailChePassword'));
-      return;
-    }
+  // Ubisoft, GOG, EA, Battle.net, Rockstar, Amazon, Epic: il "login" non viene
+  // verificato da nessun server e i giochi si leggono dal disco. Si salva solo
+  // l'email per mostrare l'account collegato: la password non si chiede più.
+  const handleUbisoftLogin = async (email: string) => {
+    if (!email) return;
     setLoadingProvider('ubisoft');
     try {
-      // Chiama il backend Tauri per autenticare e salvare le Credentials criptate
-      const backendResult = await invoke<string>('connect_ubisoft', { email, password });
+      const backendResult = await invoke<string>('connect_ubisoft', { email });
       clientLogger.debug('[UBISOFT] Backend result:', backendResult);
       
       // Salva anche in localStorage per la sessione frontend
       const result = await signIn('ubisoft-credentials', {
         redirect: false,
         email,
-        password,
-        twoFactorCode,
         userId: session?.user?.id,
       });
 
@@ -628,21 +625,17 @@ export default function StoresPage() {
     setLoadingProvider(null);
   };
 
-  const handleGenericLogin = async (email: string, password: string, twoFactorCode?: string) => {
-    if (!email || !password) {
-      toast.error(t('common.perFavoreInserisciSiaEmailChePassword'));
-      return;
-    }
-    if (!genericModalProvider) return;
+  const handleGenericLogin = async (email: string) => {
+    if (!email || !genericModalProvider) return;
 
     setLoadingProvider(genericModalProvider);
     try {
-      // 1. Salva credenziali nel backend Tauri (persistenza criptata nel profilo)
+      // 1. Salva l'account nel profilo (solo email, nessuna password)
       try {
         await invoke('save_store_credentials', {
           store: genericModalProvider,
           username: email,
-          password: password,
+          password: '',
         });
         clientLogger.debug(`[STORES] ✅ Credenziali ${genericModalProvider} salvate nel profilo Tauri`);
       } catch (tauriErr) {
@@ -654,19 +647,11 @@ export default function StoresPage() {
       const result = await signIn(backendProviderId, {
         redirect: false,
         email,
-        password,
-        twoFactorCode,
         userId: session?.user?.id,
       });
 
       if (result?.error) {
-        // Se GOG richiede 2FA, l'error dovrebbe indicarlo
-        if (genericModalProvider === 'gog' && result.error.includes('2FA')) {
-          toast.error(t('common.perFavoreInserisciIlCodice2fa'));
-          // La modale gestirà la richiesta del codice 2FA
-        } else {
-          toast.error(result.error || t('storesPage.providerConnectError').replace('{name}', genericModalProvider));
-        }
+        toast.error(result.error || t('storesPage.providerConnectError').replace('{name}', genericModalProvider));
       } else {
         toast.success(t('storesPage.accountConnected').replace('{name}', genericModalProvider));
         setGenericModalProvider(null);

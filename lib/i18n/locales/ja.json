@@ -2180,7 +2180,7 @@
   },
   "genericCredentialsModalComp": {
     "email": "メール",
-    "password": "パスワード"
+    "noPasswordNeeded": "GameStringerはパスワードを必要としません。ゲームはこのPCから見つけます。メールアドレスは、連携したアカウントを記録するためだけに使います。"
   },
   "updateBellComp": {
     "installazioneInCorso": "インストール中...",
@@ -2621,8 +2621,6 @@
     "feedRssRipristinati": "RSSフィードを復元しました",
     "mostraNascondi": "表示/非表示",
     "scaricaGogGalaxy": "GOG Galaxy をダウンロード",
-    "perFavoreInserisciSiaEmailChePassword": "メールとパスワードの両方を入力してください。",
-    "perFavoreInserisciIlCodice2fa": "2FAコードを入力してください",
     "accountSteamCollegatoConSuccesso": "Steamアカウントが正常に接続されました！",
     "accountItchioCollegatoConSuccesso": "itch.ioアカウントが正常に接続されました！",
     "howlongtobeatRaggiungibile": "HowLongToBeatに接続できます！",

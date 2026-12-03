@@ -2180,7 +2180,7 @@
   },
   "genericCredentialsModalComp": {
     "email": "E-mail",
-    "password": "Hasło"
+    "noPasswordNeeded": "GameStringer nie potrzebuje Twojego hasła: znajduje Twoje gry na tym komputerze. E-mail służy tylko do zapamiętania, które konto połączyłeś."
   },
   "updateBellComp": {
     "installazioneInCorso": "Instalacja w trakcie...",
@@ -2621,8 +2621,6 @@
     "feedRssRipristinati": "Kanały RSS przywrócone",
     "mostraNascondi": "Pokaż/Ukryj",
     "scaricaGogGalaxy": "Pobierz GOG Galaxy",
-    "perFavoreInserisciSiaEmailChePassword": "Wprowadź zarówno e-mail, jak i hasło.",
-    "perFavoreInserisciIlCodice2fa": "Wprowadź kod 2FA",
     "accountSteamCollegatoConSuccesso": "Konto Steam połączone pomyślnie!",
     "accountItchioCollegatoConSuccesso": "Konto itch.io połączone pomyślnie!",
     "howlongtobeatRaggiungibile": "HowLongToBeat osiągalny!",

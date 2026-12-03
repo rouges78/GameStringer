@@ -2301,7 +2301,7 @@
   },
   "genericCredentialsModalComp": {
     "email": "Email",
-    "password": "Κωδικός πρόσβασης"
+    "noPasswordNeeded": "Το GameStringer δεν χρειάζεται τον κωδικό σου: βρίσκει τα παιχνίδια σου σε αυτόν τον υπολογιστή. Το email χρησιμεύει μόνο για να θυμάται ποιον λογαριασμό συνέδεσες."
   },
   "updateBellComp": {
     "installazioneInCorso": "Εγκατάσταση σε εξέλιξη...",
@@ -2742,8 +2742,6 @@
     "feedRssRipristinati": "Οι ροές RSS επαναφέρθηκαν",
     "mostraNascondi": "Εμφάνιση/Απόκρυψη",
     "scaricaGogGalaxy": "Λήψη GOG Galaxy",
-    "perFavoreInserisciSiaEmailChePassword": "Παρακαλώ εισαγάγετε τόσο το email όσο και τον κωδικό πρόσβασης.",
-    "perFavoreInserisciIlCodice2fa": "Παρακαλώ εισαγάγετε τον κωδικό 2FA",
     "accountSteamCollegatoConSuccesso": "Ο λογαριασμός Steam συνδέθηκε με επιτυχία!",
     "accountItchioCollegatoConSuccesso": "Ο λογαριασμός itch.io συνδέθηκε με επιτυχία!",
     "howlongtobeatRaggiungibile": "Το HowLongToBeat είναι προσβάσιμο!",
