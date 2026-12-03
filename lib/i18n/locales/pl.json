@@ -6393,6 +6393,7 @@
     "loading": "Wczytywanie gier…",
     "empty": "Nie znaleziono zainstalowanych gier. Połącz sklepy, aby zobaczyć tu gry do przetłumaczenia.",
     "connectStores": "Połącz sklepy",
-    "more": "Jeszcze {n} w bibliotece"
+    "more": "Jeszcze {n} w bibliotece",
+    "attractCaption": "Przykład: String it w akcji"
   }
 }

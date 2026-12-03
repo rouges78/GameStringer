@@ -5,6 +5,7 @@ import { Gamepad2, Sparkles, ArrowRight } from 'lucide-react';
 
 import { useTranslation } from '@/lib/i18n';
 import { getGameDetailUrl, type GameDetailUrlInput } from '@/lib/game-detail-url';
+import { StringItAttract } from './string-it-attract';
 
 export interface HomeGame extends GameDetailUrlInput {
   engine?: string | null;
@@ -33,15 +34,19 @@ export function InstalledGamesPanel({ games, loading }: { games: HomeGame[]; loa
       </header>
 
       <div className="flex-1 overflow-y-auto custom-scrollbar p-4">
-        {loading && games.length === 0 ? (
-          <p className="text-xs text-noir-500">{t('homeGames.loading')}</p>
-        ) : games.length === 0 ? (
-          <div className="max-w-md space-y-2 text-xs text-noir-400">
-            <p>{t('homeGames.empty')}</p>
-            <Link href="/stores" className="glass-red inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rouge-300">
-              {t('homeGames.connectStores')}
-            </Link>
-          </div>
+        {games.length === 0 ? (
+          <StringItAttract caption={t('homeGames.attractCaption')}>
+            {loading ? (
+              <p role="status" className="text-noir-500">{t('homeGames.loading')}</p>
+            ) : (
+              <>
+                <p>{t('homeGames.empty')}</p>
+                <Link href="/stores" className="glass-red inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rouge-300">
+                  {t('homeGames.connectStores')}
+                </Link>
+              </>
+            )}
+          </StringItAttract>
         ) : (
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
             {shown.map((game) => {

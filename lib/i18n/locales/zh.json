@@ -6393,6 +6393,7 @@
     "loading": "正在加载你的游戏…",
     "empty": "未找到已安装的游戏。连接你的商店即可在此看到可翻译的游戏。",
     "connectStores": "连接商店",
-    "more": "游戏库中还有 {n} 个"
+    "more": "游戏库中还有 {n} 个",
+    "attractCaption": "示例：String it 工作中"
   }
 }
