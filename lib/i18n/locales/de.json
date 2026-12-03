@@ -6393,6 +6393,7 @@
     "loading": "Deine Spiele werden geladen…",
     "empty": "Keine installierten Spiele gefunden. Verbinde deine Stores, um hier die übersetzbaren Spiele zu sehen.",
     "connectStores": "Stores verbinden",
-    "more": "{n} weitere in der Bibliothek"
+    "more": "{n} weitere in der Bibliothek",
+    "attractCaption": "Beispiel: String it bei der Arbeit"
   }
 }

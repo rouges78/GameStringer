@@ -6393,6 +6393,7 @@
     "loading": "Loading your games…",
     "empty": "No installed games found. Connect your stores to see the games you can translate here.",
     "connectStores": "Connect stores",
-    "more": "{n} more in the library"
+    "more": "{n} more in the library",
+    "attractCaption": "Example: String it at work"
   }
 }
