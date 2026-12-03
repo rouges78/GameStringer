@@ -1459,14 +1459,14 @@ pub async fn load_family_sharing_games(
     
     let client = reqwest::Client::new();
     let response = client.get(&url).send().await
-        .map_err(|e| format!("Errore richiesta API: {}", e))?;
+        .map_err(|e| format!("Errore richiesta API: {}", e.without_url()))?;
     
     if !response.status().is_success() {
         return Err(format!("API Steam errore: {}", response.status()));
     }
     
     let json: serde_json::Value = response.json().await
-        .map_err(|e| format!("Errore parsing JSON: {}", e))?;
+        .map_err(|e| format!("Errore parsing JSON: {}", e.without_url()))?;
     
     let games_array = json.get("response")
         .and_then(|r| r.get("games"))
@@ -2486,11 +2486,11 @@ pub async fn steam_get_user_profile(
             
             let client = reqwest::Client::new();
             let response = client.get(&url).send().await
-                .map_err(|e| format!("Request failed: {}", e))?;
+                .map_err(|e| format!("Request failed: {}", e.without_url()))?;
             
             if response.status().is_success() {
                 let json: serde_json::Value = response.json().await
-                    .map_err(|e| format!("Parse failed: {}", e))?;
+                    .map_err(|e| format!("Parse failed: {}", e.without_url()))?;
                 
                 if let Some(player) = json["response"]["players"].as_array().and_then(|p| p.first()) {
                     return Ok(SteamUser {
@@ -2658,7 +2658,7 @@ pub async fn steam_get_wishlist(
                     }
                 },
                 Err(e) => {
-                    last_error = format!("IWishlistService request failed: {}", e);
+                    last_error = format!("IWishlistService request failed: {}", e.without_url());
                     info!("⚠️ {}", last_error);
                 }
             }
@@ -2681,7 +2681,7 @@ pub async fn steam_get_wishlist(
             .await {
                 Ok(r) => r,
                 Err(e) => {
-                    last_error = format!("Request failed: {}", e);
+                    last_error = format!("Request failed: {}", e.without_url());
                     continue;
                 }
             };
@@ -2691,7 +2691,7 @@ pub async fn steam_get_wishlist(
             let body = match response.text().await {
                 Ok(t) => t,
                 Err(e) => {
-                    last_error = format!("Read body failed: {}", e);
+                    last_error = format!("Read body failed: {}", e.without_url());
                     continue;
                 }
             };

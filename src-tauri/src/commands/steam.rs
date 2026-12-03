@@ -1929,7 +1929,7 @@ pub async fn test_steam_connection(
                     Ok(TestConnectionResult {
                         connected: true,
                         games_count: Some(installed_games.len() as u32),
-                        error: Some(format!("API timeout: {}", e)),
+                        error: Some(format!("API timeout: {}", e.without_url())),
                     })
                 }
             }
@@ -2068,13 +2068,13 @@ pub async fn debug_steam_api_raw() -> Result<String, String> {
                             Ok("⚠️ Could not parse Steam API JSON".to_string())
                         }
                     }
-                    Err(e) => Err(format!("Could not read response text: {}", e))
+                    Err(e) => Err(format!("Could not read response text: {}", e.without_url()))
                 }
             } else {
                 Err(format!("Steam API returned status: {}", status))
             }
         }
-        Err(e) => Err(format!("Steam API request failed: {}", e))
+        Err(e) => Err(format!("Steam API request failed: {}", e.without_url()))
     }
 }
 

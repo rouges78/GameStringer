@@ -90,7 +90,7 @@ pub async fn search_steam_workshop(
         .get(&url)
         .send()
         .await
-        .map_err(|e| format!("Errore connessione Steam API: {}", e))?;
+        .map_err(|e| format!("Errore connessione Steam API: {}", e.without_url()))?;
 
     if !response.status().is_success() {
         let status = response.status();
@@ -101,7 +101,7 @@ pub async fn search_steam_workshop(
     let body: serde_json::Value = response
         .json()
         .await
-        .map_err(|e| format!("Errore parsing risposta Steam: {}", e))?;
+        .map_err(|e| format!("Errore parsing risposta Steam: {}", e.without_url()))?;
 
     let response_obj = &body["response"];
     let total = response_obj["total"]
