@@ -6393,6 +6393,7 @@
     "loading": "Cargando tus juegos…",
     "empty": "No se encontraron juegos instalados. Conecta tus tiendas para ver aquí los juegos que puedes traducir.",
     "connectStores": "Conectar tiendas",
-    "more": "{n} más en la biblioteca"
+    "more": "{n} más en la biblioteca",
+    "attractCaption": "Ejemplo: String it en acción"
   }
 }
