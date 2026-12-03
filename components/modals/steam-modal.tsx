@@ -219,15 +219,8 @@ export function SteamModal({ isOpen, onClose, onSubmit, isLoading }: SteamModalP
     if (!steamUser) return;
     setLoadingWishlist(true);
     try {
-      // Carica API key dalle credenziali salvate
-      let apiKey: string | null = null;
-      try {
-        const creds = await invoke<Record<string, unknown>>('load_steam_credentials');
-        if (creds?.api_key_encrypted) {
-          apiKey = creds.api_key_encrypted as string;
-        }
-      } catch {}
-      const list = await invoke<unknown[]>('steam_get_wishlist', { steamId: steamUser.steam_id, apiKey });
+      // Senza apiKey Rust usa la chiave salvata nel profilo
+      const list = await invoke<unknown[]>('steam_get_wishlist', { steamId: steamUser.steam_id, apiKey: null });
       setWishlist(list);
     } catch (e: unknown) {
       setError(typeof e === 'string' ? e : (e instanceof Error ? e.message : t('steamModal.wishlistImportError')));

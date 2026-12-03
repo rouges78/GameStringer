@@ -1459,14 +1459,14 @@ pub async fn load_family_sharing_games(
     
     let client = reqwest::Client::new();
     let response = client.get(&url).send().await
-        .map_err(|e| format!("Errore richiesta API: {}", e))?;
+        .map_err(|e| format!("Errore richiesta API: {}", e.without_url()))?;
     
     if !response.status().is_success() {
         return Err(format!("API Steam errore: {}", response.status()));
     }
     
     let json: serde_json::Value = response.json().await
-        .map_err(|e| format!("Errore parsing JSON: {}", e))?;
+        .map_err(|e| format!("Errore parsing JSON: {}", e.without_url()))?;
     
     let games_array = json.get("response")
         .and_then(|r| r.get("games"))
@@ -2468,8 +2468,13 @@ pub async fn steam_openid_verify(params: HashMap<String, String>) -> Result<Stri
 
 /// 🔐 Ottieni info profilo Steam da SteamID
 #[tauri::command]
-pub async fn steam_get_user_profile(steam_id: String, api_key: Option<String>) -> Result<SteamUser, String> {
+pub async fn steam_get_user_profile(
+    steam_id: String,
+    api_key: Option<String>,
+    profile_state: tauri::State<'_, crate::commands::profiles::ProfileManagerState>,
+) -> Result<SteamUser, String> {
     info!("🔐 Recuperando profilo Steam per: {}", steam_id);
+    let api_key = super::steam::api_key_or_stored(api_key, profile_state).await;
     
     // Se abbiamo API key, usa l'API ufficiale
     if let Some(key) = api_key {
@@ -2481,11 +2486,11 @@ pub async fn steam_get_user_profile(steam_id: String, api_key: Option<String>) -
             
             let client = reqwest::Client::new();
             let response = client.get(&url).send().await
-                .map_err(|e| format!("Request failed: {}", e))?;
+                .map_err(|e| format!("Request failed: {}", e.without_url()))?;
             
             if response.status().is_success() {
                 let json: serde_json::Value = response.json().await
-                    .map_err(|e| format!("Parse failed: {}", e))?;
+                    .map_err(|e| format!("Parse failed: {}", e.without_url()))?;
                 
                 if let Some(player) = json["response"]["players"].as_array().and_then(|p| p.first()) {
                     return Ok(SteamUser {
@@ -2574,8 +2579,13 @@ pub async fn steam_load_auth() -> Result<Option<SteamUser>, String> {
 
 /// 🎮 Importa wishlist Steam
 #[tauri::command]
-pub async fn steam_get_wishlist(steam_id: String, api_key: Option<String>) -> Result<Vec<WishlistGame>, String> {
+pub async fn steam_get_wishlist(
+    steam_id: String,
+    api_key: Option<String>,
+    profile_state: tauri::State<'_, crate::commands::profiles::ProfileManagerState>,
+) -> Result<Vec<WishlistGame>, String> {
     info!("🎮 Importando wishlist Steam per: {}", steam_id);
+    let api_key = super::steam::api_key_or_stored(api_key, profile_state).await;
     
     let client = reqwest::Client::builder()
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
@@ -2648,7 +2658,7 @@ pub async fn steam_get_wishlist(steam_id: String, api_key: Option<String>) -> Re
                     }
                 },
                 Err(e) => {
-                    last_error = format!("IWishlistService request failed: {}", e);
+                    last_error = format!("IWishlistService request failed: {}", e.without_url());
                     info!("⚠️ {}", last_error);
                 }
             }
@@ -2671,7 +2681,7 @@ pub async fn steam_get_wishlist(steam_id: String, api_key: Option<String>) -> Re
             .await {
                 Ok(r) => r,
                 Err(e) => {
-                    last_error = format!("Request failed: {}", e);
+                    last_error = format!("Request failed: {}", e.without_url());
                     continue;
                 }
             };
@@ -2681,7 +2691,7 @@ pub async fn steam_get_wishlist(steam_id: String, api_key: Option<String>) -> Re
             let body = match response.text().await {
                 Ok(t) => t,
                 Err(e) => {
-                    last_error = format!("Read body failed: {}", e);
+                    last_error = format!("Read body failed: {}", e.without_url());
                     continue;
                 }
             };

@@ -187,7 +187,7 @@ pub async fn test_itchio_connection(api_key: Option<String>) -> Result<String, S
         Some(key)
     } else {
         // Carica credenziali salvate
-        match load_itchio_credentials().await {
+        match stored_itchio_credentials().await {
             Ok(credentials) => {
                 if let Some(saved_key) = credentials.get("api_key").and_then(|v| v.as_str()) {
                     println!("[ITCH.IO] Utilizzando credenziali salvate");
@@ -741,9 +741,25 @@ pub async fn save_itchio_credentials(api_key: String, username: String) -> Resul
     Ok("Credenziali itch.io salvate con encryption AES-256".to_string())
 }
 
-/// Carica credenziali itch.io
+/// Carica credenziali itch.io per la webview: la API key resta in Rust
 #[tauri::command]
 pub async fn load_itchio_credentials() -> Result<serde_json::Value, String> {
+    let credentials = stored_itchio_credentials().await?;
+    Ok(without_api_key(credentials))
+}
+
+fn without_api_key(mut credentials: serde_json::Value) -> serde_json::Value {
+    if let Some(map) = credentials.as_object_mut() {
+        let has_key = map.remove("api_key")
+            .and_then(|v| v.as_str().map(|k| !k.is_empty()))
+            .unwrap_or(false);
+        map.insert("has_api_key".to_string(), serde_json::Value::Bool(has_key));
+    }
+    credentials
+}
+
+/// Credenziali itch.io complete, API key compresa: solo per uso interno
+async fn stored_itchio_credentials() -> Result<serde_json::Value, String> {
     let credentials_path = get_itchio_credentials_path()?;
     
     if !credentials_path.exists() {
@@ -786,4 +802,19 @@ pub async fn clear_itchio_credentials() -> Result<String, String> {
     }
     
     Ok("Credenziali itch.io cancellate".to_string())
+}
+
+#[cfg(test)]
+mod webview_credentials_tests {
+    use super::without_api_key;
+
+    #[test]
+    fn api_key_is_replaced_by_a_flag() {
+        let shown = without_api_key(serde_json::json!({
+            "username": "player", "api_key": "secret-key", "saved_at": "now"
+        }));
+        assert!(shown.get("api_key").is_none());
+        assert_eq!(shown["has_api_key"], true);
+        assert_eq!(shown["username"], "player");
+    }
 }

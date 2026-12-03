@@ -1929,7 +1929,7 @@ pub async fn test_steam_connection(
                     Ok(TestConnectionResult {
                         connected: true,
                         games_count: Some(installed_games.len() as u32),
-                        error: Some(format!("API timeout: {}", e)),
+                        error: Some(format!("API timeout: {}", e.without_url())),
                     })
                 }
             }
@@ -2068,13 +2068,13 @@ pub async fn debug_steam_api_raw() -> Result<String, String> {
                             Ok("⚠️ Could not parse Steam API JSON".to_string())
                         }
                     }
-                    Err(e) => Err(format!("Could not read response text: {}", e))
+                    Err(e) => Err(format!("Could not read response text: {}", e.without_url()))
                 }
             } else {
                 Err(format!("Steam API returned status: {}", status))
             }
         }
-        Err(e) => Err(format!("Steam API request failed: {}", e))
+        Err(e) => Err(format!("Steam API request failed: {}", e.without_url()))
     }
 }
 
@@ -2920,12 +2920,60 @@ async fn get_decrypted_api_key() -> Result<(String, String), String> {
     load_credentials_securely()
 }
 
-// Comando per caricare le credenziali Steam - AGGIORNATO PER PROFILI
+/// Cosa la webview può sapere dell'account Steam: mai la API key.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SteamAccountInfo {
+    pub steam_id: String,
+    pub saved_at: String,
+    pub has_api_key: bool,
+}
+
+impl From<&SteamCredentials> for SteamAccountInfo {
+    fn from(credentials: &SteamCredentials) -> Self {
+        SteamAccountInfo {
+            steam_id: credentials.steam_id.clone(),
+            saved_at: credentials.saved_at.clone(),
+            has_api_key: !credentials.api_key_encrypted.is_empty(),
+        }
+    }
+}
+
+// Comando per caricare le credenziali Steam: la API key resta in Rust
 #[tauri::command]
 pub async fn load_steam_credentials(
     profile_state: tauri::State<'_, crate::commands::profiles::ProfileManagerState>
+) -> Result<SteamAccountInfo, String> {
+    let credentials = stored_steam_credentials(profile_state).await?;
+    Ok(SteamAccountInfo::from(&credentials))
+}
+
+/// API key Steam salvata nel profilo attivo, per i comandi che chiamano la Web API.
+pub async fn stored_steam_api_key(
+    profile_state: tauri::State<'_, crate::commands::profiles::ProfileManagerState>
+) -> Option<String> {
+    let manager = profile_state.manager.lock().await;
+    match manager.load_credential_for_active_profile(crate::profiles::StoreType::Steam).await {
+        Ok(Some(credential)) if !credential.password.is_empty() => Some(credential.password),
+        _ => None,
+    }
+}
+
+/// Usa la key passata se c'è, altrimenti quella salvata nel profilo attivo.
+pub async fn api_key_or_stored(
+    api_key: Option<String>,
+    profile_state: tauri::State<'_, crate::commands::profiles::ProfileManagerState>
+) -> Option<String> {
+    match api_key {
+        Some(key) if !key.is_empty() => Some(key),
+        _ => stored_steam_api_key(profile_state).await,
+    }
+}
+
+// Credenziali Steam complete del profilo attivo, API key compresa: solo per uso interno
+pub async fn stored_steam_credentials(
+    profile_state: tauri::State<'_, crate::commands::profiles::ProfileManagerState>
 ) -> Result<SteamCredentials, String> {
-    debug!("[RUST] load_steam_credentials called");
+    debug!("[RUST] stored_steam_credentials called");
     
     let manager = profile_state.manager.lock().await;
     
@@ -3076,7 +3124,7 @@ pub async fn auto_connect_steam(
     debug!("[RUST] auto_connect_steam called");
     
     // Carica le credenziali salvate
-    let credentials = load_steam_credentials(profile_state.clone()).await?;
+    let credentials = stored_steam_credentials(profile_state.clone()).await?;
     
     // Verifica che le credenziali non siano vuote
     if credentials.api_key_encrypted.is_empty() || credentials.steam_id.is_empty() {
@@ -4477,4 +4525,23 @@ pub async fn get_steam_games_with_family_sharing(
     Ok(owned_games)
 }
 
+#[cfg(test)]
+mod webview_account_tests {
+    use super::{SteamAccountInfo, SteamCredentials};
+
+    #[test]
+    fn account_info_has_no_api_key() {
+        let credentials = SteamCredentials {
+            api_key_encrypted: "secret-key".to_string(),
+            steam_id: "76561198000000000".to_string(),
+            saved_at: "now".to_string(),
+            nonce: "profile_managed".to_string(),
+        };
+        let info = SteamAccountInfo::from(&credentials);
+        assert!(info.has_api_key);
+        let json = serde_json::to_string(&info).unwrap();
+        assert!(!json.contains("secret-key"));
+        assert!(!json.contains("api_key_encrypted"));
+    }
+}
 
