@@ -2180,7 +2180,7 @@
   },
   "genericCredentialsModalComp": {
     "email": "电子邮件",
-    "password": "密码"
+    "noPasswordNeeded": "GameStringer 不需要你的密码：它会在这台电脑上找到你的游戏。电子邮件只用于记住你关联的是哪个账户。"
   },
   "updateBellComp": {
     "installazioneInCorso": "安装中...",
@@ -2621,8 +2621,6 @@
     "feedRssRipristinati": "RSS 订阅源已恢复",
     "mostraNascondi": "显示/隐藏",
     "scaricaGogGalaxy": "下载 GOG Galaxy",
-    "perFavoreInserisciSiaEmailChePassword": "请同时输入电子邮件和密码。",
-    "perFavoreInserisciIlCodice2fa": "请输入 2FA 验证码",
     "accountSteamCollegatoConSuccesso": "Steam 账户连接成功！",
     "accountItchioCollegatoConSuccesso": "itch.io 账户连接成功！",
     "howlongtobeatRaggiungibile": "HowLongToBeat 可访问！",

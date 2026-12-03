@@ -402,6 +402,13 @@ pub async fn load_ubisoft_credentials_for_profile(
     }
 }
 
+/// Solo Steam e itch.io usano davvero il segreto salvato (una chiave API).
+/// Per gli altri store il "login" non viene verificato da nessun server e la
+/// libreria si legge dal disco: una password lì non serve e non si tiene.
+fn store_uses_secret(store: &StoreType) -> bool {
+    matches!(store, StoreType::Steam | StoreType::Itchio)
+}
+
 /// Comando generico: salva credenziali per qualsiasi store
 #[command]
 pub async fn save_store_credentials(
@@ -421,6 +428,7 @@ pub async fn save_store_credentials(
         None => return Ok(CredentialResponse::error(format!("Store non supportato: {}", store))),
     };
 
+    let password = if store_uses_secret(&store_type) { password } else { String::new() };
     let credential = PlainCredential::new(store_type.clone(), username, password);
 
     match manager.save_credential_for_active_profile(credential).await {
@@ -438,7 +446,7 @@ pub async fn load_store_credentials(
     store: String,
     profile_state: State<'_, ProfileManagerState>,
 ) -> Result<CredentialResponse<ProfileCredentials>, String> {
-    let manager = profile_state.manager.lock().await;
+    let mut manager = profile_state.manager.lock().await;
 
     if !manager.is_profile_active() {
         return Ok(CredentialResponse::error("Nessun profilo attivo".to_string()));
@@ -449,11 +457,20 @@ pub async fn load_store_credentials(
         None => return Ok(CredentialResponse::error(format!("Store non supportato: {}", store))),
     };
 
-    match manager.load_credential_for_active_profile(store_type).await {
-        Ok(Some(credential)) => {
+    match manager.load_credential_for_active_profile(store_type.clone()).await {
+        Ok(Some(mut credential)) => {
+            // Password salvata da una versione precedente per uno store che non
+            // la usa: la si toglie dal profilo.
+            if !store_uses_secret(&store_type) && !credential.password.is_empty() {
+                credential.password.clear();
+                if let Err(err) = manager.save_credential_for_active_profile(credential.clone()).await {
+                    println!("[STORE CREDS] ⚠️ Password {} non rimossa dal profilo: {}", store, err);
+                }
+            }
             let profile_creds = ProfileCredentials {
                 username: credential.username,
-                password: credential.password,
+                // Il segreto resta nel backend: il frontend usa solo il nome utente.
+                password: String::new(),
                 additional_data: credential.additional_data,
                 store: credential.store.as_str().to_string(),
                 created_at: credential.created_at.to_rfc3339(),

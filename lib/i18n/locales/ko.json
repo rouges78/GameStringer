@@ -2180,7 +2180,7 @@
   },
   "genericCredentialsModalComp": {
     "email": "이메일",
-    "password": "비밀번호"
+    "noPasswordNeeded": "GameStringer는 비밀번호가 필요하지 않습니다. 이 PC에서 게임을 찾습니다. 이메일은 어떤 계정을 연결했는지 기억하는 데만 사용됩니다."
   },
   "updateBellComp": {
     "installazioneInCorso": "설치 중...",
@@ -2621,8 +2621,6 @@
     "feedRssRipristinati": "RSS 피드가 복원됨",
     "mostraNascondi": "표시/숨김",
     "scaricaGogGalaxy": "GOG Galaxy 다운로드",
-    "perFavoreInserisciSiaEmailChePassword": "이메일과 비밀번호를 모두 입력해 주세요.",
-    "perFavoreInserisciIlCodice2fa": "2FA 코드를 입력해 주세요",
     "accountSteamCollegatoConSuccesso": "Steam 계정이 성공적으로 연결되었습니다!",
     "accountItchioCollegatoConSuccesso": "itch.io 계정이 성공적으로 연결되었습니다!",
     "howlongtobeatRaggiungibile": "HowLongToBeat에 연결할 수 있습니다!",
