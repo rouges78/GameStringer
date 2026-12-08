@@ -37,6 +37,11 @@ fn require_absolute_plain(path: &Path) -> Result<(), String> {
             Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_)) => {}
             _ => return Err(format!("Percorso UNC/verbatim rifiutato: {}", path.display())),
         }
+        // `payload.ps1::$DATA` è lo stesso file di `payload.ps1` ma ha
+        // un'"estensione" diversa: niente stream alternativi NTFS.
+        if path.components().any(|c| matches!(c, Component::Normal(n) if n.to_string_lossy().contains(':'))) {
+            return Err(format!("Percorso con ':' rifiutato: {}", path.display()));
+        }
     }
     if path.components().any(|c| matches!(c, Component::ParentDir)) {
         return Err(format!("Percorso con '..' rifiutato: {}", path.display()));
@@ -78,12 +83,32 @@ fn is_under(path: &Path, root: &Path) -> bool {
 }
 
 fn check_not_protected(path: &Path) -> Result<(), String> {
+    // Il confronto è sul testo: va fatto anche sul percorso reale, altrimenti
+    // un nome corto 8.3 (`C:\ProgramData\MICROS~1`) o una junction
+    // (`C:\ProgramData\Menu Avvio` -> Start Menu) lo aggirano.
+    let resolved = resolve_existing_prefix(path);
     for root in protected_roots() {
-        if is_under(path, &root) {
+        if is_under(path, &root) || resolved.as_deref().map_or(false, |r| is_under(r, &root)) {
             return Err(format!("Percorso di sistema protetto: {}", path.display()));
         }
     }
     Ok(())
+}
+
+/// Risolve (nomi lunghi, junction, link) il primo antenato esistente di
+/// `path` e ci riattacca il resto, che ancora non esiste.
+fn resolve_existing_prefix(path: &Path) -> Option<PathBuf> {
+    let mut existing = path;
+    let mut rest = Vec::new();
+    while !existing.exists() {
+        rest.push(existing.file_name()?);
+        existing = existing.parent()?;
+    }
+    let mut real = canonical_plain(existing).ok()?;
+    for part in rest.iter().rev() {
+        real.push(part);
+    }
+    Some(real)
 }
 
 /// Per scrivere un file o creare una cartella.
@@ -122,8 +147,8 @@ pub fn ensure_launch_allowed(path: &Path) -> Result<(), String> {
 /// eseguirebbe): un file si mostra selezionato nella sua cartella.
 pub fn ensure_open_allowed(path: &Path) -> Result<(), String> {
     require_absolute_plain(path)?;
-    if !path.exists() {
-        return Err(format!("Percorso inesistente: {}", path.display()));
+    if !path.is_file() && !path.is_dir() {
+        return Err(format!("Percorso inesistente o non leggibile: {}", path.display()));
     }
     Ok(())
 }
@@ -199,19 +224,34 @@ fn has_exe_near(dir: &Path) -> bool {
     })
 }
 
-/// Apre alla webview solo le sottocartelle di un gioco che il frontend usa:
-/// `game` (Ren'Py: elenco degli .rpa, non ricorsivo) e
-/// `GameStringer_Translation` (Danganronpa: checkpoint delle traduzioni).
-/// Mai la cartella del gioco intera, dove stanno eseguibili e DLL.
+/// Il checkpoint delle traduzioni Danganronpa dentro la cartella del gioco:
+/// `<gioco>/GameStringer_Translation/translations.json`. Se la cartella o il
+/// file esistono già, devono restare davvero dentro il gioco (niente junction
+/// verso Documenti o altrove).
+pub fn game_translation_paths(game: &Path) -> Result<(PathBuf, PathBuf), String> {
+    ensure_game_folder(game)?;
+    let root = canonical_plain(game)?;
+    let dir = game.join("GameStringer_Translation");
+    let file = dir.join("translations.json");
+    for p in [&dir, &file] {
+        if p.exists() && !is_under(&canonical_plain(p)?, &root) {
+            return Err(format!("Esce dalla cartella del gioco: {}", p.display()));
+        }
+    }
+    Ok((dir, file))
+}
+
+/// Apre alla webview solo il checkpoint Danganronpa di un gioco: la cartella
+/// `GameStringer_Translation` (per crearla) e il suo `translations.json`.
+/// Mai la cartella del gioco, dove stanno eseguibili e DLL, né altri file.
 #[tauri::command]
 pub fn allow_game_folder(app: tauri::AppHandle, path: String) -> Result<(), String> {
     use tauri_plugin_fs::FsExt;
-    let p = Path::new(&path);
-    ensure_game_folder(p)?;
+    let (dir, file) = game_translation_paths(Path::new(&path))?;
     let scope = app.fs_scope();
     scope
-        .allow_directory(p.join("game"), false)
-        .and_then(|_| scope.allow_directory(p.join("GameStringer_Translation"), true))
+        .allow_file(&dir)
+        .and_then(|_| scope.allow_file(&file))
         .map_err(|e| format!("Scope fs: {}", e))
 }
 
@@ -244,6 +284,52 @@ mod tests {
         assert!(ensure_write_allowed(Path::new("//./C:/Windows/System32/x.dll")).is_err());
         assert!(ensure_write_allowed(Path::new("//?/C:/Windows/System32/x.dll")).is_err());
         assert!(ensure_write_allowed(Path::new("D:/Games/Foo/data.win")).is_ok());
+        assert!(ensure_write_allowed(Path::new(r"D:\Games\Foo\payload.ps1::$DATA")).is_err());
+        assert!(ensure_write_allowed(Path::new(r"D:\Games\Foo\notes.txt:hidden.ps1")).is_err());
+        let dot = format!(r"{}\.\System32\cmd.exe", std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()));
+        assert!(ensure_launch_allowed(Path::new(&dot)).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn rejects_short_names_and_junctions_into_protected_dirs() {
+        let tmp = std::env::temp_dir().join(format!("gs_pg_j_{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let link = tmp.join("innocent");
+        let win = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(&link)
+            .arg(&win)
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        if made {
+            assert!(ensure_write_allowed(&link.join("System32").join("x.dll")).is_err());
+            assert!(ensure_write_allowed(&link.join("new_dir").join("x.dll")).is_err());
+            let _ = std::fs::remove_dir(&link);
+        }
+
+        // Il checkpoint Danganronpa non deve uscire dal gioco via junction.
+        let game = tmp.join("Game");
+        let elsewhere = tmp.join("Elsewhere");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::fs::write(game.join("Game.exe"), b"").unwrap();
+        assert!(game_translation_paths(&game).is_ok());
+        let tr = game.join("GameStringer_Translation");
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(&tr)
+            .arg(&elsewhere)
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        if made {
+            assert!(game_translation_paths(&game).is_err());
+            let _ = std::fs::remove_dir(&tr);
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]

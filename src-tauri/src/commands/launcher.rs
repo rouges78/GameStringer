@@ -918,14 +918,16 @@ pub async fn open_path(path: String) -> Result<(), String> {
     info!("📂 Apertura percorso: {}", path);
     super::path_guard::ensure_open_allowed(Path::new(&path))?;
     // Un file non si apre (Esplora risorse o `open` lo eseguirebbero): si apre
-    // la cartella che lo contiene.
-    let is_file = Path::new(&path).is_file();
+    // la cartella che lo contiene. Su macOS anche una cartella con estensione
+    // (`Foo.app` e altri bundle) verrebbe avviata da `open`: si mostra.
+    let p = Path::new(&path);
+    let reveal = p.is_file() || (cfg!(target_os = "macos") && p.extension().is_some());
     
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
         let mut cmd = Command::new("explorer");
-        if is_file {
+        if reveal {
             cmd.raw_arg(format!("/select,\"{}\"", path));
         } else {
             cmd.arg(&path);
@@ -937,7 +939,7 @@ pub async fn open_path(path: String) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         let mut cmd = Command::new("open");
-        if is_file {
+        if reveal {
             cmd.arg("-R");
         }
         cmd.arg(&path)
@@ -947,7 +949,7 @@ pub async fn open_path(path: String) -> Result<(), String> {
     
     #[cfg(target_os = "linux")]
     {
-        let target = if is_file {
+        let target = if reveal {
             Path::new(&path).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or(path.clone())
         } else {
             path.clone()
