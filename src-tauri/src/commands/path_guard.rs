@@ -318,11 +318,17 @@ fn mapped_drive_path(path: &Path, canonical: &str) -> Option<PathBuf> {
 /// `canonical` il percorso risolto. Restituisce `Z:\resto` oppure `None`.
 fn remap_to_drive(letter: char, share: &str, canonical: &str) -> Option<PathBuf> {
     let share = share.strip_prefix(r"\\?\UNC\")?.trim_end_matches('\\');
-    let server = share.split('\\').next()?.to_lowercase();
+    let mut parts = share.split('\\');
+    let server = parts.next()?.to_lowercase();
+    let share_name = parts.next()?;
     // Una lettera mappata sulla macchina stessa (`\\localhost\c$`) porterebbe
-    // `Z:\Windows` dentro C:\Windows senza che il confronto lo veda.
+    // `Z:\Windows` dentro C:\Windows senza che il confronto lo veda. Il nome
+    // dell'host non basta (IP di rete, FQDN, alias): le condivisioni
+    // amministrative `c$`/`admin$`, che sono la via verso il disco di sistema,
+    // si rifiutano qualunque sia l'host.
     let computer = std::env::var("COMPUTERNAME").unwrap_or_default().to_lowercase();
-    if server.is_empty()
+    if share_name.ends_with('$')
+        || server.is_empty()
         || server == "localhost"
         || server == "."
         || server.starts_with("127.")
@@ -505,6 +511,9 @@ mod tests {
         // La macchina stessa: Z:\Windows sarebbe C:\Windows.
         assert_eq!(remap_to_drive('Z', r"\\?\UNC\localhost\c$", r"\\?\UNC\localhost\c$\Windows"), None);
         assert_eq!(remap_to_drive('Z', r"\\?\UNC\127.0.0.1\c$", r"\\?\UNC\127.0.0.1\c$\Windows"), None);
+        // Condivisione amministrativa con un nome di host che non si riconosce.
+        assert_eq!(remap_to_drive('Z', r"\\?\UNC\192.168.1.5\c$", r"\\?\UNC\192.168.1.5\c$\Windows"), None);
+        assert_eq!(remap_to_drive('Z', r"\\?\UNC\pc.lan\ADMIN$", r"\\?\UNC\pc.lan\ADMIN$\System32"), None);
         // Una lettera che non è una condivisione di rete (volume montato).
         assert_eq!(remap_to_drive('Z', r"\\?\Volume{0000}\", r"\\?\Volume{0000}\x.exe"), None);
     }
