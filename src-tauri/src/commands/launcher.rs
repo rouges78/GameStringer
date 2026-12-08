@@ -545,16 +545,21 @@ pub async fn launch_game_direct(app: tauri::AppHandle, executable_path: String, 
         });
     }
 
-    super::path_guard::confirm_launch(&app, Path::new(&executable_path)).await?;
+    // Gli argomenti si mostrano nella conferma insieme al percorso reale, che è
+    // quello avviato.
+    let args: Vec<String> = launch_options
+        .as_deref()
+        .map(|o| o.split_whitespace().map(str::to_string).collect())
+        .unwrap_or_default();
+    let real = super::path_guard::confirm_launch(&app, Path::new(&executable_path), &args).await?;
 
     // Prepara comando
     // NB: niente no_window_command qui — è un eseguibile di gioco GUI,
     // il flag è irrilevante e non vogliamo nascondere eventuale output console.
-    let mut command = Command::new(&executable_path);
-    
+    let mut command = Command::new(&real);
+
     // Aggiungi opzioni di lancio se presenti
-    if let Some(options) = launch_options {
-        let args: Vec<&str> = options.split_whitespace().collect();
+    if !args.is_empty() {
         command.args(&args);
         debug!("🔧 Opzioni di lancio: {:?}", args);
     }

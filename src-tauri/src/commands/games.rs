@@ -1903,14 +1903,15 @@ pub async fn launch_executable(app: tauri::AppHandle, path: String) -> Result<St
     if !path_obj.exists() {
         return Err(format!("File non trovato: {}", path));
     }
-    crate::commands::path_guard::confirm_launch(&app, path_obj).await?;
-    
+    // Si avvia il percorso reale che l'utente ha confermato.
+    let real = crate::commands::path_guard::confirm_launch(&app, path_obj, &[]).await?;
+
     // Ottieni la directory di lavoro
-    let work_dir = path_obj.parent()
+    let work_dir = real.parent()
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_else(|| ".".to_string());
-    
-    let path_clone = path.clone();
+
+    let path_clone = real.to_string_lossy().to_string();
     let work_dir_clone = work_dir.clone();
     
     // Usa PowerShell Start-Process - più affidabile su Windows

@@ -181,12 +181,25 @@ pub fn ensure_launch_allowed(path: &Path) -> Result<(), String> {
 /// cliccare, se avviare davvero `path`. Serve perché GameStringer scrive
 /// nelle cartelle dei giochi (patch, DLL): senza questa domanda una pagina
 /// compromessa potrebbe salvare un .exe lì e poi avviarlo.
-pub async fn confirm_launch(app: &tauri::AppHandle, path: &Path) -> Result<(), String> {
+///
+/// Mostra il percorso reale e gli argomenti, e dopo il clic ricontrolla che il
+/// file sia lo stesso (percorso reale, dimensione, data): se nel frattempo è
+/// stato sostituito si rifiuta. Restituisce il percorso reale da avviare.
+pub async fn confirm_launch(app: &tauri::AppHandle, path: &Path, args: &[String]) -> Result<PathBuf, String> {
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-    let message = format!(
+    let fingerprint = |p: &Path| -> Result<(PathBuf, u64, Option<std::time::SystemTime>), String> {
+        let real = canonical_plain(p)?;
+        let meta = std::fs::metadata(&real).map_err(|e| format!("{}: {}", p.display(), e))?;
+        Ok((real, meta.len(), meta.modified().ok()))
+    };
+    let before = fingerprint(path)?;
+    let mut message = format!(
         "Avviare questo programma?\nLaunch this program?\n\n{}",
-        path.display()
+        before.0.display()
     );
+    if !args.is_empty() {
+        message.push_str(&format!("\n\nArgomenti / Arguments:\n{}", args.join(" ")));
+    }
     let dialog = app
         .dialog()
         .message(message)
@@ -196,11 +209,16 @@ pub async fn confirm_launch(app: &tauri::AppHandle, path: &Path) -> Result<(), S
     let confirmed = tokio::task::spawn_blocking(move || dialog.blocking_show())
         .await
         .map_err(|e| format!("Conferma di avvio non riuscita: {}", e))?;
-    if confirmed {
-        Ok(())
-    } else {
-        Err(format!("Avvio annullato dall'utente: {}", path.display()))
+    if !confirmed {
+        return Err(format!("Avvio annullato dall'utente: {}", path.display()));
     }
+    let after = fingerprint(path)?;
+    if after != before {
+        return Err(format!("Il file è cambiato dopo la conferma, avvio rifiutato: {}", path.display()));
+    }
+    // Il percorso reale va ricontrollato: è quello che verrà avviato.
+    ensure_launch_allowed(&after.0)?;
+    Ok(after.0)
 }
 
 /// Per aprire un percorso nel file manager: deve essere assoluto, senza `..`
