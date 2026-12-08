@@ -528,7 +528,7 @@ fn find_gog_galaxy_executable() -> Result<String, String> {
 
 /// Avvia un gioco generico tramite esecuzione diretta dell'eseguibile
 #[tauri::command]
-pub async fn launch_game_direct(executable_path: String, launch_options: Option<String>) -> Result<LaunchResult, String> {
+pub async fn launch_game_direct(app: tauri::AppHandle, executable_path: String, launch_options: Option<String>) -> Result<LaunchResult, String> {
     info!("🚀 Tentativo di avvio gioco diretto: {}", executable_path);
     super::path_guard::ensure_launch_allowed(Path::new(&executable_path))?;
 
@@ -544,6 +544,8 @@ pub async fn launch_game_direct(executable_path: String, launch_options: Option<
             store: "Direct".to_string(),
         });
     }
+
+    super::path_guard::confirm_launch(&app, Path::new(&executable_path)).await?;
 
     // Prepara comando
     // NB: niente no_window_command qui — è un eseguibile di gioco GUI,
@@ -589,7 +591,7 @@ pub async fn launch_game_direct(executable_path: String, launch_options: Option<
 
 /// Sistema di avvio universale che determina automaticamente il metodo migliore
 #[tauri::command]
-pub async fn launch_game_universal(request: LaunchRequest) -> Result<LaunchResult, String> {
+pub async fn launch_game_universal(app: tauri::AppHandle, request: LaunchRequest) -> Result<LaunchResult, String> {
     info!("🚀 Avvio universale gioco: {} (Store: {})", request.game_name, request.store);
     
     match request.store.to_lowercase().as_str() {
@@ -605,7 +607,7 @@ pub async fn launch_game_universal(request: LaunchRequest) -> Result<LaunchResul
         _ => {
             // Fallback: esecuzione diretta se disponibile
             if let Some(exe_path) = request.executable_path {
-                launch_game_direct(exe_path, request.launch_options).await
+                launch_game_direct(app, exe_path, request.launch_options).await
             } else {
                 let error_msg = format!("Store non supportato e nessun percorso eseguibile fornito: {}", request.store);
                 error!("{}", error_msg);

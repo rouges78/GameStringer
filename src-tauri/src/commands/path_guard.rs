@@ -177,6 +177,32 @@ pub fn ensure_launch_allowed(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Chiede all'utente, con una finestra nativa che la webview non può
+/// cliccare, se avviare davvero `path`. Serve perché GameStringer scrive
+/// nelle cartelle dei giochi (patch, DLL): senza questa domanda una pagina
+/// compromessa potrebbe salvare un .exe lì e poi avviarlo.
+pub async fn confirm_launch(app: &tauri::AppHandle, path: &Path) -> Result<(), String> {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    let message = format!(
+        "Avviare questo programma?\nLaunch this program?\n\n{}",
+        path.display()
+    );
+    let dialog = app
+        .dialog()
+        .message(message)
+        .title("GameStringer")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancel);
+    let confirmed = tokio::task::spawn_blocking(move || dialog.blocking_show())
+        .await
+        .map_err(|e| format!("Conferma di avvio non riuscita: {}", e))?;
+    if confirmed {
+        Ok(())
+    } else {
+        Err(format!("Avvio annullato dall'utente: {}", path.display()))
+    }
+}
+
 /// Per aprire un percorso nel file manager: deve essere assoluto, senza `..`
 /// ed esistere. Chi chiama non deve mai "aprire" un file (Esplora risorse lo
 /// eseguirebbe): un file si mostra selezionato nella sua cartella.
