@@ -916,27 +916,44 @@ pub async fn install_game_universal(request: LaunchRequest) -> Result<LaunchResu
 #[tauri::command]
 pub async fn open_path(path: String) -> Result<(), String> {
     info!("📂 Apertura percorso: {}", path);
+    super::path_guard::ensure_open_allowed(Path::new(&path))?;
+    // Un file non si apre (Esplora risorse o `open` lo eseguirebbero): si apre
+    // la cartella che lo contiene.
+    let is_file = Path::new(&path).is_file();
     
     #[cfg(target_os = "windows")]
     {
-        Command::new("explorer")
-            .arg(&path)
-            .spawn()
+        use std::os::windows::process::CommandExt;
+        let mut cmd = Command::new("explorer");
+        if is_file {
+            cmd.raw_arg(format!("/select,\"{}\"", path));
+        } else {
+            cmd.arg(&path);
+        }
+        cmd.spawn()
             .map_err(|e| format!("Errore apertura: {}", e))?;
     }
     
     #[cfg(target_os = "macos")]
     {
-        Command::new("open")
-            .arg(&path)
+        let mut cmd = Command::new("open");
+        if is_file {
+            cmd.arg("-R");
+        }
+        cmd.arg(&path)
             .spawn()
             .map_err(|e| format!("Errore apertura: {}", e))?;
     }
     
     #[cfg(target_os = "linux")]
     {
+        let target = if is_file {
+            Path::new(&path).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or(path.clone())
+        } else {
+            path.clone()
+        };
         Command::new("xdg-open")
-            .arg(&path)
+            .arg(&target)
             .spawn()
             .map_err(|e| format!("Errore apertura: {}", e))?;
     }

@@ -882,7 +882,7 @@ export default function ProjectsPage() {
     let dir: string | null = null;
     try {
       const { open } = await import('@tauri-apps/plugin-dialog');
-      const picked = await open({ directory: true, multiple: false, title: t('projectsPage.applyPickFolder') });
+      const picked = await open({ directory: true, recursive: true, multiple: false, title: t('projectsPage.applyPickFolder') });
       dir = typeof picked === 'string' ? picked : null;
     } catch {
       toast.error(t('projectsPage.applyError'));

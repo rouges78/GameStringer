@@ -212,6 +212,9 @@ async function extractRpaSources(gamePath: string): Promise<string | null> {
   // Niente catch muti: ogni ramo che rinuncia DICE perché (lezione della
   // notte del 07/08: la prima versione inghiottiva l'errore vero).
   try {
+    // Lo scope fs della webview copre solo i dati dell'app: la cartella del
+    // gioco va aperta esplicitamente (il controllo vero lo fa Rust).
+    await invoke('allow_game_folder', { path: gamePath });
     const { readDir, exists } = await import('@tauri-apps/plugin-fs');
     const sep = gamePath.includes('\\') ? '\\' : '/';
     const gameDir = `${gamePath}${sep}game`;

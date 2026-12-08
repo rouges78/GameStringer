@@ -1899,6 +1899,7 @@ pub async fn launch_executable(path: String) -> Result<String, String> {
     log::info!("🚀 Avvio eseguibile: {}", path);
     
     let path_obj = std::path::Path::new(&path);
+    crate::commands::path_guard::ensure_launch_allowed(path_obj)?;
     if !path_obj.exists() {
         return Err(format!("File non trovato: {}", path));
     }

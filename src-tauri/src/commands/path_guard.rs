@@ -106,9 +106,93 @@ pub fn ensure_launch_allowed(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Per aprire un percorso nel file manager: deve essere assoluto, senza `..`
+/// ed esistere. Chi chiama non deve mai "aprire" un file (Esplora risorse lo
+/// eseguirebbe): un file si mostra selezionato nella sua cartella.
+pub fn ensure_open_allowed(path: &Path) -> Result<(), String> {
+    require_absolute_plain(path)?;
+    if !path.exists() {
+        return Err(format!("Percorso inesistente: {}", path.display()));
+    }
+    Ok(())
+}
+
+/// Per aprire alla webview (plugin fs) la cartella di un gioco. Lo scope fs
+/// statico copre solo i dati dell'app; le cartelle dei giochi si aggiungono
+/// una per una, e solo se sembrano davvero la cartella di un gioco: niente
+/// radici di disco, niente cartella utente o sue antenate, niente percorsi di
+/// sistema, e almeno un .exe nella cartella o un livello sotto.
+pub fn ensure_game_folder(path: &Path) -> Result<(), String> {
+    require_absolute_plain(path)?;
+    check_not_protected(path)?;
+    if !path.is_dir() {
+        return Err(format!("Non è una cartella: {}", path.display()));
+    }
+    if path.parent().is_none() {
+        return Err(format!("Radice di disco rifiutata: {}", path.display()));
+    }
+    if let Some(home) = dirs::home_dir() {
+        if is_under(&home, path) {
+            return Err(format!("Cartella utente rifiutata: {}", path.display()));
+        }
+    }
+    if !has_exe_near(path) {
+        return Err(format!("Nessun eseguibile: non sembra la cartella di un gioco: {}", path.display()));
+    }
+    Ok(())
+}
+
+fn is_exe(p: &Path) -> bool {
+    p.extension().and_then(|e| e.to_str()).map_or(false, |e| e.eq_ignore_ascii_case("exe"))
+}
+
+fn has_exe_near(dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else { return false };
+    let mut subdirs = Vec::new();
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_file() && is_exe(&p) {
+            return true;
+        }
+        if p.is_dir() {
+            subdirs.push(p);
+        }
+    }
+    subdirs.iter().any(|d| {
+        std::fs::read_dir(d)
+            .map(|es| es.flatten().any(|e| e.path().is_file() && is_exe(&e.path())))
+            .unwrap_or(false)
+    })
+}
+
+/// Apre alla webview la cartella di un gioco (lettura/scrittura via plugin fs).
+#[tauri::command]
+pub fn allow_game_folder(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    use tauri_plugin_fs::FsExt;
+    let p = Path::new(&path);
+    ensure_game_folder(p)?;
+    app.fs_scope()
+        .allow_directory(p, true)
+        .map_err(|e| format!("Scope fs: {}", e))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn game_folder_needs_an_exe_and_rejects_home() {
+        let tmp = std::env::temp_dir().join(format!("gs_pg_{}", std::process::id()));
+        let game = tmp.join("Game");
+        std::fs::create_dir_all(game.join("bin")).unwrap();
+        assert!(ensure_game_folder(&game).is_err());
+        std::fs::write(game.join("bin").join("Game.exe"), b"").unwrap();
+        assert!(ensure_game_folder(&game).is_ok());
+        if let Some(home) = dirs::home_dir() {
+            assert!(ensure_game_folder(&home).is_err());
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 
     #[test]
     fn rejects_relative_and_parent_paths() {

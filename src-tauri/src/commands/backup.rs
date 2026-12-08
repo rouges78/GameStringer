@@ -274,13 +274,6 @@ pub fn list_backups() -> Result<Vec<String>, String> {
     Ok(backups)
 }
 
-/// Elimina un backup specifico
-#[tauri::command]
-pub fn delete_backup(filepath: String) -> Result<(), String> {
-    fs::remove_file(&filepath)
-        .map_err(|e| format!("Errore eliminazione backup: {}", e))
-}
-
 // ============================================================================
 // AUTO-BACKUP SYSTEM
 // ============================================================================
