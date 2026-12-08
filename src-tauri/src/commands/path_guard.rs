@@ -42,6 +42,13 @@ fn require_absolute_plain(path: &Path) -> Result<(), String> {
         if path.components().any(|c| matches!(c, Component::Normal(n) if n.to_string_lossy().contains(':'))) {
             return Err(format!("Percorso con ':' rifiutato: {}", path.display()));
         }
+        // Windows toglie punti e spazi finali (`payload.ps1.` diventa
+        // `payload.ps1`), Rust no: l'estensione vista qui sarebbe un'altra.
+        if path.components().any(|c| {
+            matches!(c, Component::Normal(n) if n.to_string_lossy().ends_with(['.', ' ']))
+        }) {
+            return Err(format!("Percorso con punto o spazio finale rifiutato: {}", path.display()));
+        }
     }
     if path.components().any(|c| matches!(c, Component::ParentDir)) {
         return Err(format!("Percorso con '..' rifiutato: {}", path.display()));
@@ -86,9 +93,10 @@ fn check_not_protected(path: &Path) -> Result<(), String> {
     // Il confronto è sul testo: va fatto anche sul percorso reale, altrimenti
     // un nome corto 8.3 (`C:\ProgramData\MICROS~1`) o una junction
     // (`C:\ProgramData\Menu Avvio` -> Start Menu) lo aggirano.
-    let resolved = resolve_existing_prefix(path);
+    // Se il percorso non si risolve, si rifiuta: niente controllo saltato.
+    let resolved = resolve_existing_prefix(path)?;
     for root in protected_roots() {
-        if is_under(path, &root) || resolved.as_deref().map_or(false, |r| is_under(r, &root)) {
+        if is_under(path, &root) || is_under(&resolved, &root) {
             return Err(format!("Percorso di sistema protetto: {}", path.display()));
         }
     }
@@ -96,29 +104,36 @@ fn check_not_protected(path: &Path) -> Result<(), String> {
 }
 
 /// Risolve (nomi lunghi, junction, link) il primo antenato esistente di
-/// `path` e ci riattacca il resto, che ancora non esiste.
-fn resolve_existing_prefix(path: &Path) -> Option<PathBuf> {
+/// `path` e ci riattacca il resto, che ancora non esiste. Un link che punta
+/// nel vuoto conta come esistente e, non risolvendosi, fa fallire tutto.
+fn resolve_existing_prefix(path: &Path) -> Result<PathBuf, String> {
+    let unresolvable = || format!("Percorso non risolvibile: {}", path.display());
     let mut existing = path;
     let mut rest = Vec::new();
-    while !existing.exists() {
-        rest.push(existing.file_name()?);
-        existing = existing.parent()?;
+    while existing.symlink_metadata().is_err() {
+        rest.push(existing.file_name().ok_or_else(unresolvable)?);
+        existing = existing.parent().ok_or_else(unresolvable)?;
     }
-    let mut real = canonical_plain(existing).ok()?;
+    let mut real = canonical_plain(existing)?;
     for part in rest.iter().rev() {
         real.push(part);
     }
-    Some(real)
+    Ok(real)
+}
+
+fn blocked_extension(path: &Path) -> Option<String> {
+    let ext = path.extension()?.to_str()?.to_lowercase();
+    BLOCKED_WRITE_EXTENSIONS.contains(&ext.as_str()).then_some(ext)
 }
 
 /// Per scrivere un file o creare una cartella.
 pub fn ensure_write_allowed(path: &Path) -> Result<(), String> {
     require_absolute_plain(path)?;
     check_not_protected(path)?;
-    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-        if BLOCKED_WRITE_EXTENSIONS.contains(&ext.to_lowercase().as_str()) {
-            return Err(format!("Tipo di file non consentito (.{}): {}", ext, path.display()));
-        }
+    // Anche sul percorso reale: un link `note.txt` può puntare a `run.ps1`.
+    let real = resolve_existing_prefix(path)?;
+    if let Some(ext) = blocked_extension(path).or_else(|| blocked_extension(&real)) {
+        return Err(format!("Tipo di file non consentito (.{}): {}", ext, path.display()));
     }
     Ok(())
 }
@@ -134,9 +149,14 @@ pub fn ensure_launch_allowed(path: &Path) -> Result<(), String> {
     check_not_protected(path)?;
     #[cfg(windows)]
     {
-        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-        if ext != "exe" {
-            return Err(format!("Si possono avviare solo file .exe: {}", path.display()));
+        // Sul nome dato e su quello reale: un link `Game.exe` può puntare a
+        // uno script.
+        let real = resolve_existing_prefix(path)?;
+        for p in [path, real.as_path()] {
+            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+            if ext != "exe" {
+                return Err(format!("Si possono avviare solo file .exe: {}", path.display()));
+            }
         }
     }
     Ok(())
@@ -283,11 +303,14 @@ mod tests {
         assert!(ensure_launch_allowed(Path::new("//localhost/c$/Windows/System32/cmd.exe")).is_err());
         assert!(ensure_write_allowed(Path::new("//./C:/Windows/System32/x.dll")).is_err());
         assert!(ensure_write_allowed(Path::new("//?/C:/Windows/System32/x.dll")).is_err());
-        assert!(ensure_write_allowed(Path::new("D:/Games/Foo/data.win")).is_ok());
+        assert!(ensure_write_allowed(Path::new("C:/Games/Foo/data.win")).is_ok());
         assert!(ensure_write_allowed(Path::new(r"D:\Games\Foo\payload.ps1::$DATA")).is_err());
         assert!(ensure_write_allowed(Path::new(r"D:\Games\Foo\notes.txt:hidden.ps1")).is_err());
         let dot = format!(r"{}\.\System32\cmd.exe", std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()));
         assert!(ensure_launch_allowed(Path::new(&dot)).is_err());
+        assert!(ensure_write_allowed(Path::new(r"C:\Games\Foo\payload.ps1.")).is_err());
+        assert!(ensure_write_allowed(Path::new(r"C:\Games\Foo\payload.ps1 ")).is_err());
+        assert!(ensure_write_allowed(Path::new(r"C:\Games\Foo. \data.win")).is_err());
     }
 
     #[cfg(windows)]
@@ -308,6 +331,21 @@ mod tests {
             assert!(ensure_write_allowed(&link.join("System32").join("x.dll")).is_err());
             assert!(ensure_write_allowed(&link.join("new_dir").join("x.dll")).is_err());
             let _ = std::fs::remove_dir(&link);
+        }
+
+        // Una junction che punta nel vuoto non si risolve: si rifiuta, non si
+        // salta il controllo.
+        let dangling = tmp.join("dangling");
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(&dangling)
+            .arg(tmp.join("does_not_exist"))
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        if made {
+            assert!(ensure_write_allowed(&dangling.join("x.dll")).is_err());
+            let _ = std::fs::remove_dir(&dangling);
         }
 
         // Il checkpoint Danganronpa non deve uscire dal gioco via junction.
@@ -355,14 +393,14 @@ mod tests {
     #[test]
     fn allows_game_files() {
         assert!(ensure_write_allowed(Path::new(r"C:\Program Files (x86)\Steam\steamapps\common\Foo\data.win")).is_ok());
-        assert!(ensure_write_allowed(Path::new(r"D:\Games\Foo\BepInEx\plugins\XUnity.dll")).is_ok());
-        assert!(ensure_write_allowed(Path::new(r"D:\Games\Foo\www\js\plugins.js")).is_ok());
+        assert!(ensure_write_allowed(Path::new(r"C:\Games\Foo\BepInEx\plugins\XUnity.dll")).is_ok());
+        assert!(ensure_write_allowed(Path::new(r"C:\Games\Foo\www\js\plugins.js")).is_ok());
     }
 
     #[cfg(windows)]
     #[test]
     fn launch_only_exe_outside_system() {
-        assert!(ensure_launch_allowed(Path::new(r"D:\Games\Foo\Foo.exe")).is_ok());
+        assert!(ensure_launch_allowed(Path::new(r"C:\Games\Foo\Foo.exe")).is_ok());
         assert!(ensure_launch_allowed(Path::new(r"D:\Games\Foo\run.bat")).is_err());
         let win = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
         assert!(ensure_launch_allowed(&Path::new(&win).join(r"System32\cmd.exe")).is_err());

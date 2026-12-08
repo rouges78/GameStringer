@@ -918,10 +918,9 @@ pub async fn open_path(path: String) -> Result<(), String> {
     info!("📂 Apertura percorso: {}", path);
     super::path_guard::ensure_open_allowed(Path::new(&path))?;
     // Un file non si apre (Esplora risorse o `open` lo eseguirebbero): si apre
-    // la cartella che lo contiene. Su macOS anche una cartella con estensione
-    // (`Foo.app` e altri bundle) verrebbe avviata da `open`: si mostra.
-    let p = Path::new(&path);
-    let reveal = p.is_file() || (cfg!(target_os = "macos") && p.extension().is_some());
+    // la cartella che lo contiene. Su macOS `open` avvia anche i bundle
+    // (`Foo.app`, o un link senza estensione che ci punta): lì si mostra sempre.
+    let reveal = Path::new(&path).is_file() || cfg!(target_os = "macos");
     
     #[cfg(target_os = "windows")]
     {
