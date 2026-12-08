@@ -27,10 +27,16 @@ fn require_absolute_plain(path: &Path) -> Result<(), String> {
     if !path.is_absolute() {
         return Err(format!("Percorso non assoluto rifiutato: {}", path.display()));
     }
-    // `\\?\C:\Windows` e `\\server\c$\Windows` sfuggirebbero al confronto con
-    // le cartelle protette: niente percorsi UNC o verbatim dalla UI.
-    if path.to_string_lossy().starts_with(r"\\") {
-        return Err(format!("Percorso UNC/verbatim rifiutato: {}", path.display()));
+    // `\\?\C:\Windows`, `\\server\c$\Windows` o `//./C:/Windows` sfuggirebbero
+    // al confronto con le cartelle protette: si accetta solo il prefisso
+    // disco semplice (`C:`), letto dal parser e non dal testo.
+    #[cfg(windows)]
+    {
+        use std::path::Prefix;
+        match path.components().next() {
+            Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_)) => {}
+            _ => return Err(format!("Percorso UNC/verbatim rifiutato: {}", path.display())),
+        }
     }
     if path.components().any(|c| matches!(c, Component::ParentDir)) {
         return Err(format!("Percorso con '..' rifiutato: {}", path.display()));
@@ -234,6 +240,10 @@ mod tests {
         let verbatim = format!(r"\\?\{}\System32\x.dll", win);
         assert!(ensure_write_allowed(Path::new(&verbatim)).is_err());
         assert!(ensure_launch_allowed(Path::new(r"\\localhost\c$\Windows\System32\cmd.exe")).is_err());
+        assert!(ensure_launch_allowed(Path::new("//localhost/c$/Windows/System32/cmd.exe")).is_err());
+        assert!(ensure_write_allowed(Path::new("//./C:/Windows/System32/x.dll")).is_err());
+        assert!(ensure_write_allowed(Path::new("//?/C:/Windows/System32/x.dll")).is_err());
+        assert!(ensure_write_allowed(Path::new("D:/Games/Foo/data.win")).is_ok());
     }
 
     #[test]
