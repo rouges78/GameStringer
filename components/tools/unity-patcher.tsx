@@ -17,7 +17,7 @@ import {
   Play
 } from 'lucide-react';
 import { open } from '@tauri-apps/plugin-dialog';
-import { invoke } from '@/lib/tauri-api';
+import { invoke, isLaunchCancelled } from '@/lib/tauri-api';
 import { toast } from 'sonner';
 import Image from 'next/image';
 import { activityHistory } from '@/lib/activity-history';
@@ -484,6 +484,7 @@ export function UnityPatcher() {
         toast.success(t('gamePatcher.gameLaunched'));
         return;
       } catch (err: unknown) {
+        if (isLaunchCancelled(err)) return;
         clientLogger.error(`Direct launch error: ${String(err)}`);
       }
     }

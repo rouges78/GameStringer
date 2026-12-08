@@ -123,6 +123,9 @@ export const invoke = async <T = unknown>(cmd: string, args?: Record<string, unk
       // decisione vera (inizializzare il sottosistema o amputarlo) è in
       // roadmap [notifications-dead-subsystem].
       clientLogger.debug(`🔎 ${cmd}: sottosistema eventi-notifiche mai inizializzato (noto).`);
+    } else if (isLaunchCancelled(error)) {
+      // L'utente ha premuto Annulla nella conferma di avvio: è una scelta, non un guasto.
+      clientLogger.debug(`🔎 ${cmd}: avvio annullato dall'utente.`);
     } else if (cmd === 'check_for_updates' && errorMessage.includes('Errore connessione GitHub')) {
       // Offline, firewall o GitHub irraggiungibile: il controllo aggiornamenti
       // all'avvio fallisce e useUpdateCheck lo gestisce già (warn, nessun badge).
@@ -135,6 +138,15 @@ export const invoke = async <T = unknown>(cmd: string, args?: Record<string, unk
     throw error; // Rilancia l'errore originale per essere gestito dal chiamante.
   }
 };
+
+/**
+ * true se l'errore di un comando di avvio viene dall'utente che ha annullato la
+ * conferma nativa (`LAUNCH_CANCELLED` in src-tauri/src/commands/path_guard.rs).
+ */
+export function isLaunchCancelled(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.startsWith('LAUNCH_CANCELLED');
+}
 
 /**
  * Verifica se l'applicazione è in esecuzione all'interno di un ambiente Tauri.

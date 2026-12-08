@@ -10,6 +10,11 @@
 
 use std::path::{Component, Path, PathBuf};
 
+/// Inizio dell'errore quando l'utente annulla la conferma di avvio: il
+/// frontend lo riconosce (`isLaunchCancelled` in lib/tauri-api.ts) e non
+/// mostra un errore per una scelta dell'utente.
+pub const LAUNCH_CANCELLED: &str = "LAUNCH_CANCELLED";
+
 /// Estensioni che Windows esegue o interpreta direttamente. Nessun gioco ha
 /// bisogno che GameStringer le scriva.
 const BLOCKED_WRITE_EXTENSIONS: &[&str] = &[
@@ -210,7 +215,7 @@ pub async fn confirm_launch(app: &tauri::AppHandle, path: &Path, args: &[String]
         .await
         .map_err(|e| format!("Conferma di avvio non riuscita: {}", e))?;
     if !confirmed {
-        return Err(format!("Avvio annullato dall'utente: {}", path.display()));
+        return Err(format!("{}: avvio annullato dall'utente: {}", LAUNCH_CANCELLED, path.display()));
     }
     let after = fingerprint(path)?;
     if after != before {
@@ -272,12 +277,69 @@ fn canonical_plain(path: &Path) -> Result<PathBuf, String> {
         if rest.len() >= 2 && rest.as_bytes()[1] == b':' {
             return Ok(PathBuf::from(rest));
         }
+        if let Some(p) = mapped_drive_path(path, &s) {
+            return Ok(p);
+        }
         return Err(format!("Percorso UNC rifiutato: {}", path.display()));
     }
     if s.starts_with(r"\\") {
         return Err(format!("Percorso UNC rifiutato: {}", path.display()));
     }
     Ok(c)
+}
+
+/// Su un'unità di rete mappata (`Z:` -> NAS) `canonicalize` restituisce
+/// `\\?\UNC\nas\giochi\...` anche per percorsi normali: senza questo, i giochi
+/// su un NAS non si avviavano né si patchavano. Si accetta solo se il percorso
+/// reale resta nella condivisione su cui è mappata la stessa lettera, e lo si
+/// riscrive con la lettera.
+fn mapped_drive_path(path: &Path, canonical: &str) -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        use std::path::Prefix;
+        let letter = match path.components().next() {
+            Some(Component::Prefix(p)) => match p.kind() {
+                Prefix::Disk(l) => l as char,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        let share = std::fs::canonicalize(format!(r"{}:\", letter)).ok()?;
+        remap_to_drive(letter, &share.to_string_lossy(), canonical)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (path, canonical);
+        None
+    }
+}
+
+/// `share` è la condivisione su cui è mappata `letter` (`\\?\UNC\nas\giochi`),
+/// `canonical` il percorso risolto. Restituisce `Z:\resto` oppure `None`.
+fn remap_to_drive(letter: char, share: &str, canonical: &str) -> Option<PathBuf> {
+    let share = share.strip_prefix(r"\\?\UNC\")?.trim_end_matches('\\');
+    let server = share.split('\\').next()?.to_lowercase();
+    // Una lettera mappata sulla macchina stessa (`\\localhost\c$`) porterebbe
+    // `Z:\Windows` dentro C:\Windows senza che il confronto lo veda.
+    let computer = std::env::var("COMPUTERNAME").unwrap_or_default().to_lowercase();
+    if server.is_empty()
+        || server == "localhost"
+        || server == "."
+        || server.starts_with("127.")
+        || server.ends_with(".ipv6-literal.net")
+        || server == computer
+    {
+        return None;
+    }
+    let tail = canonical.strip_prefix(r"\\?\UNC\")?;
+    if !tail.get(..share.len())?.eq_ignore_ascii_case(share) {
+        return None;
+    }
+    let rest = &tail[share.len()..];
+    if !rest.is_empty() && !rest.starts_with('\\') {
+        return None;
+    }
+    Some(PathBuf::from(format!(r"{}:\{}", letter, rest.trim_start_matches('\\'))))
 }
 
 fn is_game_file(p: &Path) -> bool {
@@ -427,6 +489,24 @@ mod tests {
             let _ = std::fs::remove_dir(&tr);
         }
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn mapped_drive_remaps_only_inside_its_share() {
+        let nas = r"\\?\UNC\nas\giochi\";
+        assert_eq!(
+            remap_to_drive('Z', nas, r"\\?\UNC\nas\giochi\Foo\Foo.exe"),
+            Some(PathBuf::from(r"Z:\Foo\Foo.exe"))
+        );
+        assert_eq!(remap_to_drive('Z', nas, r"\\?\UNC\NAS\Giochi"), Some(PathBuf::from(r"Z:\")));
+        // Fuori dalla condivisione (link verso un'altra) o nome che la prolunga.
+        assert_eq!(remap_to_drive('Z', nas, r"\\?\UNC\nas\altro\x.exe"), None);
+        assert_eq!(remap_to_drive('Z', nas, r"\\?\UNC\nas\giochi2\x.exe"), None);
+        // La macchina stessa: Z:\Windows sarebbe C:\Windows.
+        assert_eq!(remap_to_drive('Z', r"\\?\UNC\localhost\c$", r"\\?\UNC\localhost\c$\Windows"), None);
+        assert_eq!(remap_to_drive('Z', r"\\?\UNC\127.0.0.1\c$", r"\\?\UNC\127.0.0.1\c$\Windows"), None);
+        // Una lettera che non è una condivisione di rete (volume montato).
+        assert_eq!(remap_to_drive('Z', r"\\?\Volume{0000}\", r"\\?\Volume{0000}\x.exe"), None);
     }
 
     #[test]
