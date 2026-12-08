@@ -905,7 +905,9 @@ export default function ProjectsPage() {
       // Backup obbligatorio se il file esiste già
       try {
         if (await fsp.exists(target)) {
-          await fsp.copyFile(target, `${target}.bak`);
+          // read+write invece di copyFile: la capability non concede
+          // fs:allow-copy-file, e ogni backup falliva saltando il file.
+          await fsp.writeFile(`${target}.bak`, await fsp.readFile(target));
         }
       } catch (e: unknown) {
         // backup fallito → non sovrascrivere MAI il file originale

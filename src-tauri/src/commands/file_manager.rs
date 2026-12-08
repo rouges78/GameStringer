@@ -366,6 +366,8 @@ pub async fn scan_directory_files(
 pub async fn read_app_data_file(
     filename: String,
 ) -> Result<String, String> {
+    // `join` con un percorso assoluto o con `..` leggerebbe fuori dalla cartella.
+    super::path_guard::ensure_plain_file_name(&filename)?;
     let app_dir = dirs::data_dir()
         .unwrap_or_else(|| std::path::PathBuf::from("."))
         .join("GameStringer");
@@ -390,16 +392,19 @@ pub async fn write_app_data_file(
     filename: String,
     content: String,
 ) -> Result<(), String> {
+    // `join` con un percorso assoluto o con `..` uscirebbe dalla cartella.
+    super::path_guard::ensure_plain_file_name(&filename)?;
     let app_dir = dirs::data_dir()
         .unwrap_or_else(|| std::path::PathBuf::from("."))
         .join("GameStringer");
-    
+
     if !app_dir.exists() {
         fs::create_dir_all(&app_dir)
             .map_err(|e| format!("Failed to create app data dir: {}", e))?;
     }
 
     let file_path = app_dir.join(&filename);
+    super::path_guard::ensure_write_allowed(&file_path)?;
     fs::write(&file_path, &content)
         .map_err(|e| format!("Failed to write {}: {}", filename, e))
 }

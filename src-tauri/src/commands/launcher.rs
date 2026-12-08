@@ -920,7 +920,9 @@ pub async fn open_path(path: String) -> Result<(), String> {
     // Un file non si apre (Esplora risorse o `open` lo eseguirebbero): si apre
     // la cartella che lo contiene. Su macOS `open` avvia anche i bundle
     // (`Foo.app`, o un link senza estensione che ci punta): lì si mostra sempre.
-    let reveal = Path::new(&path).is_file() || cfg!(target_os = "macos");
+    // Solo una cartella si apre; tutto il resto (compreso un errore nel
+    // leggerne il tipo) si mostra.
+    let reveal = !Path::new(&path).is_dir() || cfg!(target_os = "macos");
     
     #[cfg(target_os = "windows")]
     {

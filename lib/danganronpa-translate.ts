@@ -95,13 +95,11 @@ export async function runDanganronpaTranslation(opts: {
   // 2. Checkpoint: translations.json esistente (anche scritto a mano o da un
   //    run precedente). Un entry vale solo se l'original coincide ANCORA.
   const trPath = `${opts.gamePath.replace(/[\\/]+$/, '')}/GameStringer_Translation/translations.json`;
-  // Lo scope fs della webview copre solo i dati dell'app: la cartella del
-  // gioco va aperta esplicitamente (il controllo vero lo fa Rust).
-  try {
-    await invoke('allow_game_folder', { path: opts.gamePath });
-  } catch (e) {
-    clientLogger.warn('[Danganronpa] cartella del gioco non aperta allo scope fs:', String(e));
-  }
+  // Lo scope fs della webview copre solo i dati dell'app: il checkpoint nella
+  // cartella del gioco va aperto esplicitamente (il controllo vero lo fa
+  // Rust). Se Rust rifiuta, ci si ferma qui: tradurre senza poter salvare
+  // il checkpoint vorrebbe dire fallire al primo salvataggio.
+  await invoke('allow_game_folder', { path: opts.gamePath });
   try {
     const fsp = await import('@tauri-apps/plugin-fs');
     if (await fsp.exists(trPath)) {

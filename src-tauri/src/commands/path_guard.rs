@@ -83,10 +83,25 @@ fn protected_roots() -> Vec<PathBuf> {
 }
 
 fn is_under(path: &Path, root: &Path) -> bool {
+    // Su Windows i nomi non distinguono maiuscole e `/` vale `\`; altrove
+    // `/tmp/Game` e `/tmp/game` sono cartelle diverse: confronto per componenti.
+    if cfg!(not(windows)) {
+        return path.starts_with(root);
+    }
     let p = lower(path);
     let r = lower(root);
     let r = r.trim_end_matches('\\');
     p == r || p.starts_with(&format!("{}\\", r))
+}
+
+/// Per un nome di file scelto dalla UI dentro una cartella fissa dell'app:
+/// solo nomi semplici, niente percorsi assoluti, `..` o sottocartelle.
+pub fn ensure_plain_file_name(name: &str) -> Result<(), String> {
+    let mut parts = Path::new(name).components();
+    match (parts.next(), parts.next()) {
+        (Some(Component::Normal(n)), None) if !n.to_string_lossy().contains(':') => Ok(()),
+        _ => Err(format!("Nome di file non valido: {}", name)),
+    }
 }
 
 fn check_not_protected(path: &Path) -> Result<(), String> {
@@ -197,8 +212,8 @@ pub fn ensure_game_folder(path: &Path) -> Result<(), String> {
             }
         }
     }
-    if !has_exe_near(path) {
-        return Err(format!("Nessun eseguibile: non sembra la cartella di un gioco: {}", path.display()));
+    if !has_game_file_near(path) {
+        return Err(format!("Nessun .exe o .wad: non sembra la cartella di un gioco: {}", path.display()));
     }
     Ok(())
 }
@@ -221,16 +236,16 @@ fn canonical_plain(path: &Path) -> Result<PathBuf, String> {
     Ok(c)
 }
 
-fn is_exe(p: &Path) -> bool {
-    p.extension().and_then(|e| e.to_str()).map_or(false, |e| e.eq_ignore_ascii_case("exe"))
+fn is_game_file(p: &Path) -> bool {
+    p.extension().and_then(|e| e.to_str()).map_or(false, |e| e.eq_ignore_ascii_case("exe") || e.eq_ignore_ascii_case("wad"))
 }
 
-fn has_exe_near(dir: &Path) -> bool {
+fn has_game_file_near(dir: &Path) -> bool {
     let Ok(entries) = std::fs::read_dir(dir) else { return false };
     let mut subdirs = Vec::new();
     for entry in entries.flatten() {
         let p = entry.path();
-        if p.is_file() && is_exe(&p) {
+        if p.is_file() && is_game_file(&p) {
             return true;
         }
         if p.is_dir() {
@@ -239,7 +254,7 @@ fn has_exe_near(dir: &Path) -> bool {
     }
     subdirs.iter().any(|d| {
         std::fs::read_dir(d)
-            .map(|es| es.flatten().any(|e| e.path().is_file() && is_exe(&e.path())))
+            .map(|es| es.flatten().any(|e| e.path().is_file() && is_game_file(&e.path())))
             .unwrap_or(false)
     })
 }
@@ -368,6 +383,22 @@ mod tests {
             let _ = std::fs::remove_dir(&tr);
         }
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn plain_file_names_only() {
+        assert!(ensure_plain_file_name("blog.json").is_ok());
+        assert!(ensure_plain_file_name("../x.json").is_err());
+        assert!(ensure_plain_file_name("sub/x.json").is_err());
+        assert!(ensure_plain_file_name("").is_err());
+        #[cfg(windows)]
+        {
+            assert!(ensure_plain_file_name(r"C:\Users\x\.ssh\id_rsa").is_err());
+            assert!(ensure_plain_file_name(r"..\x.json").is_err());
+            assert!(ensure_plain_file_name("x.json:ads").is_err());
+        }
+        #[cfg(not(windows))]
+        assert!(ensure_plain_file_name("/etc/passwd").is_err());
     }
 
     #[test]
