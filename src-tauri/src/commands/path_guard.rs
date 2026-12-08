@@ -27,6 +27,11 @@ fn require_absolute_plain(path: &Path) -> Result<(), String> {
     if !path.is_absolute() {
         return Err(format!("Percorso non assoluto rifiutato: {}", path.display()));
     }
+    // `\\?\C:\Windows` e `\\server\c$\Windows` sfuggirebbero al confronto con
+    // le cartelle protette: niente percorsi UNC o verbatim dalla UI.
+    if path.to_string_lossy().starts_with(r"\\") {
+        return Err(format!("Percorso UNC/verbatim rifiutato: {}", path.display()));
+    }
     if path.components().any(|c| matches!(c, Component::ParentDir)) {
         return Err(format!("Percorso con '..' rifiutato: {}", path.display()));
     }
@@ -117,29 +122,52 @@ pub fn ensure_open_allowed(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Per aprire alla webview (plugin fs) la cartella di un gioco. Lo scope fs
-/// statico copre solo i dati dell'app; le cartelle dei giochi si aggiungono
+/// Per aprire alla webview (plugin fs) le sottocartelle di un gioco. Lo scope
+/// fs statico copre solo i dati dell'app; le cartelle dei giochi si aggiungono
 /// una per una, e solo se sembrano davvero la cartella di un gioco: niente
 /// radici di disco, niente cartella utente o sue antenate, niente percorsi di
-/// sistema, e almeno un .exe nella cartella o un livello sotto.
+/// sistema (anche dietro una junction), e almeno un .exe nella cartella o un
+/// livello sotto.
 pub fn ensure_game_folder(path: &Path) -> Result<(), String> {
     require_absolute_plain(path)?;
-    check_not_protected(path)?;
     if !path.is_dir() {
         return Err(format!("Non è una cartella: {}", path.display()));
     }
-    if path.parent().is_none() {
-        return Err(format!("Radice di disco rifiutata: {}", path.display()));
-    }
-    if let Some(home) = dirs::home_dir() {
-        if is_under(&home, path) {
-            return Err(format!("Cartella utente rifiutata: {}", path.display()));
+    // Risolve junction e link: il controllo vale anche per dove punta davvero.
+    let real = canonical_plain(path)?;
+    for p in [path, real.as_path()] {
+        check_not_protected(p)?;
+        if p.parent().is_none() {
+            return Err(format!("Radice di disco rifiutata: {}", path.display()));
+        }
+        if let Some(home) = dirs::home_dir() {
+            if is_under(&home, p) {
+                return Err(format!("Cartella utente rifiutata: {}", path.display()));
+            }
         }
     }
     if !has_exe_near(path) {
         return Err(format!("Nessun eseguibile: non sembra la cartella di un gioco: {}", path.display()));
     }
     Ok(())
+}
+
+/// `canonicalize` su Windows restituisce `\\?\C:\...`: lo riporta a `C:\...`
+/// e rifiuta ciò che resta UNC.
+fn canonical_plain(path: &Path) -> Result<PathBuf, String> {
+    let c = std::fs::canonicalize(path)
+        .map_err(|e| format!("Percorso non risolvibile: {}: {}", path.display(), e))?;
+    let s = c.to_string_lossy().to_string();
+    if let Some(rest) = s.strip_prefix(r"\\?\") {
+        if rest.len() >= 2 && rest.as_bytes()[1] == b':' {
+            return Ok(PathBuf::from(rest));
+        }
+        return Err(format!("Percorso UNC rifiutato: {}", path.display()));
+    }
+    if s.starts_with(r"\\") {
+        return Err(format!("Percorso UNC rifiutato: {}", path.display()));
+    }
+    Ok(c)
 }
 
 fn is_exe(p: &Path) -> bool {
@@ -165,14 +193,19 @@ fn has_exe_near(dir: &Path) -> bool {
     })
 }
 
-/// Apre alla webview la cartella di un gioco (lettura/scrittura via plugin fs).
+/// Apre alla webview solo le sottocartelle di un gioco che il frontend usa:
+/// `game` (Ren'Py: elenco degli .rpa, non ricorsivo) e
+/// `GameStringer_Translation` (Danganronpa: checkpoint delle traduzioni).
+/// Mai la cartella del gioco intera, dove stanno eseguibili e DLL.
 #[tauri::command]
 pub fn allow_game_folder(app: tauri::AppHandle, path: String) -> Result<(), String> {
     use tauri_plugin_fs::FsExt;
     let p = Path::new(&path);
     ensure_game_folder(p)?;
-    app.fs_scope()
-        .allow_directory(p, true)
+    let scope = app.fs_scope();
+    scope
+        .allow_directory(p.join("game"), false)
+        .and_then(|_| scope.allow_directory(p.join("GameStringer_Translation"), true))
         .map_err(|e| format!("Scope fs: {}", e))
 }
 
@@ -192,6 +225,15 @@ mod tests {
             assert!(ensure_game_folder(&home).is_err());
         }
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn rejects_unc_and_verbatim_paths() {
+        let win = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let verbatim = format!(r"\\?\{}\System32\x.dll", win);
+        assert!(ensure_write_allowed(Path::new(&verbatim)).is_err());
+        assert!(ensure_launch_allowed(Path::new(r"\\localhost\c$\Windows\System32\cmd.exe")).is_err());
     }
 
     #[test]
