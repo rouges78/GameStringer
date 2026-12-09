@@ -1895,7 +1895,7 @@ pub async fn find_executables_in_folder(folder_path: String) -> Result<Vec<Strin
 
 /// Comando Tauri per avviare un eseguibile
 #[tauri::command]
-pub async fn launch_executable(app: tauri::AppHandle, path: String) -> Result<String, String> {
+pub async fn launch_executable(app: tauri::AppHandle, path: String, language: Option<String>) -> Result<String, String> {
     log::info!("🚀 Avvio eseguibile: {}", path);
     
     let path_obj = std::path::Path::new(&path);
@@ -1904,7 +1904,7 @@ pub async fn launch_executable(app: tauri::AppHandle, path: String) -> Result<St
         return Err(format!("File non trovato: {}", path));
     }
     // Si avvia il percorso reale che l'utente ha confermato.
-    let real = crate::commands::path_guard::confirm_launch(&app, path_obj, &[]).await?;
+    let real = crate::commands::path_guard::confirm_launch(&app, path_obj, &[], language.as_deref()).await?;
 
     // Ottieni la directory di lavoro
     let work_dir = real.parent()

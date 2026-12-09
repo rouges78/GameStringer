@@ -65,7 +65,7 @@ export function AutoTranslateStepper({
   onCreatePatch,
   game,
 }: AutoTranslateStepperProps) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
 
   // Il run è finito quando nessun passo è ancora in attesa o in corso. Un passo
   // fallito resta rosso: wizard e «Chiudi» dipendono da «finito», non da «tutto
@@ -449,7 +449,7 @@ export function AutoTranslateStepper({
                         if (exeList && exeList.length > 0) {
                           // Avvia il primo exe trovato
                           const exePath = `${game.installPath}\\${exeList[0]}`;
-                          await tauriInvoke('launch_game_direct', { executablePath: exePath, launchOptions: null });
+                          await tauriInvoke('launch_game_direct', { executablePath: exePath, launchOptions: null, language });
                           toast.success(`Avviato: ${exeList[0]}`);
                         } else {
                           // Fallback: apri la cartella

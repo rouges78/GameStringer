@@ -48,7 +48,7 @@ interface Game {
 }
 
 export function UnityPatcher() {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   // URL params per preselezionare il game (da Neural Translator Pro)
   const searchParams = useSearchParams();
   const urlGameId = searchParams.get('gameId');
@@ -480,7 +480,7 @@ export function UnityPatcher() {
       const fullPath = `${gamePath}\\${exeName}`;
       // clientLogger.debug('[LAUNCH] Avvio eseguibile diretto:', fullPath);
       try {
-        await invoke('launch_executable', { path: fullPath });
+        await invoke('launch_executable', { path: fullPath, language });
         toast.success(t('gamePatcher.gameLaunched'));
         return;
       } catch (err: unknown) {

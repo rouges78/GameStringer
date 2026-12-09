@@ -190,7 +190,13 @@ pub fn ensure_launch_allowed(path: &Path) -> Result<(), String> {
 /// Mostra il percorso reale e gli argomenti, e dopo il clic ricontrolla che il
 /// file sia lo stesso (percorso reale, dimensione, data): se nel frattempo è
 /// stato sostituito si rifiuta. Restituisce il percorso reale da avviare.
-pub async fn confirm_launch(app: &tauri::AppHandle, path: &Path, args: &[String]) -> Result<PathBuf, String> {
+/// `language` è il codice lingua dell'app (vedi `launch_prompt`).
+pub async fn confirm_launch(
+    app: &tauri::AppHandle,
+    path: &Path,
+    args: &[String],
+    language: Option<&str>,
+) -> Result<PathBuf, String> {
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
     let fingerprint = |p: &Path| -> Result<(PathBuf, u64, Option<std::time::SystemTime>), String> {
         let real = canonical_plain(p)?;
@@ -198,12 +204,10 @@ pub async fn confirm_launch(app: &tauri::AppHandle, path: &Path, args: &[String]
         Ok((real, meta.len(), meta.modified().ok()))
     };
     let before = fingerprint(path)?;
-    let mut message = format!(
-        "Avviare questo programma?\nLaunch this program?\n\n{}",
-        before.0.display()
-    );
+    let (question, args_label) = launch_prompt(language);
+    let mut message = format!("{}\n\n{}", question, before.0.display());
     if !args.is_empty() {
-        message.push_str(&format!("\n\nArgomenti / Arguments:\n{}", args.join(" ")));
+        message.push_str(&format!("\n\n{}:\n{}", args_label, args.join(" ")));
     }
     let dialog = app
         .dialog()
@@ -224,6 +228,27 @@ pub async fn confirm_launch(app: &tauri::AppHandle, path: &Path, args: &[String]
     // Il percorso reale va ricontrollato: è quello che verrà avviato.
     ensure_launch_allowed(&after.0)?;
     Ok(after.0)
+}
+
+/// Domanda ed etichetta degli argomenti della conferma di avvio, nella lingua
+/// dell'app. Dal frontend arriva solo il codice lingua, mai il testo: la
+/// conferma protegge proprio da una webview compromessa, che non deve poter
+/// scrivere cosa chiede la finestra. Lingua sconosciuta o assente: inglese.
+fn launch_prompt(language: Option<&str>) -> (&'static str, &'static str) {
+    match language.unwrap_or("en") {
+        "it" => ("Avviare questo programma?", "Argomenti"),
+        "de" => ("Dieses Programm starten?", "Argumente"),
+        "es" => ("¿Iniciar este programa?", "Argumentos"),
+        "fr" => ("Lancer ce programme ?", "Arguments"),
+        "pt" => ("Iniciar este programa?", "Argumentos"),
+        "pl" => ("Uruchomić ten program?", "Argumenty"),
+        "ru" => ("Запустить эту программу?", "Аргументы"),
+        "el" => ("Εκκίνηση αυτού του προγράμματος;", "Ορίσματα"),
+        "ja" => ("このプログラムを起動しますか？", "引数"),
+        "ko" => ("이 프로그램을 실행할까요?", "인수"),
+        "zh" => ("启动此程序？", "参数"),
+        _ => ("Launch this program?", "Arguments"),
+    }
 }
 
 /// Per aprire un percorso nel file manager: deve essere assoluto, senza `..`
@@ -568,5 +593,24 @@ mod tests {
         assert!(ensure_launch_allowed(Path::new(r"D:\Games\Foo\run.bat")).is_err());
         let win = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
         assert!(ensure_launch_allowed(&Path::new(&win).join(r"System32\cmd.exe")).is_err());
+    }
+
+    #[test]
+    fn launch_prompt_covers_every_app_language() {
+        // Una lingua aggiunta all'app senza la sua riga qui cadrebbe
+        // sull'inglese senza che nessuno se ne accorga.
+        let locales = Path::new(env!("CARGO_MANIFEST_DIR")).join("../lib/i18n/locales");
+        let english = launch_prompt(None);
+        let mut seen = 0;
+        for entry in std::fs::read_dir(&locales).expect("lib/i18n/locales") {
+            let name = entry.unwrap().file_name().to_string_lossy().to_string();
+            let Some(code) = name.strip_suffix(".json") else { continue };
+            seen += 1;
+            if code != "en" {
+                assert_ne!(launch_prompt(Some(code)), english, "manca la conferma di avvio per {}", code);
+            }
+        }
+        assert!(seen >= 12, "trovate solo {} lingue in {}", seen, locales.display());
+        assert_eq!(launch_prompt(Some("xx")), english);
     }
 }
