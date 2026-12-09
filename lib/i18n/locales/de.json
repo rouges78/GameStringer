@@ -6343,6 +6343,7 @@
     "xunityAiStep": "Von XUnity erfasste Texte, mit deiner KI neu übersetzt",
     "xunityAiDone": "{changed} Texte mit deiner KI neu übersetzt. Starte das Spiel neu, um sie zu sehen.",
     "xunityAiFailedPart": "{failed} nicht übersetzte Texte bleiben so, wie XUnity sie übersetzt hatte.",
+    "xunityAiStopped": "Die Übersetzer antworten seit einigen Minuten nicht, deshalb wurde der Schritt angehalten. Die Arbeit ist gespeichert: Drücke erneut String it, um hier weiterzumachen.",
     "xunityAiNoCaptures": "XUnity ist installiert, hat aber noch keine Texte erfasst. Starte das Spiel, spiele eine Weile, schließe es und drücke erneut String it.",
     "xunityAiFailed": "Deine KI hat die erfassten Texte nicht übersetzt ({reason}). Das Spiel bleibt unverändert.",
     "xunityAiNext": "Nachdem du eine Weile gespielt hast, schließe das Spiel und drücke erneut String it: Die erfassten Texte werden mit deiner KI neu übersetzt.",
