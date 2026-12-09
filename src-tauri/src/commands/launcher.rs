@@ -528,7 +528,7 @@ fn find_gog_galaxy_executable() -> Result<String, String> {
 
 /// Avvia un gioco generico tramite esecuzione diretta dell'eseguibile
 #[tauri::command]
-pub async fn launch_game_direct(app: tauri::AppHandle, executable_path: String, launch_options: Option<String>) -> Result<LaunchResult, String> {
+pub async fn launch_game_direct(app: tauri::AppHandle, executable_path: String, launch_options: Option<String>, language: Option<String>) -> Result<LaunchResult, String> {
     info!("🚀 Tentativo di avvio gioco diretto: {}", executable_path);
     super::path_guard::ensure_launch_allowed(Path::new(&executable_path))?;
 
@@ -551,7 +551,7 @@ pub async fn launch_game_direct(app: tauri::AppHandle, executable_path: String, 
         .as_deref()
         .map(|o| o.split_whitespace().map(str::to_string).collect())
         .unwrap_or_default();
-    let real = super::path_guard::confirm_launch(&app, Path::new(&executable_path), &args).await?;
+    let real = super::path_guard::confirm_launch(&app, Path::new(&executable_path), &args, language.as_deref()).await?;
 
     // Prepara comando
     // NB: niente no_window_command qui — è un eseguibile di gioco GUI,
@@ -612,7 +612,7 @@ pub async fn launch_game_universal(app: tauri::AppHandle, request: LaunchRequest
         _ => {
             // Fallback: esecuzione diretta se disponibile
             if let Some(exe_path) = request.executable_path {
-                launch_game_direct(app, exe_path, request.launch_options).await
+                launch_game_direct(app, exe_path, request.launch_options, None).await
             } else {
                 let error_msg = format!("Store non supportato e nessun percorso eseguibile fornito: {}", request.store);
                 error!("{}", error_msg);

@@ -32,6 +32,7 @@
         { "path": "$APPCONFIG/**" },
         { "path": "$APPCACHE" },
         { "path": "$APPCACHE/**" },
+        { "path": "$APPLOG" },
         { "path": "$APPLOG/**" },
         { "path": "$DATA/GameStringer" },
         { "path": "$DATA/GameStringer/**" }
