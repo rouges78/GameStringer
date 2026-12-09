@@ -212,17 +212,20 @@ async function extractRpaSources(gamePath: string): Promise<string | null> {
   // Niente catch muti: ogni ramo che rinuncia DICE perché (lezione della
   // notte del 07/08: la prima versione inghiottiva l'errore vero).
   try {
-    const { readDir, exists } = await import('@tauri-apps/plugin-fs');
+    // Elenco letto da Rust: lo scope fs della webview copre solo i dati
+    // dell'app, e aprirle la cartella game/ le permetterebbe di scriverci .rpy.
     const sep = gamePath.includes('\\') ? '\\' : '/';
     const gameDir = `${gamePath}${sep}game`;
-    if (!(await exists(gameDir))) {
-      clientLogger.warn(`Ren'Py rpa: cartella game/ non trovata: ${gameDir}`);
+    let entries: string[];
+    try {
+      entries = await invoke<string[]>('list_directory_files', { path: gameDir });
+    } catch (e: unknown) {
+      clientLogger.warn(`Ren'Py rpa: cartella game/ non leggibile: ${gameDir}: ${String(e)}`);
       return null;
     }
-    const entries = await readDir(gameDir);
     const rpas = entries
-      .filter((e) => !e.isDirectory && /\.rpa$/i.test(e.name))
-      .map((e) => `${gameDir}${sep}${e.name}`);
+      .filter((name) => /\.rpa$/i.test(name))
+      .map((name) => `${gameDir}${sep}${name}`);
     if (rpas.length === 0) {
       clientLogger.warn(`Ren'Py rpa: nessun .rpa in ${gameDir} (${entries.length} voci)`);
       return null;

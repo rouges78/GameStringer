@@ -441,6 +441,7 @@ fn main() {
             commands::launcher::get_installed_launchers,
             commands::launcher::test_launcher_functionality,
             commands::launcher::open_path,
+            commands::path_guard::allow_game_folder,
             // Game Installation System
             commands::launcher::install_steam_game,
             commands::launcher::install_epic_game,
@@ -1004,7 +1005,6 @@ fn main() {
             commands::backup::backup_translation_memory,
             commands::backup::get_backup_stats,
             commands::backup::list_backups,
-            commands::backup::delete_backup,
             // Auto-Backup System
             commands::backup::load_autobackup_config,
             commands::backup::save_autobackup_config,

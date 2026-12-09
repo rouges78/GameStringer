@@ -1895,20 +1895,23 @@ pub async fn find_executables_in_folder(folder_path: String) -> Result<Vec<Strin
 
 /// Comando Tauri per avviare un eseguibile
 #[tauri::command]
-pub async fn launch_executable(path: String) -> Result<String, String> {
+pub async fn launch_executable(app: tauri::AppHandle, path: String) -> Result<String, String> {
     log::info!("🚀 Avvio eseguibile: {}", path);
     
     let path_obj = std::path::Path::new(&path);
+    crate::commands::path_guard::ensure_launch_allowed(path_obj)?;
     if !path_obj.exists() {
         return Err(format!("File non trovato: {}", path));
     }
-    
+    // Si avvia il percorso reale che l'utente ha confermato.
+    let real = crate::commands::path_guard::confirm_launch(&app, path_obj, &[]).await?;
+
     // Ottieni la directory di lavoro
-    let work_dir = path_obj.parent()
+    let work_dir = real.parent()
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_else(|| ".".to_string());
-    
-    let path_clone = path.clone();
+
+    let path_clone = real.to_string_lossy().to_string();
     let work_dir_clone = work_dir.clone();
     
     // Usa PowerShell Start-Process - più affidabile su Windows

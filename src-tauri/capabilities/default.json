@@ -1,7 +1,7 @@
 {
   "identifier": "default",
   "description": "Default permissions for the application",
-  "windows": ["main", "rss-feed", "ocr-overlay", "gs-overlay"],
+  "windows": ["main", "ocr-overlay", "gs-overlay"],
   "permissions": [
     "core:default",
     "core:webview:default",
@@ -23,7 +23,19 @@
     "fs:default",
     {
       "identifier": "fs:scope",
-      "allow": [{ "path": "**" }],
+      "allow": [
+        { "path": "$APPDATA" },
+        { "path": "$APPDATA/**" },
+        { "path": "$APPLOCALDATA" },
+        { "path": "$APPLOCALDATA/**" },
+        { "path": "$APPCONFIG" },
+        { "path": "$APPCONFIG/**" },
+        { "path": "$APPCACHE" },
+        { "path": "$APPCACHE/**" },
+        { "path": "$APPLOG/**" },
+        { "path": "$DATA/GameStringer" },
+        { "path": "$DATA/GameStringer/**" }
+      ],
       "deny": [
         { "path": "C:\\Windows\\**" },
         { "path": "C:/Windows/**" },

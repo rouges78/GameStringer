@@ -528,7 +528,7 @@ fn find_gog_galaxy_executable() -> Result<String, String> {
 
 /// Avvia un gioco generico tramite esecuzione diretta dell'eseguibile
 #[tauri::command]
-pub async fn launch_game_direct(executable_path: String, launch_options: Option<String>) -> Result<LaunchResult, String> {
+pub async fn launch_game_direct(app: tauri::AppHandle, executable_path: String, launch_options: Option<String>) -> Result<LaunchResult, String> {
     info!("🚀 Tentativo di avvio gioco diretto: {}", executable_path);
     super::path_guard::ensure_launch_allowed(Path::new(&executable_path))?;
 
@@ -545,14 +545,21 @@ pub async fn launch_game_direct(executable_path: String, launch_options: Option<
         });
     }
 
+    // Gli argomenti si mostrano nella conferma insieme al percorso reale, che è
+    // quello avviato.
+    let args: Vec<String> = launch_options
+        .as_deref()
+        .map(|o| o.split_whitespace().map(str::to_string).collect())
+        .unwrap_or_default();
+    let real = super::path_guard::confirm_launch(&app, Path::new(&executable_path), &args).await?;
+
     // Prepara comando
     // NB: niente no_window_command qui — è un eseguibile di gioco GUI,
     // il flag è irrilevante e non vogliamo nascondere eventuale output console.
-    let mut command = Command::new(&executable_path);
-    
+    let mut command = Command::new(&real);
+
     // Aggiungi opzioni di lancio se presenti
-    if let Some(options) = launch_options {
-        let args: Vec<&str> = options.split_whitespace().collect();
+    if !args.is_empty() {
         command.args(&args);
         debug!("🔧 Opzioni di lancio: {:?}", args);
     }
@@ -589,7 +596,7 @@ pub async fn launch_game_direct(executable_path: String, launch_options: Option<
 
 /// Sistema di avvio universale che determina automaticamente il metodo migliore
 #[tauri::command]
-pub async fn launch_game_universal(request: LaunchRequest) -> Result<LaunchResult, String> {
+pub async fn launch_game_universal(app: tauri::AppHandle, request: LaunchRequest) -> Result<LaunchResult, String> {
     info!("🚀 Avvio universale gioco: {} (Store: {})", request.game_name, request.store);
     
     match request.store.to_lowercase().as_str() {
@@ -605,7 +612,7 @@ pub async fn launch_game_universal(request: LaunchRequest) -> Result<LaunchResul
         _ => {
             // Fallback: esecuzione diretta se disponibile
             if let Some(exe_path) = request.executable_path {
-                launch_game_direct(exe_path, request.launch_options).await
+                launch_game_direct(app, exe_path, request.launch_options).await
             } else {
                 let error_msg = format!("Store non supportato e nessun percorso eseguibile fornito: {}", request.store);
                 error!("{}", error_msg);
@@ -916,27 +923,47 @@ pub async fn install_game_universal(request: LaunchRequest) -> Result<LaunchResu
 #[tauri::command]
 pub async fn open_path(path: String) -> Result<(), String> {
     info!("📂 Apertura percorso: {}", path);
+    super::path_guard::ensure_open_allowed(Path::new(&path))?;
+    // Un file non si apre (Esplora risorse o `open` lo eseguirebbero): si apre
+    // la cartella che lo contiene. Su macOS `open` avvia anche i bundle
+    // (`Foo.app`, o un link senza estensione che ci punta): lì si mostra sempre.
+    // Solo una cartella si apre; tutto il resto (compreso un errore nel
+    // leggerne il tipo) si mostra.
+    let reveal = !Path::new(&path).is_dir() || cfg!(target_os = "macos");
     
     #[cfg(target_os = "windows")]
     {
-        Command::new("explorer")
-            .arg(&path)
-            .spawn()
+        use std::os::windows::process::CommandExt;
+        let mut cmd = Command::new("explorer");
+        if reveal {
+            cmd.raw_arg(format!("/select,\"{}\"", path));
+        } else {
+            cmd.arg(&path);
+        }
+        cmd.spawn()
             .map_err(|e| format!("Errore apertura: {}", e))?;
     }
     
     #[cfg(target_os = "macos")]
     {
-        Command::new("open")
-            .arg(&path)
+        let mut cmd = Command::new("open");
+        if reveal {
+            cmd.arg("-R");
+        }
+        cmd.arg(&path)
             .spawn()
             .map_err(|e| format!("Errore apertura: {}", e))?;
     }
     
     #[cfg(target_os = "linux")]
     {
+        let target = if reveal {
+            Path::new(&path).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or(path.clone())
+        } else {
+            path.clone()
+        };
         Command::new("xdg-open")
-            .arg(&path)
+            .arg(&target)
             .spawn()
             .map_err(|e| format!("Errore apertura: {}", e))?;
     }

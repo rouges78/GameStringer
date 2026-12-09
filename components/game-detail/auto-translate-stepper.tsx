@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { effectVerdict, type EffectVerification } from '@/lib/translation/effect-verdict';
 import { addTranslationCount, shouldAskForSupport, markSupportAsked } from '@/lib/donation-gate';
 import { DonationDialog } from '@/components/donation-dialog';
+import { isLaunchCancelled } from '@/lib/tauri-api';
 
 interface AutoTranslateStep {
   label: string;
@@ -460,6 +461,7 @@ export function AutoTranslateStepper({
                       
                       toast.warning('Percorso di installazione non disponibile');
                     } catch (e) {
+                      if (isLaunchCancelled(e)) return;
                       console.error('[TestGame]', e);
                       toast.error(t('common.impossibileAvviareIlGioco'));
                     }
