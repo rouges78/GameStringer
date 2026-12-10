@@ -1420,15 +1420,9 @@ pub async fn extract_iostore_localization(game_path: String) -> Result<Extractio
     // ── Scelta e AGGREGAZIONE dei .locres raccolti da tutti i container ──────
     // Obiettivo: i dialoghi del gioco (Game.locres), non i .locres di plugin.
     if !locres_candidates.is_empty() {
-        let is_engine = |p: &str| {
-            let l = p.to_lowercase();
-            l.contains("engine/") || l.contains("engine\\")
-                || l.contains("/plugins/") || l.contains("\\plugins\\")
-        };
-        // 1) preferisci i .locres NON di motore/plugin (i dialoghi stanno lì);
-        //    se non ne restano, ripiega su tutti.
-        let non_engine: Vec<_> = locres_candidates.iter().filter(|(_, f)| !is_engine(&f.path)).cloned().collect();
-        let pool = if non_engine.is_empty() { locres_candidates.clone() } else { non_engine };
+        // 1) solo i .locres del gioco: quelli di motore/plugin non si traducono
+        //    (vedi `game_locres_only`).
+        let pool = game_locres_only(locres_candidates.clone(), |(_, f)| f.path.as_str());
         // 2) una sola cultura: preferisci /en/ (il gioco è in inglese di base),
         //    così non si mescolano lingue diverse dello stesso testo.
         let is_en = |p: &str| { let l = p.to_lowercase(); l.contains("/en/") || l.contains("\\en\\") || l.ends_with("/en") };
@@ -1500,7 +1494,6 @@ pub async fn extract_iostore_localization(game_path: String) -> Result<Extractio
         let pak_files = find_pak_files(game_dir);
         if !pak_files.is_empty() {
             log::info!("📦 Cerco .locres in {} .pak classici", pak_files.len());
-            let is_engine = |p: &str| { let l = p.to_lowercase(); l.contains("engine/") || l.contains("engine\\") || l.contains("/plugins/") || l.contains("\\plugins\\") };
             let is_en = |p: &str| { let l = p.to_lowercase(); l.contains("/en/") || l.contains("\\en\\") };
             let mut all_entries: Vec<super::unreal_localization::LocEntry> = Vec::new();
             let mut seen = std::collections::HashSet::new();
@@ -1520,8 +1513,7 @@ pub async fn extract_iostore_localization(game_path: String) -> Result<Extractio
                         continue;
                     }
                 };
-                let non_engine: Vec<_> = locres_list.iter().filter(|l| !is_engine(&l.path)).collect();
-                let pool = if non_engine.is_empty() { locres_list.iter().collect::<Vec<_>>() } else { non_engine };
+                let pool = game_locres_only(locres_list.iter().collect(), |l| l.path.as_str());
                 let has_en = pool.iter().any(|l| is_en(&l.path));
                 for l in pool {
                     if has_en && !is_en(&l.path) { continue; }
@@ -2808,6 +2800,29 @@ fn extract_locres_from_pak(pak_path: &Path, oodle: &Option<OodleLib>) -> Result<
 /// Variante che sa a quale gioco appartiene il pak: serve solo per ritrovare la
 /// chiave AES salvata, se l'indice è cifrato. Gli altri chiamanti (e i test)
 /// restano sulla firma senza game_path.
+/// `.locres` del motore Unreal o di un plugin (`Engine/...`, `.../Plugins/...`).
+fn is_engine_locres(p: &str) -> bool {
+    let l = p.to_lowercase();
+    l.contains("engine/") || l.contains("engine\\") || l.contains("/plugins/") || l.contains("\\plugins\\")
+}
+
+/// Tiene solo i `.locres` del gioco e scarta quelli di motore e plugin.
+///
+/// Prima, se il gioco non aveva `.locres` suoi, si ripiegava su TUTTI: su
+/// DREAD FLATS (10/12/2026) il pak aveva solo `Engine.locres` e i plugin
+/// online, e String it ha tradotto 35.824 voci dell'editor (UnrealEd,
+/// ContentBrowser, Niagara…) che il giocatore non vede mai: un'ora di AI e
+/// zero testo del gioco. Senza `.locres` del gioco la risposta giusta è
+/// «niente qui», così il piano passa al metodo successivo.
+fn game_locres_only<T>(items: Vec<T>, path: impl Fn(&T) -> &str) -> Vec<T> {
+    let total = items.len();
+    let kept: Vec<T> = items.into_iter().filter(|it| !is_engine_locres(path(it))).collect();
+    if kept.is_empty() && total > 0 {
+        log::warn!("⚠️ {} .locres trovati, tutti di motore/plugin: il gioco non ha .locres propri", total);
+    }
+    kept
+}
+
 fn extract_locres_from_pak_for_game(
     pak_path: &Path,
     oodle: &Option<OodleLib>,
@@ -2964,11 +2979,6 @@ pub fn read_game_locmeta(game_dir: &Path) -> Option<(String, Vec<u8>)> {
     if oodle.is_none() {
         log::warn!("⚠️ locmeta: Oodle non caricato — se il .locmeta è compresso non si estrarrà");
     }
-    let is_engine = |p: &str| {
-        let l = p.to_lowercase();
-        l.contains("engine/") || l.contains("engine\\") || l.contains("/plugins/") || l.contains("\\plugins\\")
-    };
-
     let mut best: Option<(String, Vec<u8>)> = None;
     for pak in find_pak_files(game_dir) {
         // I nostri override si chiamano *_GameStringer_*_P.pak: leggerli qui
@@ -2982,7 +2992,7 @@ pub fn read_game_locmeta(game_dir: &Path) -> Option<(String, Vec<u8>)> {
             Err(e) => { log::warn!("⚠️ locmeta: pak {}: {}", pak.display(), e); continue; }
         };
         for f in list {
-            if is_engine(&f.path) { continue; }
+            if is_engine_locres(&f.path) { continue; }
             let lp = f.path.to_lowercase();
             let is_game_target = lp.ends_with("/game.locmeta") || lp.ends_with("\\game.locmeta");
             // Primo candidato qualsiasi; poi un Game.locmeta scalza un non-Game.
@@ -3154,6 +3164,25 @@ fn pak_decompress_block(comp: &[u8], want: usize, method: &str, oodle: &Option<O
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn game_locres_only_drops_engine_and_plugins_without_fallback() {
+        // Il pak di DREAD FLATS: solo motore e plugin, nessun Game.locres.
+        let solo_motore = vec![
+            "Engine/Content/Localization/Engine/en/Engine.locres",
+            "Engine/Plugins/Online/OnlineSubsystem/Content/Localization/OnlineSubsystem/en/OnlineSubsystem.locres",
+        ];
+        assert!(game_locres_only(solo_motore, |p| p).is_empty());
+
+        let misto = vec![
+            "Engine/Content/Localization/Engine/en/Engine.locres",
+            "project_A/Content/Localization/Game/en/Game.locres",
+        ];
+        assert_eq!(
+            game_locres_only(misto, |p| p),
+            vec!["project_A/Content/Localization/Game/en/Game.locres"]
+        );
+    }
 
     // ── Helpers ─────────────────────────────────────────────────────────
     fn put_fstring(buf: &mut Vec<u8>, s: &str) {

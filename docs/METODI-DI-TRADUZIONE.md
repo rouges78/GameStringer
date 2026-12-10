@@ -190,6 +190,43 @@ giochi UE spediscono la DLL accanto all'eseguibile, quindi passarle il path del
 gioco allargherebbe la copertura a costo zero. Su The Skin Stapler non cambia
 nulla — quel gioco non la spedisce — ma non è il caso generale.
 
+### Un gioco senza `.locres` suoi: non si traduce `Engine.locres` (10/12/2026)
+
+**Il fatto.** Se il pak ha solo i `.locres` del motore e dei plugin, il gioco
+non ha testo localizzato: quei file vanno lasciati stare. Prima l'estrazione
+ci ripiegava sopra («se non restano `.locres` del gioco, prendi tutti»).
+
+**Misura.** DREAD FLATS, String it con hymt/translategemma, un'ora: 24
+`.locres` nel `project_A-Windows.pak`, tutti `Engine/Content/Localization/Engine/*`
+e `Engine/Plugins/Online/*`. Tradotte 35.824 voci, i namespace più grandi
+`CustomizableObjectEditor` (496), `AssetTypeActions` (468), `UnrealEd` (399),
+`ContentBrowser`, `NiagaraCompiler`: testo dell'editor che un giocatore non
+vede. Del gioco, zero. La foto prima/dopo (`scripts/bench-snapshot.js`) dice
+5 file aggiunti e nessun originale toccato: la patch era «giusta» e inutile.
+
+```bash
+# da C:\GIT\GameStringer: quali .locres ha il pak, nel log di tauri:dev
+grep -a "📄 .*\.locres" <log>
+```
+
+**Nel codice.** `unreal_iostore.rs::game_locres_only` (container IoStore e
+pak classici): scarta i `.locres` di motore/plugin senza ripiego. Con zero
+`.locres` del gioco l'estrazione restituisce vuoto e il pulsante passa al
+messaggio «nessun .locres» e al ripiego runtime del piano.
+
+**Trappole.**
+
+1. **«`/plugins/`» scarta anche i plugin del progetto** (`<Progetto>/Plugins/X/...`),
+   che potrebbero avere testo del gioco. Prima il ripiego li salvava per
+   caso; ora no. Non visto su un gioco vero.
+2. **Il modello restituisce il prompt.** Sulla stessa corsa, 77 righe non
+   potevano entrare nel gioco: «Output» → «Regole: – Questo testo proviene da
+   un videogioco…», «Export as JSON» → un blocco ```json, «Lorem» → un
+   paragrafo, «Bake To Control Rig» → una spiegazione, `{Direction}` →
+   `{Direzione}`. Ora `rejectBrokenTranslations` (`lib/ai/placeholder-guard.ts`),
+   in coda a `translateWithFallback`, rimette l'originale. Vale per tutti i
+   motori, non solo Unreal.
+
 ---
 
 ## RPG Maker

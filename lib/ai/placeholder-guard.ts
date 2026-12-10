@@ -228,3 +228,44 @@ export function autoFixLineBreaks(source: string, translation: string): string {
   out.push(rest);
   return out.join(eol);
 }
+
+/**
+ * Il modello che risponde con le proprie istruzioni invece della traduzione.
+ * Misurato su DREAD FLATS (10/12/2026, hymt/translategemma): 36 righe su
+ * 35.824, per esempio «Output» → «Regole: – Questo testo proviene da un
+ * videogioco…» e «Export as JSON» → un blocco ```json. Scritte nel gioco così.
+ */
+const PROMPT_ECHO_RE =
+  /^\s*(?:rules|regole|regola)\s*:|```|output only the translation|this text is from a video game|proviene da un videogioco/im;
+
+/**
+ * Vero se la traduzione non può entrare nel gioco: eco del prompt, una
+ * parola breve diventata un paragrafo, oppure segnaposto che il sorgente non
+ * ha (es. `{Message}` → `{Messaggio}`: il gioco cercherebbe un argomento che
+ * non esiste). Va chiamata DOPO `autoFixPlaceholders`, che ripara già i
+ * segnaposto rinominati quando il conteggio torna.
+ */
+export function isBrokenTranslation(source: string, translation: string): boolean {
+  if (!source || !translation) return false;
+  if (PROMPT_ECHO_RE.test(translation) && !PROMPT_ECHO_RE.test(source)) return true;
+  const s = source.trim().length;
+  if (s <= 40 && translation.trim().length > Math.max(120, s * 6)) return true;
+  return diffPlaceholders(source, translation).extra.length > 0;
+}
+
+/**
+ * Rimette l'originale dove la traduzione è rotta: meglio una riga ancora in
+ * lingua originale che istruzioni dell'AI o un segnaposto inventato a schermo.
+ */
+export function rejectBrokenTranslations(
+  sources: string[],
+  translations: string[],
+): { translations: string[]; rejected: number } {
+  let rejected = 0;
+  const out = translations.map((t, i) => {
+    const src = sources[i] ?? '';
+    if (isBrokenTranslation(src, t)) { rejected++; return src; }
+    return t;
+  });
+  return { translations: out, rejected };
+}
