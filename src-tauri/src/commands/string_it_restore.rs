@@ -86,6 +86,9 @@ enum Op {
     UnrealPaks,
     Visionaire { backup: PathBuf },
     Tyrano { backup: PathBuf },
+    /// Sposta un nostro file di lavoro FUORI dal gioco (in AppData), senza
+    /// perderlo; poi toglie la cartella `GameStringer/` se è rimasta vuota.
+    MoveOut { from: PathBuf, to: PathBuf },
 }
 
 struct Item {
@@ -571,9 +574,39 @@ fn scan_workflow(game_dir: &Path, data_root: Option<&Path>, scan: &mut Scan) {
     }
 }
 
+/// `GameStringer/translation_session.json`, scritta dal flusso Unreal
+/// (`game-detail-client.tsx`, `upgradeUEWithAI`) con tutte le traduzioni.
+/// Non si cancella: è un'ora di AI. Si sposta in
+/// `%LOCALAPPDATA%/GameStringer/sessions/<cartella del gioco>/`, così il
+/// gioco torna identico (misurato su DREAD FLATS il 10/12/2026: era l'unico
+/// file rimasto dopo «Ripristina»). Il recupero dei progetti
+/// (`backfill-session-projects.ts`) ha già salvato le stringhe in AppData.
+fn scan_session(game_dir: &Path, data_root: Option<&Path>, stamp: u64, scan: &mut Scan) {
+    let from = game_dir.join("GameStringer").join("translation_session.json");
+    if !from.is_file() {
+        return;
+    }
+    let Some(root) = data_root else {
+        scan.manual.push(manual(
+            M_UNREAL,
+            "GameStringer/translation_session.json resta nel gioco: cartella dati dell'app non trovata.".to_string(),
+        ));
+        return;
+    };
+    let gname = game_dir.file_name().and_then(|n| n.to_str()).unwrap_or("game");
+    let to = root.join("sessions").join(gname).join(format!("translation_session-{}.json", stamp));
+    scan.items.push(Item {
+        method: M_UNREAL,
+        label: "GameStringer/translation_session.json (spostata nei dati dell'app)".to_string(),
+        op: Op::MoveOut { from, to },
+    });
+}
+
 fn scan(game_dir: &Path, data_root: Option<&Path>) -> Scan {
     let mut s = Scan::default();
     scan_unreal(game_dir, &mut s);
+    let stamp = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    scan_session(game_dir, data_root, stamp, &mut s);
     scan_unity_static(game_dir, &mut s);
     scan_xunity(game_dir, &mut s);
     scan_renpy(game_dir, &mut s);
@@ -630,6 +663,18 @@ fn execute(game_dir: &Path, op: &Op) -> Result<(), String> {
                 }
             }
             fs::remove_dir_all(backup_dir).map_err(|e| format!("rimozione di {}: {}", backup_dir.display(), e))
+        }
+        Op::MoveOut { from, to } => {
+            if let Some(dir) = to.parent() {
+                fs::create_dir_all(dir).map_err(|e| format!("cartella {}: {}", dir.display(), e))?;
+            }
+            // Copia + cancella, non rename: il gioco sta spesso su un altro disco.
+            fs::copy(from, to).map_err(|e| format!("copia in {}: {}", to.display(), e))?;
+            fs::remove_file(from).map_err(|e| format!("rimozione di {}: {}", from.display(), e))?;
+            if let Some(dir) = from.parent() {
+                let _ = fs::remove_dir(dir); // solo se vuota
+            }
+            Ok(())
         }
         Op::UnityStatic => super::unity_static::restore(game_dir).map(|_| ()),
         Op::UnrealPaks => {
@@ -762,6 +807,28 @@ mod tests {
 
     fn methods(p: &RestoreProbe) -> Vec<String> {
         p.restorable.iter().map(|r| r.method.clone()).collect()
+    }
+
+    #[test]
+    fn string_it_restore_moves_session_out_of_the_game() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = tmp.path().join("DREAD FLATS");
+        let data = tmp.path().join("appdata");
+        write(&game.join("GameStringer/translation_session.json"), b"{\"entries\":[]}");
+        write(&game.join("game.exe"), b"exe");
+
+        assert_eq!(methods(&probe(&game, Some(&data))), vec![M_UNREAL.to_string()]);
+        let report = restore_all(&game, Some(&data));
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+
+        // Il gioco torna com'era: niente cartella GameStringer, l'exe resta.
+        assert!(!game.join("GameStringer").exists());
+        assert!(game.join("game.exe").exists());
+        // La sessione non è persa.
+        let moved: Vec<_> = fs::read_dir(data.join("sessions/DREAD FLATS")).unwrap().flatten().collect();
+        assert_eq!(moved.len(), 1);
+        assert_eq!(fs::read(moved[0].path()).unwrap(), b"{\"entries\":[]}");
+        assert!(probe(&game, Some(&data)).restorable.is_empty());
     }
 
     #[test]

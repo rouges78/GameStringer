@@ -226,6 +226,12 @@ messaggio «nessun .locres» e al ripiego runtime del piano.
    `{Direzione}`. Ora `rejectBrokenTranslations` (`lib/ai/placeholder-guard.ts`),
    in coda a `translateWithFallback`, rimette l'originale. Vale per tutti i
    motori, non solo Unreal.
+3. **«Ripristina» lasciava la sessione nel gioco.** Tolti i quattro file
+   della patch, il confronto con la foto (`bench-snapshot.js --expect-clean`)
+   trovava ancora `GameStringer/translation_session.json` (9 MB). Ora il
+   ripristino la sposta in `%LOCALAPPDATA%/GameStringer/sessions/<cartella>/`
+   (`string_it_restore.rs::scan_session`): il gioco torna identico e la
+   traduzione non si perde.
 
 ---
 
