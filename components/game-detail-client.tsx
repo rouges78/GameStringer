@@ -2189,14 +2189,14 @@ export default function GameDetailPage() {
         tgt: targetLang || language || 'it',
         autostart: '1',
       });
-      toast(t('stringItPlan.ocrOffer'), {
+      runToast(t('stringItPlan.ocrOffer'), {
         description: t('stringItPlan.ocrOfferDesc'),
         duration: 15000,
         action: { label: t('stringItPlan.openOcr'), onClick: () => router.push(`/ocr-translator?${params.toString()}`) },
       });
     } else if (next.route) {
       const route = next.route;
-      toast(t(`stringItPlan.methods.${next.id}`), {
+      runToast(t(`stringItPlan.methods.${next.id}`), {
         duration: 15000,
         action: { label: t(`stringItPlan.methods.${next.id}`), onClick: () => router.push(route) },
       });
@@ -2284,7 +2284,7 @@ export default function GameDetailPage() {
 
     if (plan.action === 'unavailable' || plan.action === 'await-launch') {
       showRuntimeStep();
-      toast.info(t(report.nextStepKey));
+      runToast.info(t(report.nextStepKey));
       offerMethodAfterRuntime();
       return report;
     }
@@ -2303,9 +2303,9 @@ export default function GameDetailPage() {
       });
       showRuntimeStep(res.success);
       if (res.success) {
-        toast.success(t('gameDetail.runtimeFallbackReady'), { id: 'gs-runtime-fallback' });
+        runToast.success(t('gameDetail.runtimeFallbackReady'), { id: 'gs-runtime-fallback' });
       } else {
-        toast.error(t('gameDetail.runtimeFallbackFailed'), {
+        runToast.error(t('gameDetail.runtimeFallbackFailed'), {
           id: 'gs-runtime-fallback',
           description: res.message.slice(0, 180),
         });
@@ -2313,7 +2313,7 @@ export default function GameDetailPage() {
       }
     } catch (e: unknown) {
       showRuntimeStep(false);
-      toast.error(t('gameDetail.runtimeFallbackFailed'), {
+      runToast.error(t('gameDetail.runtimeFallbackFailed'), {
         id: 'gs-runtime-fallback',
         description: String(e).slice(0, 180),
       });
