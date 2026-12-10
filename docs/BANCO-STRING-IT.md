@@ -19,6 +19,34 @@ giochi, ognuno con una riga aggiornata.
   differenze.
 - Data in formato AAAA-MM-GG, versione dell'app o commit.
 
+## Una corsa, passo per passo
+
+1. Cartella pulita: niente `.gs_bak`, checkpoint o BepInEx residui (Steam
+   "verifica file" prima di cominciare).
+2. Foto prima, con hash:
+   `node scripts/bench-snapshot.js snap "<cartella gioco>" "<tmp>/prima.json" --hash`
+3. Premere String it, lingua di destinazione scelta, profilo AI annotato.
+4. Foto dopo, per sapere cosa è stato scritto:
+   `node scripts/bench-snapshot.js diff "<cartella gioco>" "<tmp>/prima.json" --hash`
+   (se non cambia nulla, il pulsante non ha scritto niente: è un esito).
+5. Avviare il gioco e guardare lo schermo; annotare *dove*.
+6. "Ripristina file originali", poi:
+   `node scripts/bench-snapshot.js diff "<cartella gioco>" "<tmp>/prima.json" --hash --expect-clean`
+   Esce con 0 solo se la cartella è identica a quella di prima: è la colonna
+   **Ripristino**.
+
+## Soglia "regge" (accettata dal proprietario il 2026-12-10)
+
+Un gioco "regge" quando tutte e tre le condizioni valgono nella stessa corsa:
+
+- **Completo**: almeno il 95% dei testi estraibili dal metodo è scritto
+  tradotto (non uguale all'originale), e il resto è nelle Note con la causa;
+- **A schermo**: visto in menu e in almeno un punto di gioco vero;
+- **Ripristino**: il controllo sopra esce con 0.
+
+Il pulsante "regge" sul banco quando 20 giochi su 25 passano, con almeno 8
+motori diversi fra quelli che passano.
+
 ## Esiti
 
 Le righe con data sono quelle documentate in `docs/METODI-DI-TRADUZIONE.md`
