@@ -5,7 +5,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { invoke } from '@/lib/tauri-api';
-import { fetchTranslationPlan, findMethod, methodAfterRuntime, resolveEngine, type TranslationPlan } from '@/lib/string-it/plan';
+import { fetchTranslationPlan, findMethod, methodAfterRuntime, ocrTranslatorHref, resolveEngine, type TranslationPlan } from '@/lib/string-it/plan';
 import { StringItPlan } from '@/components/game-detail/string-it-plan';
 
 import { Button } from '@/components/ui/button';
@@ -36,7 +36,7 @@ import { translateWithFallback, translateWithFallbackBatched, getChainFailureSin
 import { runUnityStaticTranslation } from '@/lib/string-it/unity-static';
 import { runXUnityAiTranslation } from '@/lib/string-it/xunity-ai';
 import { ENGINE_PAGE_ROUTES, engineMatches, hasDirectRoute } from '@/lib/string-it/route';
-import { appendEntry, loadRunResult, recordingToast, saveRunResult, type RunResult } from '@/lib/string-it/run-log';
+import { appendEntry, linkAction, loadRunResult, recordingToast, saveRunResult, type RunResult } from '@/lib/string-it/run-log';
 import { StringItResultPanel } from '@/components/game-detail/string-it-result-panel';
 import { projectService } from '@/lib/services/translation-projects';
 import { gamePathKey } from '@/lib/game-path';
@@ -2184,15 +2184,15 @@ export default function GameDetailPage() {
     const next = methodAfterRuntime(translationPlanRef.current);
     if (!next || !game) return;
     if (next.kind === 'ocr') {
-      const params = new URLSearchParams({
-        game: game.title || game.name || '',
-        tgt: targetLang || language || 'it',
-        autostart: '1',
-      });
+      const href = ocrTranslatorHref(
+        game.title || game.name || '',
+        mergeGameLanguages(detectedLanguages, storeLanguages(game)),
+        targetLang || language || 'it',
+      );
       runToast(t('stringItPlan.ocrOffer'), {
         description: t('stringItPlan.ocrOfferDesc'),
         duration: 15000,
-        action: { label: t('stringItPlan.openOcr'), onClick: () => router.push(`/ocr-translator?${params.toString()}`) },
+        action: linkAction(t('stringItPlan.openOcr'), href, router.push),
       });
     } else if (next.route) {
       const route = next.route;
@@ -3122,10 +3122,11 @@ export default function GameDetailPage() {
             setAutoTranslateSteps([{ ...ueSteps[0], status: 'error', detail: t('heroJob.unrealNoLocres') }]);
             setAutoTranslateError(t('heroJob.unrealNoLocresShort'));
             runToast.error(t('heroJob.unrealNoLocresShort'), {
-              action: {
-                label: t('heroJob.tryLiveOcr'),
-                onClick: () => router.push(`/ocr-translator?gamePath=${encodeURIComponent(game.installPath || '')}`),
-              },
+              action: linkAction(t('heroJob.tryLiveOcr'), ocrTranslatorHref(
+                game.title || game.name || '',
+                mergeGameLanguages(detectedLanguages, storeLanguages(game)),
+                targetLang || language || 'it',
+              ), router.push),
               duration: 10000,
             });
             void tryRuntimeFallback('failure', { injected: 0 });

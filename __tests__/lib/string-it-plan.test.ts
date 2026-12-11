@@ -5,6 +5,8 @@ import {
   nextMethod,
   findMethod,
   methodAfterRuntime,
+  ocrSourceLang,
+  ocrTranslatorHref,
   resolveEngine,
   type PlannedMethod,
   type TranslationPlan,
@@ -64,5 +66,32 @@ describe('string-it plan', () => {
       { anti_cheat: 'BattlEye' },
     );
     expect(methodAfterRuntime(p)?.kind).toBe('ocr');
+  });
+});
+
+describe('ocrSourceLang / ocrTranslatorHref', () => {
+  it('reads English when the game offers it, even alongside Japanese', () => {
+    expect(ocrSourceLang(['Japanese', 'English'])).toBe('en');
+  });
+
+  it('falls back to the CJK language the game has', () => {
+    expect(ocrSourceLang(['Japanese'])).toBe('ja');
+    expect(ocrSourceLang(['Korean'])).toBe('ko');
+    expect(ocrSourceLang(['Simplified Chinese'])).toBe('zh-Hans');
+  });
+
+  it('defaults to English, never to Japanese, when nothing is known', () => {
+    expect(ocrSourceLang([])).toBe('en');
+  });
+
+  it('builds the link the OCR page reads: game, src, tgt, autostart', () => {
+    const href = ocrTranslatorHref('Dread Flats', ['English'], 'it');
+    const sp = new URLSearchParams(href.split('?')[1]);
+    expect(href.startsWith('/ocr-translator?')).toBe(true);
+    expect(sp.get('game')).toBe('Dread Flats');
+    expect(sp.get('src')).toBe('en');
+    expect(sp.get('tgt')).toBe('it');
+    expect(sp.get('autostart')).toBe('1');
+    expect(sp.get('gamePath')).toBeNull();
   });
 });

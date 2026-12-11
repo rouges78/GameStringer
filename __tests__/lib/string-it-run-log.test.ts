@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { appendEntry, loadRunResult, recordingToast, saveRunResult, type RunLogEntry } from '@/lib/string-it/run-log';
+import { appendEntry, linkAction, loadRunResult, recordingToast, saveRunResult, type RunLogEntry } from '@/lib/string-it/run-log';
 
 function fakeToast() {
   const base = Object.assign(vi.fn(() => 'plain'), {
@@ -60,5 +60,25 @@ describe('persistenza esito', () => {
   it('un valore rovinato in localStorage non rompe la scheda', () => {
     localStorage.setItem('gs.stringit.lastRun.x', '{non json');
     expect(loadRunResult('x')).toBeNull();
+  });
+});
+
+describe('linkAction', () => {
+  it('navigates on click and leaves the link in the run entry', () => {
+    const seen: RunLogEntry[] = [];
+    const t = recordingToast(fakeToast(), e => seen.push(e));
+    const go = vi.fn();
+    const action = linkAction('Apri OCR', '/ocr-translator?src=en', go);
+    t.info('Metodo successivo: OCR a schermo', { action });
+    action.onClick();
+    expect(go).toHaveBeenCalledWith('/ocr-translator?src=en');
+    expect(seen[0].link).toEqual({ label: 'Apri OCR', href: '/ocr-translator?src=en' });
+  });
+
+  it('records no link for a plain onClick action', () => {
+    const seen: RunLogEntry[] = [];
+    const t = recordingToast(fakeToast(), e => seen.push(e));
+    t.error('x', { action: { label: 'Riprova', onClick: () => {} } });
+    expect(seen[0].link).toBeUndefined();
   });
 });

@@ -2607,6 +2607,35 @@ le tabelle di localizzazione a XUnity. I rami di `startAutoTranslate` restano
 `if` in sequenza: portare un metodo nuovo nel piano richiede ancora un ramo
 scritto a mano.
 
+### «Apri OCR» partiva in giapponese (10/12/2026)
+
+**Il fatto.** Su DREAD FLATS (Unreal, inglese) la cascata arrivava all'OCR, ma
+la pagina non partiva. Il link di `offerMethodAfterRuntime` passava `game`,
+`tgt` e `autostart`, non `src`, e `/ocr-translator` ripiega su `ja`. Su questa
+macchina Windows ha un solo riconoscitore OCR, `it-IT`
+(`AvailableRecognizerLanguages`, rimisurato oggi), quindi
+`start_ocr_translator` si fermava su `OCR_LANGUAGE_NOT_INSTALLED`. Con `en`
+invece ripiega su `it-IT`, che ha la stessa scrittura e legge l'inglese (vedi
+la voce su Windows OCR). Il pulsante del ramo Unreal «nessun .locres» era peggio:
+passava solo `gamePath`, un parametro che la pagina non legge.
+
+**Nel codice.** `ocrSourceLang` e `ocrTranslatorHref` in `lib/string-it/plan.ts`:
+la lingua viene dalle lingue del gioco (file + store). L'inglese vince, poi
+giapponese, coreano e cinese; il ripiego è l'inglese, mai il giapponese. Lo
+usano entrambi i pulsanti. Il ramo RPG Maker classico tiene `src=ja` apposta.
+
+**Misurato (10/12/2026).** La pagina cerca la finestra del gioco per titolo
+(`list_capture_windows`), ma DREAD FLATS aperto ha il titolo «凶寓» (processo
+`project_A-Win64-Shipping`, classe `UnrealWindow`): nessun combaciamento, quindi
+si vedeva «Avvia … poi premi Play» a gioco aperto. Ripiego in
+`app/ocr-translator/page.tsx`: se il titolo non combacia e c'è una sola finestra
+di classe `UnrealWindow`, è quella. Alla prova seguente la finestra è stata
+agganciata (HWND 3083432), ma ogni cattura dava «Failed to get window rect»:
+il gioco era ripartito con un'altra finestra (HWND 199852) e il ciclo OCR
+restava sull'HWND morto. Ora `run_ocr_loop` ricorda la classe della finestra e,
+se l'HWND sparisce, passa all'unica finestra visibile della stessa classe.
+Non ancora provato con l'OCR vivo.
+
 ### Il banco di prova del piano sui giochi installati (12/11/2026)
 
 **Il fatto.** Un test `#[ignore]` fa il piano per ogni gioco che Steam dà per

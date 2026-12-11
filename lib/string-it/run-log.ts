@@ -11,6 +11,8 @@ export interface RunLogEntry {
   level: RunLogLevel;
   message: string;
   description?: string;
+  /** Pagina da aprire per il passo successivo (es. l'OCR): il toast sparisce, il pannello no. */
+  link?: { label: string; href: string };
   at: number;
 }
 
@@ -51,6 +53,21 @@ function toText(value: unknown): string {
   return '';
 }
 
+/**
+ * Azione di toast che porta a una pagina e che il pannello sa ripetere: oltre a
+ * `label`/`onClick` (quello che sonner legge) porta con sé `href`, che
+ * `recordingToast` salva nella riga della corsa.
+ */
+export function linkAction(label: string, href: string, navigate: (href: string) => void): { label: string; onClick: () => void } {
+  return Object.assign({ label, onClick: () => navigate(href) }, { href });
+}
+
+function toLink(action: unknown): RunLogEntry['link'] {
+  if (!action || typeof action !== 'object') return undefined;
+  const { label, href } = action as { label?: unknown; href?: unknown };
+  return typeof label === 'string' && typeof href === 'string' ? { label, href } : undefined;
+}
+
 type ToastFn = (message: unknown, options?: { description?: unknown; [k: string]: unknown }) => unknown;
 
 interface ToastLike {
@@ -71,11 +88,12 @@ export function recordingToast<T extends object>(baseToast: T, record: (entry: R
   // Le firme di sonner sono più strette di ToastLike (messaggio ReactNode): qui
   // interessa solo inoltrare gli argomenti così come arrivano.
   const base = baseToast as unknown as ToastLike;
-  const note = (level: RunLogLevel, message: unknown, options?: { description?: unknown }) => {
+  const note = (level: RunLogLevel, message: unknown, options?: { description?: unknown; action?: unknown }) => {
     const text = toText(message);
     if (!text) return;
     const description = toText(options?.description);
-    record({ level, message: text, ...(description ? { description } : {}), at: Date.now() });
+    const link = toLink(options?.action);
+    record({ level, message: text, ...(description ? { description } : {}), ...(link ? { link } : {}), at: Date.now() });
   };
   const wrap = (level: RunLogLevel): ToastFn => (message, options) => {
     note(level, message, options);
