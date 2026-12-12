@@ -2502,7 +2502,7 @@ export default function GameDetailPage() {
         const rpTracker = startHeroTracking(progress, {
           engineId: 'renpy', engineLabel: "Ren'Py", gamePath: game.installPath,
           gameId: game.id || game.appid?.toString() || gameId, gameName: game.name || game.title,
-          gameImage: game.headerImage || game.coverUrl, sourceLang: 'en', targetLang: tgt,
+          gameImage: game.headerImage || game.coverUrl, sourceLang: 'en', targetLang: tgt, provider: renpyBackend,
           opTitle: t('heroJob.jobTitle').replace('{name}', game.name || game.title || "Ren'Py"),
           opDesc: t('heroJob.jobDescBg').replace('{engine}', "Ren'Py"),
           // Annulla sul widget globale: sopravvive al cambio pagina, come per
