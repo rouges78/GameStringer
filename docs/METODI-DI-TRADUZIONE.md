@@ -2643,7 +2643,19 @@ che è solo il lanciatore: il gioco vero è il figlio
 `project_A-Win64-Shipping.exe` (PID 15760, padre 764). Il runtime-hook quindi
 non poteva vedere nessun testo. `find_process_by_name` in `gs_hook_injector.rs`
 ora, trovato il processo, preferisce un figlio `*-Shipping.exe` se c'è. Vale
-anche per `gs_hook_status` e `game_frame`. Non ancora riprovato sul gioco.
+anche per `gs_hook_status` e `game_frame`.
+
+**Riprovato il 12/12/2026 (10:40, build dev).** Gioco avviato da Steam:
+`DREAD FLATS.exe` PID 33452 → figlio `project_A-Win64-Shipping.exe` PID 34704.
+String it → «Traduzione a runtime attiva». Moduli caricati: `gs-hook.dll` sta
+nel 34704, non nel 33452. `%TEMP%\gs-hook.log` lo conferma: nel processo
+Shipping l'hook trova `FText::ToString` con la firma «UE5 Shipping» (nessun
+simbolo in 132 moduli: build monolitico), installa l'hook e risolve
+`FMemory::Realloc` → sorgente attiva **Unreal/FText (livello 1)**. Nel
+lanciatore, ieri, c'erano solo le sorgenti GDI. Ancora da vedere: il menu
+principale resta in inglese (dizionario pre-caricato con 0 voci); serve
+navigare nel gioco e misurare se le FText arrivano a GameStringer e tornano
+tradotte.
 
 ### Il banco di prova del piano sui giochi installati (12/11/2026)
 
