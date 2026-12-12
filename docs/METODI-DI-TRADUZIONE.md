@@ -2636,6 +2636,15 @@ restava sull'HWND morto. Ora `run_ocr_loop` ricorda la classe della finestra e,
 se l'HWND sparisce, passa all'unica finestra visibile della stessa classe.
 Non ancora provato con l'OCR vivo.
 
+### gs-hook iniettato nel lanciatore Unreal, non nel gioco (11/12/2026)
+
+String it su DREAD FLATS ha iniettato gs-hook in `DREAD FLATS.exe` (PID 764),
+che è solo il lanciatore: il gioco vero è il figlio
+`project_A-Win64-Shipping.exe` (PID 15760, padre 764). Il runtime-hook quindi
+non poteva vedere nessun testo. `find_process_by_name` in `gs_hook_injector.rs`
+ora, trovato il processo, preferisce un figlio `*-Shipping.exe` se c'è. Vale
+anche per `gs_hook_status` e `game_frame`. Non ancora riprovato sul gioco.
+
 ### Il banco di prova del piano sui giochi installati (12/11/2026)
 
 **Il fatto.** Un test `#[ignore]` fa il piano per ogni gioco che Steam dà per

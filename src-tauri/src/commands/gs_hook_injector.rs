@@ -318,17 +318,14 @@ pub(crate) fn find_process_by_name(name: &str) -> Option<u32> {
         entry.dw_size = std::mem::size_of::<PROCESSENTRY32W>() as u32;
 
         let name_lower = name.to_lowercase();
+        let mut procs: Vec<(u32, u32, String)> = Vec::new();
 
         if Process32FirstW(snap, &mut entry) != 0 {
             loop {
                 let exe_name = String::from_utf16_lossy(&entry.sz_exe_file)
                     .trim_matches('\0')
                     .to_lowercase();
-
-                if exe_name.contains(&name_lower) || name_lower.contains(&exe_name.replace(".exe", "")) {
-                    CloseHandle(snap);
-                    return Some(entry.th32_process_id);
-                }
+                procs.push((entry.th32_process_id, entry.th32_parent_process_id, exe_name));
 
                 if Process32NextW(snap, &mut entry) == 0 {
                     break;
@@ -337,7 +334,16 @@ pub(crate) fn find_process_by_name(name: &str) -> Option<u32> {
         }
 
         CloseHandle(snap);
-    }
 
-    None
+        let (pid, _, _) = procs.iter().find(|(_, _, exe)| {
+            exe.contains(&name_lower) || name_lower.contains(&exe.replace(".exe", ""))
+        })?;
+        // Unreal: «GIOCO.exe» è solo un lanciatore che avvia
+        // «<progetto>-Win64-Shipping.exe»; il testo vive nel figlio.
+        let child = procs
+            .iter()
+            .find(|(_, ppid, exe)| ppid == pid && exe.ends_with("-shipping.exe"))
+            .map(|(child_pid, _, _)| *child_pid);
+        Some(child.unwrap_or(*pid))
+    }
 }
