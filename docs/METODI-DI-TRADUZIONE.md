@@ -2688,6 +2688,57 @@ minuto), 515 sostituzioni su 97 valori distinti, tutti composti
 conservato). È comparsa anche una stringa nuova vera, `0 - Normal ->
 0 – Modalità normale`. Il punto 1 (menu) resta aperto.
 
+**Perché i menu restano in inglese: cosa si sa (11:05).** La prova delle 10:50
+sul punto 1 non dimostra niente: Options è stato aperto dopo le 10:49:11,
+quando il drain era già fermo al tetto. Con il tetto libero, in tutta la
+sessione delle 10:57 al dizionario sono arrivati solo il contatore FPS e
+`0 - Normal`: nessuna voce del menu principale (Play, Continue, Options,
+Exit), già a schermo quando l'hook è stato installato. Il gioco non ha
+`.locres` propri (voce del 10/12), quindi le etichette sono letterali UMG.
+Due spiegazioni, non ancora separate:
+
+1. Slate fa il layout di un testo una volta sola e poi lo tiene in cache:
+   un widget costruito prima dell'iniezione non ripassa da
+   `FText::ToString`. Si verifica iniettando all'avvio, prima del menu.
+2. `FText::ToString` è piccolo e nel build Shipping monolitico è inline nei
+   chiamanti di Slate: la firma aggancia solo la copia fuori linea, che usa
+   chi formatta numeri (`FText::AsNumber`, il contatore). In quel caso
+   l'hook FText non vedrà mai le etichette statiche.
+
+**Separate (11:06): vale la 2.** Iniettato all'avvio con l'iniettore
+dell'app, appena nasce il processo Shipping (`gs-injector.exe <pid>
+<gs-hook.dll>`, 1,26 s dal lancio, prima di qualunque menu): hook FText
+installato, poi il menu principale si costruisce in inglese e in 40 s
+dall'hook passano di nuovo solo `0 - Normal` e il contatore FPS. Le etichette
+del menu non passano da quella `FText::ToString` nemmeno quando vengono create
+dopo l'hook: per questo gioco l'hook FText non basta, serve un'altra sorgente
+(il disegno del testo in Slate, o i glifi) oppure l'OCR.
+
+```powershell
+# da C:\GIT\GameStringer: inietta gs-hook appena parte DREAD FLATS
+$r='src-tauri\target\debug\resources\gs-hook\x64'
+Start-Process 'steam://rungameid/3114900'
+while (-not ($p = Get-Process project_A-Win64-Shipping -ErrorAction SilentlyContinue)) { Start-Sleep -Milliseconds 50 }
+& "$r\gs-injector.exe" $p.Id "$r\gs-hook.dll"
+```
+
+Alle 11:03 il gioco non accettava più i clic simulati (prima sì), quindi
+Options non è stato riaperto. Nello stesso log c'è un difetto a parte:
+`ToString` restituisce un riferimento alla stringa dentro l'`FText`, quindi la
+traduzione scritta lì rientra al giro dopo come testo nuovo. Ollama ha dato
+due traduzioni diverse e il dizionario ora le alterna a ogni frame
+(`Modalità normale` ↔ `Modo normale`).
+
+**Corretto lato Rust.** Il drain non vede il dizionario, quindi la correzione
+sta in `translation_bridge/dictionary_engine.rs`: ogni dizionario tiene gli
+hash delle proprie traduzioni, e `get_translation` risponde a un testo che è
+già una traduzione con il testo stesso. La DLL non sostituisce niente e il
+server non lo accoda come miss. `save_to_dir` ed `export_gstc` scartano le
+voci il cui originale è una traduzione, così la catena già salvata sparisce
+dal disco e dalla cache precaricata della DLL al primo salvataggio. Il prezzo:
+se un testo inglese coincide con la traduzione di un altro (raro: le voci
+identiche sono già rifiutate), resta com'è invece di tradursi.
+
 ### Il banco di prova del piano sui giochi installati (12/11/2026)
 
 **Il fatto.** Un test `#[ignore]` fa il piano per ogni gioco che Steam dà per

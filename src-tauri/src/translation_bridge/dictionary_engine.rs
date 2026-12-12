@@ -38,6 +38,12 @@ const MAX_DICTIONARY_ENTRIES: usize = 500_000;
 pub struct LanguageDictionary {
     /// Traduzioni indicizzate per hash — unico storage
     entries: HashMap<u64, TranslationEntry>,
+    /// Hash delle traduzioni (lato destro), con quante entry le producono.
+    /// Serve a riconoscere un testo che è già una nostra traduzione: su Unreal
+    /// la DLL la riscrive dentro l'FText, e al giro dopo la richiede come se
+    /// fosse un testo nuovo (DREAD FLATS, 12/12/2026: «Modalità normale» ↔
+    /// «Modo normale» a ogni frame).
+    outputs: HashMap<u64, usize>,
 }
 
 impl LanguageDictionary {
@@ -56,12 +62,19 @@ impl LanguageDictionary {
         match self.entries.entry(hash) {
             Entry::Occupied(mut e) => {
                 let entry = e.get_mut();
+                let old = TranslationRequest::compute_hash(&entry.translated);
+                if let Some(n) = self.outputs.get_mut(&old) {
+                    *n -= 1;
+                    if *n == 0 { self.outputs.remove(&old); }
+                }
+                *self.outputs.entry(TranslationRequest::compute_hash(&translated)).or_insert(0) += 1;
                 entry.original = original;
                 entry.translated = translated;
                 true
             }
             Entry::Vacant(e) => {
                 if at_capacity { return false; }
+                *self.outputs.entry(TranslationRequest::compute_hash(&translated)).or_insert(0) += 1;
                 e.insert(TranslationEntry {
                     original,
                     translated,
@@ -76,6 +89,19 @@ impl LanguageDictionary {
     /// Cerca traduzione per hash (O(1), verifica collisioni)
     pub fn get_by_hash(&self, hash: u64, original_text: &str) -> Option<&TranslationEntry> {
         self.entries.get(&hash).filter(|e| e.original == original_text)
+    }
+
+    /// True se `text` è la traduzione di qualche entry: chi lo richiede sta
+    /// guardando un testo già tradotto, non un originale.
+    pub fn is_output(&self, text: &str) -> bool {
+        self.outputs.contains_key(&TranslationRequest::compute_hash(text))
+    }
+
+    /// Entry da tenere su disco e nella cache della DLL: non quelle il cui
+    /// originale è a sua volta una traduzione (catene come «Modalità normale»
+    /// → «Modo normale», imparate prima che la lookup le riconoscesse).
+    pub fn iter_sources(&self) -> impl Iterator<Item = &TranslationEntry> {
+        self.entries.values().filter(move |e| !self.is_output(&e.original))
     }
 
     /// Controlla se un hash esiste (per diagnostica collisioni)
@@ -97,6 +123,7 @@ impl LanguageDictionary {
     #[allow(dead_code)]
     pub fn clear(&mut self) {
         self.entries.clear();
+        self.outputs.clear();
     }
 
     /// Iteratore sulle entry (per export)
@@ -275,6 +302,12 @@ impl DictionaryEngine {
         let key = Self::get_key(&self.active_source, &self.active_target);
 
         if let Some(dict) = self.dictionaries.get(&key) {
+            // Un testo che è già una nostra traduzione resta com'è: rispondere
+            // con se stesso evita sia di accodarlo come miss (e farlo tradurre
+            // di nuovo) sia di seguire una catena traduzione → traduzione.
+            if dict.is_output(original_text) {
+                return Some(original_text.to_string());
+            }
             if let Some(entry) = dict.get_by_hash(hash, original_text) {
                 return Some(entry.translated.clone());
             }
@@ -401,7 +434,7 @@ impl DictionaryEngine {
         for (key, dict) in &self.dictionaries {
             if dict.is_empty() { continue; }
             let file_path = dir_path.join(format!("{}.json", key));
-            let translations: HashMap<String, String> = dict.iter()
+            let translations: HashMap<String, String> = dict.iter_sources()
                 .map(|entry| (entry.original.clone(), entry.translated.clone()))
                 .collect();
             let json = serde_json::to_string_pretty(&translations)
@@ -489,7 +522,7 @@ impl DictionaryEngine {
             .get(&key)
             .ok_or_else(|| format!("Nessun dizionario per {}", key))?;
 
-        let entries: Vec<&TranslationEntry> = dict.iter().collect();
+        let entries: Vec<&TranslationEntry> = dict.iter_sources().collect();
         let mut buf: Vec<u8> = Vec::with_capacity(entries.len() * 64 + 12);
         buf.extend_from_slice(&0x4753_5443u32.to_le_bytes());
         buf.extend_from_slice(&1u32.to_le_bytes());
@@ -568,6 +601,53 @@ mod tests {
         assert_eq!(engine.get_translation(hash2, "World"), Some("Mondo".to_string()));
     }
     
+    #[test]
+    fn test_translation_asked_again_stays_as_is() {
+        // DREAD FLATS: la DLL riscrive la traduzione nell'FText e la richiede.
+        let mut engine = DictionaryEngine::new();
+        engine.set_active_languages("en", "it");
+        engine.add_translation("0 - Normal".into(), "0 – Modalità normale".into());
+        let t = "0 – Modalità normale";
+        assert_eq!(
+            engine.get_translation(TranslationRequest::compute_hash(t), t),
+            Some(t.to_string()),
+            "una nostra traduzione non deve diventare un miss"
+        );
+    }
+
+    #[test]
+    fn test_chain_learned_earlier_is_broken_and_not_saved() {
+        // Il dizionario del 12/12 aveva già la catena: originale → A, A → B, B → A.
+        let mut engine = DictionaryEngine::new();
+        engine.set_active_languages("en", "it");
+        engine.add_translation("0 - Normal".into(), "0 – Modalità normale".into());
+        engine.add_translation("0 – Modalità normale".into(), "0 – Modo normale".into());
+        engine.add_translation("0 – Modo normale".into(), "0 – Modalità normale".into());
+
+        for t in ["0 – Modalità normale", "0 – Modo normale"] {
+            assert_eq!(engine.get_translation(TranslationRequest::compute_hash(t), t), Some(t.to_string()));
+        }
+        let h = TranslationRequest::compute_hash("0 - Normal");
+        assert_eq!(engine.get_translation(h, "0 - Normal"), Some("0 – Modalità normale".to_string()));
+
+        let dir = std::env::temp_dir().join(format!("gs-dict-chain-{}", std::process::id()));
+        engine.save_to_dir(dir.to_str().unwrap()).unwrap();
+        let saved: HashMap<String, String> =
+            serde_json::from_str(&fs::read_to_string(dir.join("en_it.json")).unwrap()).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(saved.len(), 1, "solo l'originale vero resta su disco: {:?}", saved);
+        assert!(saved.contains_key("0 - Normal"));
+    }
+
+    #[test]
+    fn test_overwritten_translation_is_no_longer_an_output() {
+        let mut engine = DictionaryEngine::new();
+        engine.set_active_languages("en", "it");
+        engine.add_translation("Options".into(), "Opzioni".into());
+        engine.add_translation("Options".into(), "Impostazioni".into());
+        assert_eq!(engine.get_translation(TranslationRequest::compute_hash("Opzioni"), "Opzioni"), None);
+    }
+
     #[test]
     fn test_dictionary_not_found() {
         let engine = DictionaryEngine::new();
