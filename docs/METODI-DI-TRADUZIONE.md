@@ -2657,6 +2657,37 @@ principale resta in inglese (dizionario pre-caricato con 0 voci); serve
 navigare nel gioco e misurare se le FText arrivano a GameStringer e tornano
 tradotte.
 
+**Traduzione a schermo, stessa sessione (10:50).** Il log del terminale dev
+conferma «Trovato PID: 34704» e «Overlay gs-hook creato» (la pagina
+`/gs-overlay` fa girare il drain). Aperto Options, atteso 25 s, uscito e
+rientrato: **menu e opzioni restano in inglese**. In `%TEMP%\gs-hook.log` ci
+sono 801 righe `SUBST`, e sono **tutte** il contatore FPS
+(`134.3 fps -> 134,3 fotogrammi al secondo`), che a schermo non si vede
+nemmeno. La catena hook → app → Ollama → sostituzione con `Realloc` quindi
+funziona, ma:
+
+1. Le etichette di menu/opzioni di questo gioco non passano da
+   `FText::ToString` (UMG le disegna dal testo già in cache; alcune voci, es.
+   le lingue, sembrano texture). L'hook FText da solo non le vede: per questo
+   gioco serve un'altra sorgente (Slate draw / glyph) o l'OCR.
+2. Ogni valore del contatore è una stringa nuova: **537 valori distinti
+   tradotti uno per uno** in pochi minuti. Stringhe che cambiano solo nei
+   numeri vanno tradotte come modello (numeri come segnaposto) o saltate,
+   altrimenti un HUD con FPS/timer tiene il modello locale occupato a vuoto.
+
+**Fatto il punto 2 (10:57).** Il drain (`lib/translation-bridge-drain.ts`) ora
+riduce ogni testo a un modello (`134.3 fps` → `{0} fps`), manda al modello
+solo il modello e riempie i numeri in locale; i valori composti non
+consumano il tetto di sessione, e i testi senza lettere non si traducono.
+Per misurarlo è servito svuotare il dizionario `en_it` (spostato in
+`bridge-dictionaries\en_it.fps-junk-2026-12-12.bak`): il codice vecchio aveva
+già imparato ~2000 valori FPS e si era fermato al tetto di 2000 alle 10:49.
+Con dizionario vuoto, nei primi 34 s: **2 richieste a Ollama** (prima ~330 al
+minuto), 515 sostituzioni su 97 valori distinti, tutti composti
+(`119.8 fps -> 119.8 fotogrammi al secondo`, punto decimale originale
+conservato). È comparsa anche una stringa nuova vera, `0 - Normal ->
+0 – Modalità normale`. Il punto 1 (menu) resta aperto.
+
 ### Il banco di prova del piano sui giochi installati (12/11/2026)
 
 **Il fatto.** Un test `#[ignore]` fa il piano per ogni gioco che Steam dà per
