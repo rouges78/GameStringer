@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { CheckCircle2, AlertTriangle, XCircle, Info, RotateCcw, Loader2 } from 'lucide-react';
 
 import { useTranslation } from '@/lib/i18n';
@@ -102,6 +103,11 @@ export function StringItResultPanel({
                 <span className="min-w-0 text-noir-300">
                   {e.message}
                   {e.description && <span className="block truncate text-noir-500" title={e.description}>{e.description}</span>}
+                  {e.link && (
+                    <Link href={e.link.href} className="mt-0.5 inline-block font-medium text-rouge-400 underline-offset-2 hover:underline">
+                      {e.link.label} →
+                    </Link>
+                  )}
                 </span>
               </li>
             );

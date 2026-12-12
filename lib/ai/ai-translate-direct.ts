@@ -38,6 +38,7 @@ import {
 } from '@/lib/translation/provider-quality-tracker';
 import { applyBenchmarkOrder, recordQaSample } from '@/lib/translation/benchmark-store';
 import { reportBenchmarkSample } from '@/lib/benchmark-telemetry';
+import { rejectBrokenTranslations } from './placeholder-guard';
 import { buildTranslationPrompt } from '@/lib/translation/prompt-builder';
 
 // Re-export everything for backwards compatibility
@@ -2200,6 +2201,14 @@ export async function translateWithFallback(
             } catch (e: unknown) {
               clientLogger.warn(`[Reflection] Passaggio saltato per errore: ${String(e)}`);
             }
+          }
+
+          // Ultimo controllo prima del gioco: eco del prompt e segnaposto
+          // inventati tornano all'originale (DREAD FLATS, 10/12/2026).
+          const sane = rejectBrokenTranslations(opts.texts, translations);
+          if (sane.rejected > 0) {
+            clientLogger.warn(`[translateWithFallback] ${provider.name}: ${sane.rejected}/${translations.length} traduzioni rotte (prompt o segnaposto) → originale`);
+            translations = sane.translations;
           }
 
           return { translations, provider: provider.name, success: true, reflection: reflectionStats };

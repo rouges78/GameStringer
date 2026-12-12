@@ -49,6 +49,44 @@ export interface DrainStats {
   failed: number;
   /** True quando il tetto di sessione è stato raggiunto. */
   budgetExhausted: boolean;
+  /**
+   * Di `learned`, quante sono state riempite da un modello già tradotto
+   * («{0} fps») senza chiamare il provider. Non contano nel tetto di spesa.
+   */
+  templated?: number;
+}
+
+// ── Stringhe che cambiano solo nei numeri ───────────────────────────────────
+//
+// Un HUD con FPS, timer o contatori genera una stringa nuova a ogni fotogramma.
+// Su DREAD FLATS (12/12/2026) il drain ha tradotto 537 valori del contatore
+// FPS uno per uno («134.3 fps», «213.3 fps»…), tenendo il modello occupato su
+// un testo che a schermo non si vede nemmeno. Qui la stringa diventa un modello
+// coi numeri al posto dei segnaposto: si traduce il modello una volta, poi ogni
+// nuovo valore si compone in locale.
+
+const NUMBER_RE = /\d+(?:[.,]\d+)*/g;
+
+/** «134.3 fps» → { template: "{0} fps", numbers: ["134.3"] }; null se non ci sono numeri. */
+export function numericTemplate(text: string): { template: string; numbers: string[] } | null {
+  const numbers = text.match(NUMBER_RE);
+  if (!numbers) return null;
+  let i = 0;
+  const template = text.replace(NUMBER_RE, () => `{${i++}}`);
+  return { template, numbers };
+}
+
+/** Rimette i numeri nel modello tradotto. null se i segnaposto non tornano tutti e una volta sola. */
+export function fillTemplate(translatedTemplate: string, numbers: string[]): string | null {
+  const found = (translatedTemplate.match(/\{\d+\}/g) ?? []).map((p) => Number(p.slice(1, -1)));
+  const expected = numbers.map((_, i) => i);
+  if (found.length !== numbers.length || expected.some((i) => !found.includes(i))) return null;
+  return translatedTemplate.replace(/\{(\d+)\}/g, (_, n) => numbers[Number(n)]);
+}
+
+/** Senza lettere non c'è niente da tradurre («103», «12:30», «3/5»). */
+function hasLetters(text: string): boolean {
+  return /\p{L}/u.test(text);
 }
 
 const DEFAULTS: Required<Omit<DrainOptions, never>> = {
@@ -68,8 +106,11 @@ export async function drainOnce(
   deps: DrainDeps,
   stats: DrainStats,
   opts: Required<DrainOptions>,
+  /** Modelli numerici già tradotti («{0} fps» → «{0} fotogrammi al secondo»). */
+  templates: Map<string, string> = new Map(),
 ): Promise<number> {
-  if (opts.maxTranslationsPerSession > 0 && stats.learned >= opts.maxTranslationsPerSession) {
+  const spent = () => stats.learned - (stats.templated ?? 0);
+  if (opts.maxTranslationsPerSession > 0 && spent() >= opts.maxTranslationsPerSession) {
     stats.budgetExhausted = true;
     return 0;
   }
@@ -80,35 +121,81 @@ export async function drainOnce(
     return 0;
   }
 
-  // Non superare il tetto: tronca il batch a quanto resta di budget.
-  const remaining =
-    opts.maxTranslationsPerSession > 0
-      ? opts.maxTranslationsPerSession - stats.learned
-      : texts.length;
-  const batch = texts.slice(0, remaining);
-
-  const result = await deps.translate(batch);
-  if (!result.success) {
-    stats.failed += batch.length;
-    return 0;
-  }
-
   let learnedNow = 0;
-  for (let i = 0; i < batch.length; i++) {
-    const original = batch[i];
-    const translated = result.translations[i];
-    // Una traduzione vuota o identica all'originale non è una traduzione:
-    // inserirla trasformerebbe un miss in un hit permanente e sbagliato,
-    // e la stringa non verrebbe mai più ritentata.
-    if (!translated || translated === original) {
-      stats.failed++;
-      continue;
-    }
+  const learn = async (original: string, translated: string, fromTemplate: boolean) => {
     if (await deps.addTranslation(original, translated)) {
       stats.learned++;
       learnedNow++;
+      if (fromTemplate) stats.templated = (stats.templated ?? 0) + 1;
     } else {
       stats.failed++;
+    }
+  };
+
+  // Smista il giro: i testi coi numeri si raggruppano per modello; quelli con
+  // un modello già noto si compongono subito, senza provider.
+  const plain: string[] = [];
+  const byTemplate = new Map<string, Array<{ original: string; numbers: string[] }>>();
+  for (const text of texts) {
+    if (!hasLetters(text)) continue; // solo numeri/simboli: niente da tradurre
+    const t = numericTemplate(text);
+    if (!t) {
+      plain.push(text);
+      continue;
+    }
+    const known = templates.get(t.template);
+    const filled = known !== undefined ? fillTemplate(known, t.numbers) : null;
+    if (filled !== null) {
+      await learn(text, filled, true);
+      continue;
+    }
+    const group = byTemplate.get(t.template) ?? [];
+    group.push({ original: text, numbers: t.numbers });
+    byTemplate.set(t.template, group);
+  }
+
+  // Al provider va UN modello per gruppo, più i testi senza numeri.
+  // Non superare il tetto: tronca il batch a quanto resta di budget.
+  const requests = [...plain, ...byTemplate.keys()];
+  const remaining =
+    opts.maxTranslationsPerSession > 0 ? opts.maxTranslationsPerSession - spent() : requests.length;
+  const batch = requests.slice(0, Math.max(0, remaining));
+
+  if (batch.length > 0) {
+    const result = await deps.translate(batch);
+    if (!result.success) {
+      stats.failed += batch.length;
+    } else {
+      for (let i = 0; i < batch.length; i++) {
+        const original = batch[i];
+        const translated = result.translations[i];
+        const group = byTemplate.get(original);
+        // Una traduzione vuota o identica all'originale non è una traduzione:
+        // inserirla trasformerebbe un miss in un hit permanente e sbagliato,
+        // e la stringa non verrebbe mai più ritentata.
+        if (!translated || translated === original) {
+          stats.failed += group ? group.length : 1;
+          continue;
+        }
+        if (!group) {
+          await learn(original, translated, false);
+          continue;
+        }
+        // Il modello tradotto vale solo se ha tenuto tutti i segnaposto: se il
+        // provider li ha persi o inventati, quei valori restano miss e tornano
+        // la prossima volta (meglio un'altra chiamata che un numero sbagliato).
+        let first = true;
+        for (const { original: text, numbers } of group) {
+          const filled = fillTemplate(translated, numbers);
+          if (filled === null) {
+            stats.failed++;
+            continue;
+          }
+          if (first) templates.set(original, translated);
+          await learn(text, filled, !first);
+          first = false;
+        }
+      }
     }
   }
 
@@ -126,7 +213,7 @@ export async function drainOnce(
     }
   }
 
-  if (opts.maxTranslationsPerSession > 0 && stats.learned >= opts.maxTranslationsPerSession) {
+  if (opts.maxTranslationsPerSession > 0 && spent() >= opts.maxTranslationsPerSession) {
     stats.budgetExhausted = true;
     clientLogger.warn(
       `[BridgeDrain] Tetto di sessione raggiunto (${opts.maxTranslationsPerSession} stringhe), loop fermo`,
@@ -144,6 +231,7 @@ export class TranslationBridgeDrain {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private running = false;
   private readonly opts: Required<DrainOptions>;
+  private readonly templates = new Map<string, string>();
   readonly stats: DrainStats = {
     learned: 0,
     idleRounds: 0,
@@ -179,14 +267,14 @@ export class TranslationBridgeDrain {
 
   /** Esegue un giro subito, senza aspettare l'intervallo (per i test e la UI). */
   async runOnce(): Promise<number> {
-    return drainOnce(this.deps, this.stats, this.opts);
+    return drainOnce(this.deps, this.stats, this.opts, this.templates);
   }
 
   private async tick(): Promise<void> {
     if (!this.running) return;
 
     try {
-      await drainOnce(this.deps, this.stats, this.opts);
+      await drainOnce(this.deps, this.stats, this.opts, this.templates);
     } catch (error: unknown) {
       clientLogger.error(`[BridgeDrain] Giro fallito: ${String(error)}`);
     }

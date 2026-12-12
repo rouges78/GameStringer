@@ -19,6 +19,34 @@ giochi, ognuno con una riga aggiornata.
   differenze.
 - Data in formato AAAA-MM-GG, versione dell'app o commit.
 
+## Una corsa, passo per passo
+
+1. Cartella pulita: niente `.gs_bak`, checkpoint o BepInEx residui (Steam
+   "verifica file" prima di cominciare).
+2. Foto prima, con hash:
+   `node scripts/bench-snapshot.js snap "<cartella gioco>" "<tmp>/prima.json" --hash`
+3. Premere String it, lingua di destinazione scelta, profilo AI annotato.
+4. Foto dopo, per sapere cosa è stato scritto:
+   `node scripts/bench-snapshot.js diff "<cartella gioco>" "<tmp>/prima.json" --hash`
+   (se non cambia nulla, il pulsante non ha scritto niente: è un esito).
+5. Avviare il gioco e guardare lo schermo; annotare *dove*.
+6. "Ripristina file originali", poi:
+   `node scripts/bench-snapshot.js diff "<cartella gioco>" "<tmp>/prima.json" --hash --expect-clean`
+   Esce con 0 solo se la cartella è identica a quella di prima: è la colonna
+   **Ripristino**.
+
+## Soglia "regge" (accettata dal proprietario il 2026-12-10)
+
+Un gioco "regge" quando tutte e tre le condizioni valgono nella stessa corsa:
+
+- **Completo**: almeno il 95% dei testi estraibili dal metodo è scritto
+  tradotto (non uguale all'originale), e il resto è nelle Note con la causa;
+- **A schermo**: visto in menu e in almeno un punto di gioco vero;
+- **Ripristino**: il controllo sopra esce con 0.
+
+Il pulsante "regge" sul banco quando 20 giochi su 25 passano, con almeno 8
+motori diversi fra quelli che passano.
+
 ## Esiti
 
 Le righe con data sono quelle documentate in `docs/METODI-DI-TRADUZIONE.md`
@@ -28,9 +56,9 @@ Le righe con data sono quelle documentate in `docs/METODI-DI-TRADUZIONE.md`
 |---|---|---|---|---|---|---|---|---|
 | Lost Host Demo | Unity | `unity-loc-tables` | 2026-11-12 | 291 / 319 | no (non guardato) | sì, demo | ripristinato a mano | lingua sostituita: nl al posto di una delle 14 |
 | Mouthwashing | Unity | `unity-xunity` | 2026-11-13 | 49 | sì, menu | no | — | tradotto da Google dentro XUnity, non dalla catena AI (vedi PR #252) |
-| art of rally | Unity | `unity-xunity` | — | — | — | — | — | |
 | AILA | Unreal Engine | `unreal-locres` | 2026-11-13 | — | sì, menu principale | no | — | i `.locres` coprono solo una parte: FText CultureInvariant non raggiungibile |
-| DREAD FLATS | Unreal Engine | `unreal-locres` | — | — | — | — | — | |
+| DREAD FLATS | Unreal Engine | `unreal-locres` | 2026-12-10 | 33.702 / 35.824, ma tutte del motore | no | **no: 0 testi del gioco** | **sì** (dopo la correzione: identica alla foto con hash) | il pak ha solo `Engine.locres` e plugin online: tradotto l'editor, non il gioco. Corretto: ora `.locres` solo di motore = niente, e il piano passa al runtime. 77 righe rotte (eco del prompt, segnaposto inventati), ora scartate. Ripristino: al primo colpo restava `GameStringer/translation_session.json`; ora «Ripristina» la sposta in `%LOCALAPPDATA%\GameStringer\sessions\`, e il secondo controllo è uscito pulito. Seconda corsa (11:44, gioco chiuso): «nessun .locres», cartella intatta, il pannello ora dice «avvialo e la traduzione partirà a schermo» e propone l'OCR (prima questi messaggi sparivano nei toast). Prossimo: avviare il gioco e misurare runtime/OCR a schermo |
+| art of rally | Unity | `unity-xunity` | — | — | — | — | — | non più installato (2026-12-10) |
 | Fobia | Unreal Engine | `unreal-locres` | — | — | — | — | — | il gioco ha già l'italiano: String it lo segnala prima di partire |
 | Townfall | Unreal Engine | `unreal-locres` | — | — | — | — | — | |
 | Scarlet Hollow | Ren'Py | `renpy-tl` | 2026-11-13 | batch di prova da 200 | sì, menu | no | — | testo che esce dai box; il modello traduceva identificatori |

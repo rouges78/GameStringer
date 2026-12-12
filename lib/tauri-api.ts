@@ -110,6 +110,11 @@ export const invoke = async <T = unknown>(cmd: string, args?: Record<string, unk
       // ripiega sul conteggio del checkpoint. Gli altri chiamanti ricevono
       // comunque l'errore rilanciato qui sotto. Esito atteso → debug.
       clientLogger.debug(`🔎 ${cmd}: nessun file .vis nella cartella (gioco non più installato?).`);
+    } else if (cmd === 'extract_iostore_localization' && errorMessage.includes('Nessun file .locres')) {
+      // Gioco Unreal senza .locres propri (DREAD FLATS, 10/12/2026): String it
+      // lo gestisce col messaggio «nessun .locres» e il ripiego runtime. In
+      // rosso faceva comparire l'overlay di Next su un percorso che funziona.
+      clientLogger.info(`🔎 ${cmd}: il gioco non ha .locres propri — si passa al metodo successivo.`);
     } else if (cmd.startsWith('detect_') && errorMessage.includes('Non sembra essere')) {
       // Probe di rilevamento engine: "non è questo engine" è un esito ATTESO (il chiamante
       // ha un fallback), non un errore → debug, niente rumore rosso in console.

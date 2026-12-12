@@ -249,10 +249,16 @@ pub async fn position_overlay_on_window(_app: tauri::AppHandle, _hwnd: isize) ->
 
 fn run_ocr_loop(app: tauri::AppHandle, config: OcrConfig) {
     log::info!("📷 OCR loop avviato (target_window: {:?})", config.target_window);
+    let mut target_window = config.target_window;
+    // Classe della finestra scelta: se il gioco la ricrea (riavvio, cambio
+    // risoluzione) l'HWND muore e si ritrova la nuova finestra della stessa classe.
+    let target_class = target_window.and_then(|h| {
+        screen_capture::list_windows().into_iter().find(|w| w.hwnd == h).map(|w| w.class_name)
+    });
     
     while OCR_RUNNING.load(Ordering::SeqCst) {
         // 1. Cattura schermo o finestra specifica
-        let capture_result = if let Some(hwnd) = config.target_window {
+        let capture_result = if let Some(hwnd) = target_window {
             screen_capture::capture_window(hwnd)
         } else {
             screen_capture::capture_screen(&config.region)
@@ -284,6 +290,16 @@ fn run_ocr_loop(app: tauri::AppHandle, config: OcrConfig) {
             }
             Err(e) => {
                 log::warn!("Screen capture error: {}", e);
+                if let (Some(hwnd), Some(class)) = (target_window, target_class.as_deref()) {
+                    let wins = screen_capture::list_windows();
+                    if !wins.iter().any(|w| w.hwnd == hwnd) {
+                        let same: Vec<_> = wins.iter().filter(|w| w.class_name == class).collect();
+                        if same.len() == 1 {
+                            log::info!("📷 Finestra ricreata: {} → {}", hwnd, same[0].hwnd);
+                            target_window = Some(same[0].hwnd);
+                        }
+                    }
+                }
             }
         }
         

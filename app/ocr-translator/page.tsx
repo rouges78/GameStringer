@@ -169,9 +169,14 @@ export default function OcrTranslatorPage() {
 
       const norm = (s: string) => s.toLowerCase().trim();
       const g = norm(gameName);
+      // Unreal titola la finestra col nome interno o con un nome localizzato
+      // (DREAD FLATS → «凶寓»): se il titolo non combacia, ma c'è una sola
+      // finestra di classe UnrealWindow, è quella del gioco.
+      const unrealWins = wins.filter(w => w.class_name === 'UnrealWindow');
       const match =
         wins.find(w => norm(w.title).includes(g)) ||
-        wins.find(w => w.title.length > 3 && g.includes(norm(w.title)));
+        wins.find(w => w.title.length > 3 && g.includes(norm(w.title))) ||
+        (unrealWins.length === 1 ? unrealWins[0] : undefined);
 
       const nextCfg: OcrConfig = {
         language: src || 'ja',

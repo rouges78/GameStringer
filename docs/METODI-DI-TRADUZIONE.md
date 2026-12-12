@@ -190,6 +190,49 @@ giochi UE spediscono la DLL accanto all'eseguibile, quindi passarle il path del
 gioco allargherebbe la copertura a costo zero. Su The Skin Stapler non cambia
 nulla — quel gioco non la spedisce — ma non è il caso generale.
 
+### Un gioco senza `.locres` suoi: non si traduce `Engine.locres` (10/12/2026)
+
+**Il fatto.** Se il pak ha solo i `.locres` del motore e dei plugin, il gioco
+non ha testo localizzato: quei file vanno lasciati stare. Prima l'estrazione
+ci ripiegava sopra («se non restano `.locres` del gioco, prendi tutti»).
+
+**Misura.** DREAD FLATS, String it con hymt/translategemma, un'ora: 24
+`.locres` nel `project_A-Windows.pak`, tutti `Engine/Content/Localization/Engine/*`
+e `Engine/Plugins/Online/*`. Tradotte 35.824 voci, i namespace più grandi
+`CustomizableObjectEditor` (496), `AssetTypeActions` (468), `UnrealEd` (399),
+`ContentBrowser`, `NiagaraCompiler`: testo dell'editor che un giocatore non
+vede. Del gioco, zero. La foto prima/dopo (`scripts/bench-snapshot.js`) dice
+5 file aggiunti e nessun originale toccato: la patch era «giusta» e inutile.
+
+```bash
+# da C:\GIT\GameStringer: quali .locres ha il pak, nel log di tauri:dev
+grep -a "📄 .*\.locres" <log>
+```
+
+**Nel codice.** `unreal_iostore.rs::game_locres_only` (container IoStore e
+pak classici): scarta i `.locres` di motore/plugin senza ripiego. Con zero
+`.locres` del gioco l'estrazione restituisce vuoto e il pulsante passa al
+messaggio «nessun .locres» e al ripiego runtime del piano.
+
+**Trappole.**
+
+1. **«`/plugins/`» scarta anche i plugin del progetto** (`<Progetto>/Plugins/X/...`),
+   che potrebbero avere testo del gioco. Prima il ripiego li salvava per
+   caso; ora no. Non visto su un gioco vero.
+2. **Il modello restituisce il prompt.** Sulla stessa corsa, 77 righe non
+   potevano entrare nel gioco: «Output» → «Regole: – Questo testo proviene da
+   un videogioco…», «Export as JSON» → un blocco ```json, «Lorem» → un
+   paragrafo, «Bake To Control Rig» → una spiegazione, `{Direction}` →
+   `{Direzione}`. Ora `rejectBrokenTranslations` (`lib/ai/placeholder-guard.ts`),
+   in coda a `translateWithFallback`, rimette l'originale. Vale per tutti i
+   motori, non solo Unreal.
+3. **«Ripristina» lasciava la sessione nel gioco.** Tolti i quattro file
+   della patch, il confronto con la foto (`bench-snapshot.js --expect-clean`)
+   trovava ancora `GameStringer/translation_session.json` (9 MB). Ora il
+   ripristino la sposta in `%LOCALAPPDATA%/GameStringer/sessions/<cartella>/`
+   (`string_it_restore.rs::scan_session`): il gioco torna identico e la
+   traduzione non si perde.
+
 ---
 
 ## RPG Maker
@@ -2563,6 +2606,138 @@ e non sonda quante stringhe troverebbe ogni metodo: su Unity non sa preferire
 le tabelle di localizzazione a XUnity. I rami di `startAutoTranslate` restano
 `if` in sequenza: portare un metodo nuovo nel piano richiede ancora un ramo
 scritto a mano.
+
+### «Apri OCR» partiva in giapponese (10/12/2026)
+
+**Il fatto.** Su DREAD FLATS (Unreal, inglese) la cascata arrivava all'OCR, ma
+la pagina non partiva. Il link di `offerMethodAfterRuntime` passava `game`,
+`tgt` e `autostart`, non `src`, e `/ocr-translator` ripiega su `ja`. Su questa
+macchina Windows ha un solo riconoscitore OCR, `it-IT`
+(`AvailableRecognizerLanguages`, rimisurato oggi), quindi
+`start_ocr_translator` si fermava su `OCR_LANGUAGE_NOT_INSTALLED`. Con `en`
+invece ripiega su `it-IT`, che ha la stessa scrittura e legge l'inglese (vedi
+la voce su Windows OCR). Il pulsante del ramo Unreal «nessun .locres» era peggio:
+passava solo `gamePath`, un parametro che la pagina non legge.
+
+**Nel codice.** `ocrSourceLang` e `ocrTranslatorHref` in `lib/string-it/plan.ts`:
+la lingua viene dalle lingue del gioco (file + store). L'inglese vince, poi
+giapponese, coreano e cinese; il ripiego è l'inglese, mai il giapponese. Lo
+usano entrambi i pulsanti. Il ramo RPG Maker classico tiene `src=ja` apposta.
+
+**Misurato (10/12/2026).** La pagina cerca la finestra del gioco per titolo
+(`list_capture_windows`), ma DREAD FLATS aperto ha il titolo «凶寓» (processo
+`project_A-Win64-Shipping`, classe `UnrealWindow`): nessun combaciamento, quindi
+si vedeva «Avvia … poi premi Play» a gioco aperto. Ripiego in
+`app/ocr-translator/page.tsx`: se il titolo non combacia e c'è una sola finestra
+di classe `UnrealWindow`, è quella. Alla prova seguente la finestra è stata
+agganciata (HWND 3083432), ma ogni cattura dava «Failed to get window rect»:
+il gioco era ripartito con un'altra finestra (HWND 199852) e il ciclo OCR
+restava sull'HWND morto. Ora `run_ocr_loop` ricorda la classe della finestra e,
+se l'HWND sparisce, passa all'unica finestra visibile della stessa classe.
+Non ancora provato con l'OCR vivo.
+
+### gs-hook iniettato nel lanciatore Unreal, non nel gioco (11/12/2026)
+
+String it su DREAD FLATS ha iniettato gs-hook in `DREAD FLATS.exe` (PID 764),
+che è solo il lanciatore: il gioco vero è il figlio
+`project_A-Win64-Shipping.exe` (PID 15760, padre 764). Il runtime-hook quindi
+non poteva vedere nessun testo. `find_process_by_name` in `gs_hook_injector.rs`
+ora, trovato il processo, preferisce un figlio `*-Shipping.exe` se c'è. Vale
+anche per `gs_hook_status` e `game_frame`.
+
+**Riprovato il 12/12/2026 (10:40, build dev).** Gioco avviato da Steam:
+`DREAD FLATS.exe` PID 33452 → figlio `project_A-Win64-Shipping.exe` PID 34704.
+String it → «Traduzione a runtime attiva». Moduli caricati: `gs-hook.dll` sta
+nel 34704, non nel 33452. `%TEMP%\gs-hook.log` lo conferma: nel processo
+Shipping l'hook trova `FText::ToString` con la firma «UE5 Shipping» (nessun
+simbolo in 132 moduli: build monolitico), installa l'hook e risolve
+`FMemory::Realloc` → sorgente attiva **Unreal/FText (livello 1)**. Nel
+lanciatore, ieri, c'erano solo le sorgenti GDI. Ancora da vedere: il menu
+principale resta in inglese (dizionario pre-caricato con 0 voci); serve
+navigare nel gioco e misurare se le FText arrivano a GameStringer e tornano
+tradotte.
+
+**Traduzione a schermo, stessa sessione (10:50).** Il log del terminale dev
+conferma «Trovato PID: 34704» e «Overlay gs-hook creato» (la pagina
+`/gs-overlay` fa girare il drain). Aperto Options, atteso 25 s, uscito e
+rientrato: **menu e opzioni restano in inglese**. In `%TEMP%\gs-hook.log` ci
+sono 801 righe `SUBST`, e sono **tutte** il contatore FPS
+(`134.3 fps -> 134,3 fotogrammi al secondo`), che a schermo non si vede
+nemmeno. La catena hook → app → Ollama → sostituzione con `Realloc` quindi
+funziona, ma:
+
+1. Le etichette di menu/opzioni di questo gioco non passano da
+   `FText::ToString` (UMG le disegna dal testo già in cache; alcune voci, es.
+   le lingue, sembrano texture). L'hook FText da solo non le vede: per questo
+   gioco serve un'altra sorgente (Slate draw / glyph) o l'OCR.
+2. Ogni valore del contatore è una stringa nuova: **537 valori distinti
+   tradotti uno per uno** in pochi minuti. Stringhe che cambiano solo nei
+   numeri vanno tradotte come modello (numeri come segnaposto) o saltate,
+   altrimenti un HUD con FPS/timer tiene il modello locale occupato a vuoto.
+
+**Fatto il punto 2 (10:57).** Il drain (`lib/translation-bridge-drain.ts`) ora
+riduce ogni testo a un modello (`134.3 fps` → `{0} fps`), manda al modello
+solo il modello e riempie i numeri in locale; i valori composti non
+consumano il tetto di sessione, e i testi senza lettere non si traducono.
+Per misurarlo è servito svuotare il dizionario `en_it` (spostato in
+`bridge-dictionaries\en_it.fps-junk-2026-12-12.bak`): il codice vecchio aveva
+già imparato ~2000 valori FPS e si era fermato al tetto di 2000 alle 10:49.
+Con dizionario vuoto, nei primi 34 s: **2 richieste a Ollama** (prima ~330 al
+minuto), 515 sostituzioni su 97 valori distinti, tutti composti
+(`119.8 fps -> 119.8 fotogrammi al secondo`, punto decimale originale
+conservato). È comparsa anche una stringa nuova vera, `0 - Normal ->
+0 – Modalità normale`. Il punto 1 (menu) resta aperto.
+
+**Perché i menu restano in inglese: cosa si sa (11:05).** La prova delle 10:50
+sul punto 1 non dimostra niente: Options è stato aperto dopo le 10:49:11,
+quando il drain era già fermo al tetto. Con il tetto libero, in tutta la
+sessione delle 10:57 al dizionario sono arrivati solo il contatore FPS e
+`0 - Normal`: nessuna voce del menu principale (Play, Continue, Options,
+Exit), già a schermo quando l'hook è stato installato. Il gioco non ha
+`.locres` propri (voce del 10/12), quindi le etichette sono letterali UMG.
+Due spiegazioni, non ancora separate:
+
+1. Slate fa il layout di un testo una volta sola e poi lo tiene in cache:
+   un widget costruito prima dell'iniezione non ripassa da
+   `FText::ToString`. Si verifica iniettando all'avvio, prima del menu.
+2. `FText::ToString` è piccolo e nel build Shipping monolitico è inline nei
+   chiamanti di Slate: la firma aggancia solo la copia fuori linea, che usa
+   chi formatta numeri (`FText::AsNumber`, il contatore). In quel caso
+   l'hook FText non vedrà mai le etichette statiche.
+
+**Separate (11:06): vale la 2.** Iniettato all'avvio con l'iniettore
+dell'app, appena nasce il processo Shipping (`gs-injector.exe <pid>
+<gs-hook.dll>`, 1,26 s dal lancio, prima di qualunque menu): hook FText
+installato, poi il menu principale si costruisce in inglese e in 40 s
+dall'hook passano di nuovo solo `0 - Normal` e il contatore FPS. Le etichette
+del menu non passano da quella `FText::ToString` nemmeno quando vengono create
+dopo l'hook: per questo gioco l'hook FText non basta, serve un'altra sorgente
+(il disegno del testo in Slate, o i glifi) oppure l'OCR.
+
+```powershell
+# da C:\GIT\GameStringer: inietta gs-hook appena parte DREAD FLATS
+$r='src-tauri\target\debug\resources\gs-hook\x64'
+Start-Process 'steam://rungameid/3114900'
+while (-not ($p = Get-Process project_A-Win64-Shipping -ErrorAction SilentlyContinue)) { Start-Sleep -Milliseconds 50 }
+& "$r\gs-injector.exe" $p.Id "$r\gs-hook.dll"
+```
+
+Alle 11:03 il gioco non accettava più i clic simulati (prima sì), quindi
+Options non è stato riaperto. Nello stesso log c'è un difetto a parte:
+`ToString` restituisce un riferimento alla stringa dentro l'`FText`, quindi la
+traduzione scritta lì rientra al giro dopo come testo nuovo. Ollama ha dato
+due traduzioni diverse e il dizionario ora le alterna a ogni frame
+(`Modalità normale` ↔ `Modo normale`).
+
+**Corretto lato Rust.** Il drain non vede il dizionario, quindi la correzione
+sta in `translation_bridge/dictionary_engine.rs`: ogni dizionario tiene gli
+hash delle proprie traduzioni, e `get_translation` risponde a un testo che è
+già una traduzione con il testo stesso. La DLL non sostituisce niente e il
+server non lo accoda come miss. `save_to_dir` ed `export_gstc` scartano le
+voci il cui originale è una traduzione, così la catena già salvata sparisce
+dal disco e dalla cache precaricata della DLL al primo salvataggio. Il prezzo:
+se un testo inglese coincide con la traduzione di un altro (raro: le voci
+identiche sono già rifiutate), resta com'è invece di tradursi.
 
 ### Il banco di prova del piano sui giochi installati (12/11/2026)
 

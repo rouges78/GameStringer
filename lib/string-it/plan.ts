@@ -92,3 +92,29 @@ export function resolveEngine(plan: TranslationPlan | null | undefined, fallback
 export function methodAfterRuntime(plan: TranslationPlan | null | undefined): PlannedMethod | null {
   return plan ? nextMethod(plan, 'runtime-hook') : null;
 }
+
+/**
+ * Lingua che l'OCR deve leggere, dai nomi di lingua del gioco (file + store).
+ * Senza questo /ocr-translator partiva in giapponese: su un gioco inglese, e
+ * su un Windows senza riconoscitore giapponese, si fermava all'avvio.
+ * L'inglese vince perché è quello che il gioco mostra quando lo offre.
+ */
+export function ocrSourceLang(languages: string[]): 'en' | 'ja' | 'ko' | 'zh-Hans' {
+  const has = (word: string) => languages.some(l => l.toLowerCase().includes(word));
+  if (has('english')) return 'en';
+  if (has('japanese')) return 'ja';
+  if (has('korean')) return 'ko';
+  if (has('chinese')) return 'zh-Hans';
+  return 'en';
+}
+
+/** Link a /ocr-translator che la pagina sa leggere: gioco, lingue, avvio automatico. */
+export function ocrTranslatorHref(gameName: string, languages: string[], targetLang: string): string {
+  const params = new URLSearchParams({
+    game: gameName,
+    src: ocrSourceLang(languages),
+    tgt: targetLang,
+    autostart: '1',
+  });
+  return `/ocr-translator?${params.toString()}`;
+}
