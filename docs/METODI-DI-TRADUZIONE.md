@@ -2765,6 +2765,15 @@ non stirato, quindi le coordinate OCR vanno moltiplicate per
 Attenzione: uno screenshot GDI dello schermo intero vede il gioco nero (flip
 model); per vedere il gioco si usa `PrintWindow(hwnd, …, 2)` sulla sua finestra.
 
+**La «finestra nera» che restava sopra il gioco** era l'overlay stesso: la
+finestra è `transparent`, ma `body` e `html` prendono `bg-background` da
+globals.css. Ora le rotte senza chrome (overlay OCR, gs-overlay,
+region-select) mettono lo sfondo trasparente. E siccome le hotkey di
+`global_hotkeys.rs` sono solo un elenco (nessuna `RegisterHotKey`: Ctrl+Alt+O
+non ha mai fatto nulla), c'è un tasto di emergenza vero, **Ctrl+Alt+Q**,
+registrato in Rust all'avvio: ferma l'OCR e nasconde tutte le finestre sopra
+il gioco, anche se la pagina che le ha aperte non c'è più.
+
 ### Il banco di prova del piano sui giochi installati (12/11/2026)
 
 **Il fatto.** Un test `#[ignore]` fa il piano per ogni gioco che Steam dà per

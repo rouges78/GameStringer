@@ -1321,6 +1321,7 @@ fn main() {
             // Server IPC overlay (modalità "in tempo reale"): riceve dalla DLL
             // gs-hook le righe estratte e le inoltra al frontend via evento.
             overlay_ipc::start(app.handle().clone());
+            ocr_translator::start_panic_hotkey(app.handle().clone());
 
             // Server IPC translator (pipe GameStringerTranslator): risponde
             // alle richieste di traduzione delle DLL dal dizionario del

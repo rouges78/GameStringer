@@ -106,6 +106,57 @@ pub async fn start_ocr_translator(app: tauri::AppHandle, config: OcrConfig) -> R
     Ok(format!("OCR Translator avviato ({} → {})", config.language, config.target_language))
 }
 
+/// Tasto di emergenza Ctrl+Alt+Q, registrato con Windows all'avvio: ferma
+/// l'OCR e nasconde ogni finestra aperta sopra il gioco. Le hotkey di
+/// `global_hotkeys.rs` sono solo un elenco (nessuna RegisterHotKey), quindi
+/// Ctrl+Alt+O non faceva nulla e l'overlay restava sopra il gioco.
+#[cfg(target_os = "windows")]
+pub fn start_panic_hotkey(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        #[repr(C)]
+        struct Msg { hwnd: isize, message: u32, wparam: usize, lparam: isize, time: u32, pt: [i32; 2], private: u32 }
+        #[link(name = "user32")]
+        extern "system" {
+            fn RegisterHotKey(hwnd: isize, id: i32, modifiers: u32, vk: u32) -> i32;
+            fn GetMessageW(msg: *mut Msg, hwnd: isize, min: u32, max: u32) -> i32;
+        }
+        const MOD_ALT: u32 = 0x1;
+        const MOD_CONTROL: u32 = 0x2;
+        const MOD_NOREPEAT: u32 = 0x4000;
+        const WM_HOTKEY: u32 = 0x0312;
+        if unsafe { RegisterHotKey(0, 0x6753, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'Q' as u32) } == 0 {
+            log::warn!("⌨️ Ctrl+Alt+Q già usato da un altro programma: tasto di emergenza non attivo");
+            return;
+        }
+        log::info!("⌨️ Tasto di emergenza attivo: Ctrl+Alt+Q chiude OCR e overlay");
+        let mut msg: Msg = unsafe { std::mem::zeroed() };
+        while unsafe { GetMessageW(&mut msg, 0, 0, 0) } > 0 {
+            if msg.message == WM_HOTKEY {
+                panic_close(&app);
+            }
+        }
+    });
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn start_panic_hotkey(_app: tauri::AppHandle) {}
+
+fn panic_close(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    OCR_RUNNING.store(false, Ordering::SeqCst);
+    for label in ["ocr-overlay", "gs-overlay"] {
+        if let Some(w) = app.get_webview_window(label) {
+            let _ = w.hide();
+        }
+    }
+    if let Some(w) = app.get_webview_window("region-select") {
+        let _ = w.close();
+    }
+    let _ = app.emit("overlay-visibility", false);
+    let _ = app.emit("ocr-panic-stop", ());
+    log::info!("🛑 Ctrl+Alt+Q: OCR fermato, overlay nascosti");
+}
+
 /// Ferma il sistema OCR translator
 #[command]
 pub async fn stop_ocr_translator() -> Result<String, String> {

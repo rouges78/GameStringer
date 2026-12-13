@@ -83,6 +83,15 @@ export function ProfileWrapper({ children }: ProfileWrapperProps) {
     }
   }, [isInitializing]);
 
+  // Le finestre sopra il gioco sono create `transparent`, ma body e html hanno
+  // `bg-background` da globals.css: l'overlay OCR copriva la partita di nero.
+  const chromeless = !!pathname && isChromelessRoute(pathname);
+  useEffect(() => {
+    if (!chromeless) return;
+    document.documentElement.style.background = 'transparent';
+    document.body.style.background = 'transparent';
+  }, [chromeless]);
+
   // Loading iniziale - non mostrare nulla, la splash Tauri è visibile
   if (isInitializing) {
     return null; // Splash Tauri è già visibile

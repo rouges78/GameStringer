@@ -13,6 +13,7 @@ import { VlmTranslator } from '@/lib/ocr/vlm-translator';
 import { translateSingleSmart, translateWithFallback } from '@/lib/ai/ai-translate-direct';
 import { clientLogger } from '@/lib/client-logger';
 import { ollamaFetch } from '@/lib/ai/ollama-http';
+import { pickInstalledModel } from '@/lib/ai/ollama-model-name';
 import { TARGET_LANGUAGES } from '@/lib/translation/target-languages';
 import { isOcrLanguageMissing, toOverlayTexts, OCR_OVERLAY_TEXTS_EVENT } from '@/lib/ocr-overlay-payload';
 
@@ -100,6 +101,15 @@ export default function OcrTranslatorPage() {
   // non dallo stato, che lì resterebbe fermo a 'libre'.
   const ocrProviderRef = useRef(ocrProvider);
   useEffect(() => { ocrProviderRef.current = ocrProvider; }, [ocrProvider]);
+
+  // Ctrl+Alt+Q (tasto di emergenza in Rust) ha già fermato OCR e overlay.
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    import('@tauri-apps/api/event').then(({ listen }) =>
+      listen('ocr-panic-stop', () => { setIsRunning(false); setOverlayOpen(false); }),
+    ).then(fn => { off = fn; }).catch(() => {});
+    return () => off?.();
+  }, []);
   const [ollamaModel, setOllamaModel] = useState('deepseek-ocr');
   const [lastTranslationTime, setLastTranslationTime] = useState(0);
   const [overlayOpen, setOverlayOpen] = useState(false);
@@ -233,12 +243,20 @@ export default function OcrTranslatorPage() {
     clientLogger.debug('[OCR] Traduzione con provider:', ocrProvider);
     try {
       // Per Ollama con deepseek-ocr, usa l'endpoint locale
-      if (ocrProvider === 'ollama') {
+      const viaOllama = async (): Promise<string | null> => {
+        // Il modello predefinito (deepseek-ocr) spesso non c'è: se manca,
+        // prendi translategemma o il primo modello installato.
+        let model = ollamaModel;
+        const tags = await ollamaFetch('/api/tags', { method: 'GET', timeoutMs: 3000 });
+        if (tags.ok) {
+          const installed: string[] = ((await tags.json()).models || []).map((m: { name: string }) => m.name);
+          model = pickInstalledModel(installed, ollamaModel) ?? pickInstalledModel(installed, 'translategemma') ?? installed[0] ?? ollamaModel;
+        }
         const ollamaResponse = await ollamaFetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            model: ollamaModel,
+            model,
             messages: [
               { role: 'system', content: 'You are a translator. Translate the following text accurately. Reply ONLY with the translation.' },
               { role: 'user', content: `Translate from ${config.language} to ${config.target_language}: "${text}"` }
@@ -256,7 +274,9 @@ export default function OcrTranslatorPage() {
           }
         }
         return null;
-      }
+      };
+
+      if (ocrProvider === 'ollama') return await viaOllama();
       
       // 'libre' = traduzione gratuita: vai DIRETTO ai provider web (MyMemory/Lingva)
       // con priorità (preferWebApis), senza passare dalla catena cloud che senza chiavi
@@ -271,6 +291,9 @@ export default function OcrTranslatorPage() {
           setTranslationError(null);
           return r.translations[0];
         }
+        // MyMemory/Lingva giù o a quota: se Ollama è acceso, usa quello.
+        const local = await viaOllama().catch(() => null);
+        if (local) return local;
         setTranslationError('Traduzione gratuita non disponibile (MyMemory/Lingva irraggiungibili o quota esaurita). Usa Ollama o configura una chiave API.');
         return null;
       }
