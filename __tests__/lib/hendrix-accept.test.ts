@@ -6,7 +6,17 @@
  * ripararla; si scarta solo se nemmeno il fix ripristina i codici.
  */
 import { describe, it, expect } from 'vitest';
-import { acceptOfflineTranslation, withOriginalEdges } from '@/lib/hendrix-translate';
+import { acceptOfflineTranslation, isAssetFileName, withOriginalEdges } from '@/lib/hendrix-translate';
+
+describe('isAssetFileName', () => {
+  it('riconosce i nomi di file, che non vanno tradotti', () => {
+    expect(isAssetFileName('Titlescreen.png')).toBe(true);
+    expect(isAssetFileName(' bgm_01.ogg ')).toBe(true);
+    expect(isAssetFileName('Find the key.')).toBe(false);
+    expect(isAssetFileName('Use the couch in the living room.')).toBe(false);
+    expect(isAssetFileName('Cook \\C[3]\\V[7]\\C[0] with...?')).toBe(false);
+  });
+});
 
 describe('withOriginalEdges', () => {
   it('rimette gli spazi iniziali e finali dell\'originale', () => {
@@ -26,6 +36,8 @@ describe('acceptOfflineTranslation', () => {
   });
 
   it('scarta output vuoto o [ERRORE]', () => {
+    expect(acceptOfflineTranslation('\\C[10]Cursed Mode', '\\[\\\\C[10]\\]')).toBeNull();
+    expect(acceptOfflineTranslation('\\C[10]Cursed Mode', '\\C[10]Modalità Maledetta')).toBe('\\C[10]Modalità Maledetta');
     expect(acceptOfflineTranslation('Hello', '')).toBeNull();
     expect(acceptOfflineTranslation('Hello', '[ERRORE] timeout')).toBeNull();
   });

@@ -43,15 +43,35 @@ function codeKey(s: string): string {
  */
 export function acceptOfflineTranslation(orig: string, out: string): string | null {
   if (!out || out.startsWith('[ERRORE]')) return null;
+  if (hasStrayEscapes(orig, out)) return null;
   if (codeKey(out) === codeKey(orig)) return out;
   const fixed = autoFixPlaceholders(orig, out);
   return codeKey(fixed) === codeKey(orig) ? fixed : null;
+}
+
+// Look Outside (13/12/2026): «\C[10]Cursed Mode» tornò come «\[\\C[10]\]», che passa il
+// confronto dei codici ma in gioco mostra «[\C[10]]». Tolti i codici, nel testo non devono
+// comparire backslash o parentesi quadre che l'originale non aveva.
+function hasStrayEscapes(orig: string, out: string): boolean {
+  const bare = (s: string) => s.replace(CODE, '');
+  const strays = (s: string) => (bare(s).match(/[\\[\]]/g) ?? []).length;
+  return strays(out) > strays(orig);
 }
 
 /**
  * Rimette attorno alla traduzione gli spazi ai bordi dell'originale: il
  * traduttore li toglie, e in Look Outside quelli iniziali centrano i cartelli.
  */
+/**
+ * Il CSV Hendrix contiene anche nomi di file (immagini localizzabili). Tradotti
+ * rompono il gioco: Look Outside (13/12/2026) cercava «TitoliSchermo.png» al
+ * posto di «Titlescreen.png» e non arrivava al titolo. Si lasciano vuoti, come
+ * fa la colonna francese, così il gioco usa quello inglese.
+ */
+export function isAssetFileName(text: string): boolean {
+  return /^[^\s]+\.(png|jpe?g|webp|gif|bmp|ogg|m4a|wav|mp3|webm|mp4|json|js|txt|csv)$/i.test(text.trim());
+}
+
 export function withOriginalEdges(orig: string, translated: string): string {
   const core = orig.trim();
   const start = orig.indexOf(core);
@@ -102,14 +122,14 @@ export async function runHendrixTranslation(opts: {
   const translations: Record<string, string> = {};
   try {
     const saved = await invoke<HendrixRow[]>('load_hendrix_translations', { inputPath: progressPath });
-    for (const r of saved) if (r.translated) translations[r.original] = r.translated;
+    for (const r of saved) if (r.translated && !isAssetFileName(r.original)) translations[r.original] = r.translated;
   } catch { /* nessun checkpoint: si parte da zero */ }
 
   let done = Object.keys(translations).length;
   report({ phase: 'translate', done, total });
 
   // Da tradurre: original non ancora presenti nel checkpoint.
-  const todo = rows.filter(r => !translations[r.original]);
+  const todo = rows.filter(r => !translations[r.original] && !isAssetFileName(r.original));
 
   const syncRowsAndSave = async () => {
     for (const r of rows) if (translations[r.original]) r.translated = translations[r.original];
