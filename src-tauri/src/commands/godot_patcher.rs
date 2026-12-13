@@ -894,7 +894,7 @@ fn parse_translation(data: &[u8]) -> Result<TranslationDoc, String> {
         read_u32(data, &mut pos)?;
     }
     let n_strings = read_u32(data, &mut pos)? as usize;
-    let mut names: Vec<String> = Vec::with_capacity(n_strings);
+    let mut names: Vec<String> = Vec::new(); // niente capacità dal file: è input non fidato
     for _ in 0..n_strings {
         names.push(rsrc_string(data, &mut pos)?);
     }
@@ -908,6 +908,9 @@ fn parse_translation(data: &[u8]) -> Result<TranslationDoc, String> {
     }
     rsrc_string(data, &mut pos)?; // path locale
     let body = read_u64(data, &mut pos)? as usize;
+    if body >= data.len() {
+        return Err(format!("offset del corpo ({}) oltre la fine del file", body));
+    }
 
     let mut pos = body;
     let body_class = rsrc_string(data, &mut pos)?;
@@ -927,7 +930,11 @@ fn parse_translation(data: &[u8]) -> Result<TranslationDoc, String> {
     let head = data[..pos].to_vec();
 
     let mut tag: Option<u32> = None;
-    let mut entries = Vec::with_capacity(count);
+    // Ogni voce occupa almeno 40 byte: un conteggio più grande è un file rotto.
+    if count > (data.len() - pos) / 40 {
+        return Err(format!("{} voci dichiarate in {} byte: file rotto", count, data.len() - pos));
+    }
+    let mut entries = Vec::new();
     for _ in 0..count {
         if read_u32(data, &mut pos)? != RSRC_VARIANT_ARRAY {
             return Err(format!("chiave non Array a {}", pos - 4));
@@ -944,7 +951,7 @@ fn parse_translation(data: &[u8]) -> Result<TranslationDoc, String> {
         if n_vals > 64 {
             return Err(format!("{} forme plurali: dato sospetto", n_vals));
         }
-        let mut values = Vec::with_capacity(n_vals);
+        let mut values = Vec::new();
         for _ in 0..n_vals {
             values.push(rsrc_variant_string(data, &mut pos, &mut tag)?);
         }
@@ -1052,7 +1059,7 @@ fn read_pck_layout(file: &mut fs::File) -> Result<PckLayout, String> {
     if count > 500_000 {
         return Err(format!("troppi file nel PCK: {}", count));
     }
-    let mut entries = Vec::with_capacity(count as usize);
+    let mut entries = Vec::new();
     for _ in 0..count {
         let len = read_u32(&dir, &mut q)? as usize;
         if q + len > dir.len() {
@@ -1082,7 +1089,13 @@ fn read_pck_entry(file: &mut fs::File, layout: &PckLayout, path: &str) -> Result
     use std::io::{Read, Seek, SeekFrom};
     let e = layout.entries.iter().find(|e| pck_entry_path(e) == path)
         .ok_or_else(|| format!("{} non è nel PCK", path))?;
-    file.seek(SeekFrom::Start(layout.files_base + e.offset)).map_err(|e| e.to_string())?;
+    let file_len = file.metadata().map_err(|e| e.to_string())?.len();
+    let start = layout.files_base.checked_add(e.offset).ok_or("offset fuori scala")?;
+    let end = start.checked_add(e.size).ok_or("dimensione fuori scala")?;
+    if end > file_len || e.size > 256 * 1024 * 1024 {
+        return Err(format!("{}: voce fuori dal file o troppo grande ({} byte)", path, e.size));
+    }
+    file.seek(SeekFrom::Start(start)).map_err(|e| e.to_string())?;
     let mut buf = vec![0u8; e.size as usize];
     file.read_exact(&mut buf).map_err(|e| format!("lettura {}: {}", path, e))?;
     Ok(buf)
