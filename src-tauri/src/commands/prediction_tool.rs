@@ -9352,13 +9352,13 @@ async fn detect_ollama_model(client: &reqwest::Client, base: &str) -> Option<Str
             .filter_map(|m| m.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()))
             .collect())
         .unwrap_or_default();
-    let preferred = ["qwen3:", "mistral", "glm4", "lfm2"];
-    for prefix in &preferred {
-        if let Some(m) = models.iter().find(|m| m.starts_with(prefix)) {
-            return Some(m.clone());
-        }
+    // Stesso selettore dell'offline: prima gli specialisti di traduzione. Il
+    // vecchio elenco ("qwen3:", ...) non riconosceva qwen3.5 e ripiegava sul
+    // primo modello installato: un 35B da 24 GB, ~40 stringhe/min su DELTARUNE.
+    if models.is_empty() {
+        return None;
     }
-    models.iter().find(|m| !m.contains("llava")).cloned()
+    Some(super::offline_translation::pick_best_translation_model(&models))
 }
 
 /// Parse numbered translation responses (e.g. "1. testo\n2. testo")

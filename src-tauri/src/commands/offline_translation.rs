@@ -324,7 +324,7 @@ async fn get_installed_models(base: &str) -> Vec<String> {
     }
 }
 
-fn pick_best_translation_model(installed: &[String]) -> String {
+pub(crate) fn pick_best_translation_model(installed: &[String]) -> String {
     // Priorità AGGIORNATE 03/08/2026: la lista vecchia (gemma3>qwen3>llama3)
     // non corrispondeva a NESSUNO dei modelli nuovi e ripiegava sul "primo
     // della lista" — su Foolish Mortals ha scelto un 8B generico invece dello

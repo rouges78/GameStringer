@@ -3485,3 +3485,115 @@ inglese le immagini con testo (titolo, `localized-textures-*`) e i dati in
 **Nel codice.** `lib/godot-translate.ts` (checkpoint come Hendrix, controllo dei
 tag BBCode/`%s`/`{var}`), ramo Godot in `components/game-detail-client.tsx`,
 ripristino in `string_it_restore.rs` (`scan_godot_pck`).
+
+## Unreal — Townfall e When Sirens Fall Silent Playtest: l'italiano c'era già (13/12/2026)
+
+**Il fatto.** Due giochi Unreal del banco non servono a misurare String it verso
+l'italiano, perché l'italiano lo hanno già.
+
+- **SILENT HILL: Townfall** (E:, 71 GB, `pakchunk*-Windows.pak/.utoc`): la pagina
+  dice «Italiano: già presente» dalle lingue dello store (13 lingue). Non
+  avviato.
+- **When Sirens Fall Silent Playtest** (D:, UE5, IoStore, `pakchunk0_s1..s31`):
+  anche qui «Italiano: già presente», e il pulsante si ferma su un dialogo
+  «Traduci comunque». A prima vista sembrava sbagliato, perché nei `.pak` ci
+  sono solo `Localization/*/en/` del motore e dei plugin. Invece è giusto: lo
+  sviluppatore è italiano e il testo del gioco sta in un asset proprio,
+  `/Game/Localization/TextTranslated` (1,5 MB), con inglese e italiano uno
+  accanto all'altro in UTF-16 (5.023 stringhe UTF-16, 6.428 ASCII).
+  I 3.566 asset `Localization/en-US/*.uasset` NON sono testo: sono audio Bink
+  (`BINKA`, classe `SC_Dialogue`), cioè il doppiaggio.
+
+**Cosa ha fatto il pulsante con «Traduci comunque».** `unreal-locres` ha
+trovato un `Game.locres` con 1 voce, l'ha tradotta e ha scritto la tripletta
+`WhenSirensFallSilent_GameStringer_it_P.pak/.utoc/.ucas` più
+`GameStringer_LEGGIMI.txt`. Il riepilogo dice «1 stringhe scritte nei file del
+gioco (100% riuscito)»: il 100% è su ciò che ha estratto, non sul testo del
+gioco. Prima ha aperto tutti i 3.566 asset audio («UAsset magic non trovato…
+0 stringhe leggibili») e li ha copiati in `GameStringer/uasset_cache/`.
+
+**Ripristino.** «Ripristina file originali» toglie la tripletta, il LEGGIMI e
+`translation_session.json`. Confronto dimensione+data di tutti i file con lo
+snapshot: identici. Resta solo `GameStringer/uasset_cache/` (3.566 asset +
+`chunk_map.json`), fuori dalla cartella di contenuto del gioco.
+
+**Da sistemare (non fatto).**
+1. Un risultato con 1 stringa non è «100% riuscito»: va detto che il testo
+   del gioco non è stato trovato.
+2. La cache degli asset andrebbe tolta dal ripristino, o non creata quando
+   da un asset si leggono 0 stringhe.
+3. Un banco Unreal valido deve essere un gioco senza italiano.
+
+**Come rifarlo.** Snapshot dimensione+data (sono troppi GB per l'md5):
+`find . -type f -printf '%s %T@ %p\n' | sort -k3 > before.txt`, poi lo stesso
+dopo il ripristino e `diff`.
+
+## GameMaker — DELTARUNE demo: String it sceglie il modello sbagliato (13/12/2026)
+
+**Il fatto.** Il percorso rapido GameMaker (`execute_complete_workflow` →
+`gm_translate_batch` in `prediction_tool.rs`) si sceglie il modello Ollama da
+solo con `detect_ollama_model`. Cerca i prefissi `qwen3:`, `mistral`, `glm4`
+e `lfm2`, e se non ne trova nessuno prende il primo modello che non sia llava.
+Qui ha preso `qwen3.5:35b-a3b`: 23,7 GB, di cui solo 14 GB in memoria video,
+`qwen3.5:` non corrisponde a `qwen3:`. Risultato: circa **40 stringhe/min**,
+cioè ~2,5 ore per le 6.121 stringhe del capitolo 1. Galley House, con
+`gemma4:e4b` passato dal TS, andava a ~350/min.
+
+Il selettore giusto esiste già: `pick_best_translation_model` in
+`offline_translation.rs`, corretto il 03/08 dopo lo stesso errore su Foolish
+Mortals. `detect_ollama_model` non è mai stato allineato.
+
+**Altre cose viste nello stesso giro.**
+- Un giro di novembre aveva lasciato `lang/lang_ja_ch1.json` modificato con il
+  suo `.bak`. Il pulsante «Ripristina file originali» lo ha rimesso a posto:
+  dimensione 700.437 byte, data 15/11, `.bak` sparito.
+- Prima di partire il pulsante apre il dialogo «Analisi Predittiva — analisi
+  scaduta (662h fa)» e chiede di scegliere. È un clic in più dentro il clic
+  unico.
+- Si traduce solo il capitolo 1 (`lang_en_ch1.json`, 6.241 chiavi). Il
+  capitolo 2 non ha un `lang_en.json`: l'inglese sta in `data.win`.
+
+**Esito del giro (13/12/2026, 15:08 → 17:23).** String it ha scritto
+**2.946 stringhe su 6.121 (48%)** in 132,8 min e l'ha dichiarato lui stesso:
+«Traduzione incompleta: 2946 scritte su 6121, 3175 rimaste com'erano». Nel
+file `lang_ja_ch1.json` risultano 2.912 chiavi diverse dal giapponese
+originale e 358 uguali all'inglese (nomi e sigle). Sotto il 95% della soglia
+«regge»: **non passa**. Il motivo più probabile è il modello lento (sopra); la
+causa dello stop a metà non è stata letta nei log e va ricontrollata.
+
+**Schermo: non verificato.** Il gioco legge l'italiano solo se gira in
+giapponese (`global.lang`, scelta da `os_get_language`). Né la domanda iniziale
+(«start from Chapter 1?»), né la scelta capitolo, né il menu di gioco (ITEM /
+STAT / CELL) hanno una voce per la lingua: avviato dal pulsante «Gioca» il gioco
+resta in inglese e mostra «Kris, if you do not wake up, we will be late for
+school!». Il passo manca nel piano di String it: o forza la lingua, o dice
+all'utente come ottenerla. Da risolvere prima di poter contare DELTARUNE nel
+banco.
+
+**Ripristino: pulito.** «Ripristina file originali» ha riportato
+`lang_ja_ch1.json` allo stesso md5 dell'istantanea (`6222d634…`), con `.bak`
+sparito. Unica differenza: `steam_appid.txt` (7 byte), scritto dal pulsante
+«Gioca» al lancio, non da String it.
+
+**Per chi guida il gioco in automatico.** I tasti inviati in raffica
+(`Return` ripetuto) bastano per i dialoghi, ma i menu a cursore perdono i
+movimenti: serve un tasto tenuto premuto ~0,2 s per ogni passo.
+
+**Indagine del 13/12 (nessuna correzione ancora).** (1) Nel repo non c'è nessun
+passo che porti il gioco in giapponese: il kit di prova del 28/07 dice solo
+«imposta il giapponese», e l'unico interruttore noto è il debug
+`[C] Switch Language` dentro `data.win`, non raggiungibile da un utente.
+(2) Anche in giapponese l'italiano uscirebbe con caselle vuote sugli accenti:
+`fnt_ja_main`/`fnt_ja_small` non hanno lettere accentate (ADR-005); la scheda
+«Glifi GameMaker (data.win)» esiste ma il piano di String it non la usa per
+DELTARUNE. (3) Il perché delle 3.175 stringhe lasciate: dal codice sono due
+cause, risposta del modello incompleta e codici di controllo persi
+(`gm_codes_lost`, tenute in originale); il conteggio per causa finiva nel
+pannello, cancellato dal ripristino. Al prossimo giro va copiato prima di
+ripristinare.
+
+**Corretto (13/12/2026).** `detect_ollama_model` ora chiama
+`pick_best_translation_model` (hy-mt > translategemma > gemma4 > gemma3 >
+qwen3 > llama3; mai llava). Con i modelli installati qui sceglie l'hy-mt 7B
+invece del qwen3.5 35B. Compila (`cargo check`); velocità reale ancora da
+misurare con un giro.
