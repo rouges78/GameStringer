@@ -3161,7 +3161,7 @@ export default function GameDetailPage() {
           setAutoTranslateBusy(false); autoTranslateRunningRef.current = false;
           return;
         }
-        const gToastId = runToast.loading('Godot: lettura dei testi dal .pck...');
+        const gToastId = runToast.loading(t('gameDetail.loadingGodotRead'));
         try {
           const r = await runGodotTranslation({
             gamePath: game.installPath,
@@ -3169,7 +3169,7 @@ export default function GameDetailPage() {
             gameId: game.id || (game.appid ? String(game.appid) : undefined),
             onProgress: (p) => {
               if (p.phase === 'translate') { runToast.loading(`Godot: traduzione ${p.done}/${p.total}... (ripresa salvata)`, { id: gToastId }); gTracker.onProgress(p.done, p.total); }
-              else if (p.phase === 'apply') runToast.loading('Godot: scrittura nel .pck...', { id: gToastId });
+              else if (p.phase === 'apply') runToast.loading(t('gameDetail.loadingGodotApply'), { id: gToastId });
             },
           });
           await gTracker.done(r.applied, r.total);
@@ -3183,7 +3183,7 @@ export default function GameDetailPage() {
           // Un errore vero (gioco aperto, AI spenta) si mostra; solo l'assenza del
           // .translation inglese rimanda alla pagina dedicata.
           if (!String(e).includes('en.translation')) {
-            runToast.error('Godot: traduzione non riuscita', { id: gToastId, description: String(e).slice(0, 220) });
+            runToast.error(t('gameDetail.godotFailed'), { id: gToastId, description: String(e).slice(0, 220) });
             setAutoTranslateBusy(false);
             setAutoTranslateProgress('');
             autoTranslateRunningRef.current = false;
