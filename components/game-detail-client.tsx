@@ -41,6 +41,7 @@ import { StringItResultPanel } from '@/components/game-detail/string-it-result-p
 import { projectService } from '@/lib/services/translation-projects';
 import { gamePathKey } from '@/lib/game-path';
 import { runHendrixTranslation } from '@/lib/hendrix-translate';
+import { runGodotTranslation } from '@/lib/godot-translate';
 import { runRenpyTranslation } from '@/lib/renpy-translate';
 import { runDanganronpaTranslation, requestDanganronpaStop } from '@/lib/danganronpa-translate';
 import { BackendPicker } from '@/components/translation/backend-picker';
@@ -3140,12 +3141,55 @@ export default function GameDetailPage() {
       }
     }
 
-    // ── Godot → pagina dedicata (niente dirottamento silenzioso) ────────
-    // Come per RPG Maker classico: messaggio onesto + azione esplicita verso
-    // il Godot Translator (che ora si precompila via ?gamePath=).
+    // ── Godot ───────────────────────────────────────────────────────────
+    // 1) Se nel .pck c'è un *.en.translation: traduzione automatica, il .translation
+    //    italiano viene aggiunto in coda al .pck (godot_patcher.rs). 2) Altrimenti
+    //    pagina dedicata (niente dirottamento silenzioso) + discesa del piano.
     {
       const engG = currentEngine().toLowerCase();
       if (engineMatches(engG, 'godot')) {
+        const gTgt = (targetLang || language || 'it').toLowerCase();
+        const gTracker = startHeroTracking(progress, {
+          engineId: 'godot', engineLabel: 'Godot', gamePath: game.installPath,
+          gameId: game.id || game.appid?.toString() || gameId, gameName: game.name || game.title,
+          gameImage: game.headerImage || game.coverUrl, sourceLang: 'en', targetLang: gTgt,
+          opTitle: t('heroJob.jobTitle').replace('{name}', game.name || game.title || 'Godot'),
+          opDesc: t('heroJob.jobDescBg').replace('{engine}', 'Godot'),
+        });
+        if (!gTracker) {
+          runToast.info(t('heroJob.alreadyRunning'));
+          setAutoTranslateBusy(false); autoTranslateRunningRef.current = false;
+          return;
+        }
+        const gToastId = runToast.loading('Godot: lettura dei testi dal .pck...');
+        try {
+          const r = await runGodotTranslation({
+            gamePath: game.installPath,
+            targetLang: gTgt,
+            gameId: game.id || (game.appid ? String(game.appid) : undefined),
+            onProgress: (p) => {
+              if (p.phase === 'translate') { runToast.loading(`Godot: traduzione ${p.done}/${p.total}... (ripresa salvata)`, { id: gToastId }); gTracker.onProgress(p.done, p.total); }
+              else if (p.phase === 'apply') runToast.loading('Godot: scrittura nel .pck...', { id: gToastId });
+            },
+          });
+          await gTracker.done(r.applied, r.total);
+          runToast.success(`Tradotto: ${r.applied}/${r.total} stringhe. Rilancia il gioco.`, { id: gToastId });
+          setAutoTranslateBusy(false);
+          setAutoTranslateProgress('');
+          autoTranslateRunningRef.current = false;
+          return;
+        } catch (e) {
+          await gTracker.fail(e);
+          // Un errore vero (gioco aperto, AI spenta) si mostra; solo l'assenza del
+          // .translation inglese rimanda alla pagina dedicata.
+          if (!String(e).includes('en.translation')) {
+            runToast.error('Godot: traduzione non riuscita', { id: gToastId, description: String(e).slice(0, 220) });
+            setAutoTranslateBusy(false);
+            setAutoTranslateProgress('');
+            autoTranslateRunningRef.current = false;
+            return;
+          }
+        }
         const godotUrl = `/godot-translator?gamePath=${encodeURIComponent(game.installPath)}&gameName=${encodeURIComponent(game.title || game.name || '')}`;
         setAutoTranslateActive(true);
         setAutoTranslateError(t('heroJob.godotRouteMsg'));
@@ -3154,6 +3198,10 @@ export default function GameDetailPage() {
           description: t('gameDetail.godotBridgeDesc'),
           action: { label: t('gameDetail.openGodotTranslator'), onClick: () => router.push(godotUrl) },
         });
+        // Il primo metodo del piano (godot-pck) è una pagina e non parte da solo:
+        // il pulsante scende al successivo, l'aggancio a runtime (e da lì l'OCR),
+        // invece di fermarsi (Galley House, 13/12/2026).
+        void tryRuntimeFallback('failure', { injected: 0 });
         setAutoTranslateBusy(false);
         setAutoTranslateProgress('');
         autoTranslateRunningRef.current = false;

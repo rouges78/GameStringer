@@ -3411,3 +3411,77 @@ gioco resiste:
    lento». I numeri sopravvivono, le impressioni no.
 4. Se hai sbagliato strada prima di trovarla, scrivi anche quella: la trappola
    evitata vale quanto il metodo trovato.
+
+---
+
+## Hendrix Localization — Look Outside: cosa NON va tradotto nel CSV (13/12/2026)
+
+`game_messages.csv` non contiene solo testo da leggere. Tre cose rompono il gioco
+se tradotte; tutte e tre trovate su Look Outside (appid 3373660), provando il
+gioco dopo ogni String it.
+
+1. **Nomi di file** (`Titlescreen.png`, `.ogg`, `.json`…). Tradotto in
+   «TitoliSchermo.png», il gioco non trova l'immagine e non arriva al titolo
+   («Failed to load img/titles1/TitoliSchermo.png»). `isAssetFileName` in
+   `lib/hendrix-translate.ts`: la riga resta vuota e il gioco usa l'inglese.
+2. **Chiavi di variabile** (contesto con `VAR`, testo = un solo identificatore:
+   `gamemode`, `DoorKnock_Strong`). Il gioco le confronta come stringhe:
+   «gamemode» → «modalità di gioco» e la lista delle modalità usciva vuota
+   (Map005 evento 2, variabile 69). `is_variable_key` in
+   `src-tauri/src/commands/hendrix_csv_patcher.rs` le salta in estrazione e
+   in applicazione. Le frasi nelle stesse righe VAR («Game Mode : ») si traducono.
+3. **Output del traduttore con escape spuri**: «\C[10]Cursed Mode» tornò come
+   «\[\\C[10]\]» e passava il controllo dei codici perché «\C[10]» c'era ancora.
+   `hasStrayEscapes`: scartato, la riga resta inglese (retry a ogni run).
+
+**Riapplicare.** `apply_hendrix_translations` leggeva il CSV già tradotto e i valori
+vecchi sopravvivevano a un nuovo run. Ora parte da `{csv}.gsbak` quando esiste.
+
+**Fuori dal CSV.** «Quit Game» del menu titolo è scritto in
+`js/plugins/bunchastuff.js`: resta inglese.
+
+**Misure.** CSV 24.013 righe, 21.583 con `it`; vuote: marcatori di mappa
+(`-MAP…-`), righe di soli codici, variabili/file. Restore verificato: md5 di tutti
+i 4.282 file identico allo snapshot, salvo `debug.log`, `save/config.rmmzsave`
+(impostazioni del gioco) e il checkpoint `.gsprogress_it.json` lasciato apposta.
+
+---
+
+## Godot — The Incident at Galley House: l'italiano entra nel `.pck` (13/12/2026)
+
+**Il metodo giusto per Godot con un `*.en.translation`.** Il testo del gioco sta
+in `text/galley.{en,de,fr,jp,zhcn}.translation` dentro `galleyhouse.pck`
+(Godot 4.6, pack v3, non criptato). Si traduce l'inglese e lo si mette al posto
+dell'inglese: nessuna voce da aggiungere al menu lingue.
+
+**Cosa NON funziona.**
+- `runtime-hook` (`gs-hook`): è provato solo su Unreal (`FText::ToString`) e sulla
+  cattura GDI; Godot disegna col suo renderer. Dichiarava «attivo» e non
+  traduceva nulla (il menu restava inglese).
+- Un `.pck` di override accanto all'exe (`create_godot_translation_pck`): questo
+  binario è compilato senza path override (`--main-pack … compiled without support
+  for path overrides`), quindi non lo carica. L'override resta valido solo se un
+  Godot lo supporta: qui no.
+
+**Formato `.translation`.** RSRC, classe `Translation`, proprietà `messages` =
+Dictionary `[contesto, msgid] → [testo, plurali…]`; ogni stringa è tag u32
+(0x2C), lunghezza u32 con NUL, byte, NUL. Si riscrive solo il corpo di
+`messages`; header e coda restano identici (riscrittura senza traduzioni =
+identica byte per byte sul file vero, 4.256 voci). Codice: `godot_patcher.rs`
+(`parse_translation`, `build_translation`).
+
+**Scrittura nel `.pck` senza riscrivere 1,8 GB.** Il file nuovo e una directory
+nuova si AGGIUNGONO in coda; si cambia solo `dir_offset` (u64 a offset 32).
+Finché quel campo non cambia il file è quello di prima. Ripristino: rimettere il
+vecchio `dir_offset` e troncare alla lunghezza originale
+(`galleyhouse.pck.gsbak.json`). Misurato: +1,6 MB; dopo il ripristino md5 identico
+allo snapshot (`35cc59bc…`). Il gioco va chiuso (il file è aperto).
+
+**Esito.** 3.804 stringhe uniche, ~11 min con Ollama locale; il menu mostra
+«Prosegui / Gioco Nuovo / Impostazioni / Crediti / Fine Partita». Restano in
+inglese le immagini con testo (titolo, `localized-textures-*`) e i dati in
+`.dbjson` (suggerimenti, crediti): non toccati.
+
+**Nel codice.** `lib/godot-translate.ts` (checkpoint come Hendrix, controllo dei
+tag BBCode/`%s`/`{var}`), ramo Godot in `components/game-detail-client.tsx`,
+ripristino in `string_it_restore.rs` (`scan_godot_pck`).

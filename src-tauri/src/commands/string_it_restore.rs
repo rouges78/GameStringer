@@ -25,6 +25,7 @@ const M_DANGANRONPA: &str = "danganronpa";
 const M_HENDRIX: &str = "hendrix";
 const M_GAMEMAKER: &str = "gamemaker";
 const M_WORKFLOW: &str = "generic-workflow";
+const M_GODOT_PCK: &str = "godot-pck";
 
 /// Cartella dei backup di `file_manager::save_file_with_backup`.
 const FILE_MANAGER_BACKUPS: &str = ".gamestringer_backups";
@@ -84,6 +85,9 @@ enum Op {
     DirBack { backup_dir: PathBuf, target_dir: PathBuf },
     UnityStatic,
     UnrealPaks,
+    /// godot_patcher.rs: traduzione aggiunta in coda al .pck; si rimette il vecchio
+    /// dir_offset e si tronca (nessun backup da 1,8 GB: ne basta il `.gsbak.json`).
+    GodotPck { pck: PathBuf },
     Visionaire { backup: PathBuf },
     Tyrano { backup: PathBuf },
     /// Sposta un nostro file di lavoro FUORI dal gioco (in AppData), senza
@@ -267,6 +271,20 @@ fn scan_tree(game_dir: &Path, scan: &mut Scan) {
 
 /// danganronpa_patcher.rs:5444 — `<wad>.wad.gsbackup` accanto al WAD, fatto
 /// una volta sola prima del rebuild; `.wad.gsnew` è il suo file temporaneo.
+/// godot_patcher.rs: `<gioco>.pck` + `<gioco>.pck.gsbak.json`.
+fn scan_godot_pck(game_dir: &Path, scan: &mut Scan) {
+    for e in fs::read_dir(game_dir).into_iter().flatten().flatten() {
+        let p = e.path();
+        let name = file_name(&p);
+        if !name.to_ascii_lowercase().ends_with(".pck") || !p.is_file() {
+            continue;
+        }
+        if game_dir.join(format!("{}.gsbak.json", name)).is_file() {
+            scan.items.push(Item { method: M_GODOT_PCK, label: name, op: Op::GodotPck { pck: p } });
+        }
+    }
+}
+
 fn scan_danganronpa(game_dir: &Path, scan: &mut Scan) {
     for e in fs::read_dir(game_dir).into_iter().flatten().flatten() {
         let p = e.path();
@@ -613,6 +631,7 @@ fn scan(game_dir: &Path, data_root: Option<&Path>) -> Scan {
     scan_tree(game_dir, &mut s); // rpgmaker, visionaire, hendrix
     scan_tyrano(game_dir, data_root, &mut s);
     scan_danganronpa(game_dir, &mut s);
+    scan_godot_pck(game_dir, &mut s);
     scan_gamemaker(game_dir, &mut s);
     scan_workflow(game_dir, data_root, &mut s);
     s
@@ -676,6 +695,7 @@ fn execute(game_dir: &Path, op: &Op) -> Result<(), String> {
             }
             Ok(())
         }
+        Op::GodotPck { pck } => super::godot_patcher::restore_pck_tail(pck).map(|_| ()),
         Op::UnityStatic => super::unity_static::restore(game_dir).map(|_| ()),
         Op::UnrealPaks => {
             tauri::async_runtime::block_on(super::unreal_localization::remove_unreal_translation(game_path)).map(|_| ())
@@ -945,6 +965,23 @@ mod tests {
         assert!(r.errors.is_empty(), "{:?}", r.errors);
         assert_eq!(fs::read(&vis).unwrap(), b"original");
         assert!(probe(g.path(), None).restorable.is_empty());
+    }
+
+    #[test]
+    fn string_it_restore_godot_pck_truncates_back_to_the_original() {
+        let g = tempfile::tempdir().unwrap();
+        let root = g.path();
+        let original = super::super::godot_patcher::test_pck_bytes();
+        let pck = root.join("game.pck");
+        write(&pck, &original);
+        assert!(probe(root, None).restorable.is_empty());
+        super::super::godot_patcher::test_patch_pck(&pck);
+        assert_ne!(fs::read(&pck).unwrap(), original);
+        assert_eq!(methods(&probe(root, None)), vec![M_GODOT_PCK]);
+        let r = restore_all(root, None);
+        assert!(r.errors.is_empty(), "{:?}", r.errors);
+        assert_eq!(fs::read(&pck).unwrap(), original);
+        assert!(probe(root, None).restorable.is_empty());
     }
 
     #[test]

@@ -685,6 +685,9 @@ fn main() {
             commands::godot_patcher::extract_godot_pck,
             commands::godot_patcher::create_godot_translation_pck,
             commands::godot_patcher::remove_godot_translation,
+            commands::godot_patcher::extract_godot_translation_strings,
+            commands::godot_patcher::apply_godot_translation,
+            commands::godot_patcher::restore_godot_pck,
 
             // GameMaker data.win patcher
             commands::gamemaker_patcher::gm_scan_data_win,

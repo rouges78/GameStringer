@@ -810,6 +810,503 @@ pub async fn remove_godot_translation(game_path: String) -> Result<String, Strin
 }
 
 // ═══════════════════════════════════════════════════════════════════
+// .translation (RSRC "Translation", Godot 4.x) — lettura, riscrittura
+// ═══════════════════════════════════════════════════════════════════
+//
+// Misurato su The Incident at Galley House (Godot 4.6, 13/12/2026): il testo del
+// gioco sta in `text/galley.<lingua>.translation`, una risorsa binaria RSRC di
+// classe `Translation` con la proprietà `messages`, un Dictionary
+//   chiave = Array[contesto, msgid]   →   valore = Array[testo, (plurali…)]
+// con ogni stringa codificata come: tag u32, lunghezza u32 (compreso il NUL), byte, NUL.
+// L'header del file non cambia con il contenuto (la tabella delle risorse punta
+// all'inizio del corpo, che resta dov'è): si riscrive solo il corpo della
+// proprietà `messages` e si copia il resto byte per byte.
+
+const RSRC_VARIANT_DICTIONARY: u32 = 26;
+const RSRC_VARIANT_ARRAY: u32 = 30;
+
+struct TranslationEntry {
+    context: String,
+    key: String,
+    values: Vec<String>,
+}
+
+struct TranslationDoc {
+    /// Byte dall'inizio del file fino al conteggio del dizionario compreso.
+    head: Vec<u8>,
+    entries: Vec<TranslationEntry>,
+    /// Tutto ciò che segue l'ultima voce del dizionario (locale, coda RSRC).
+    tail: Vec<u8>,
+    str_tag: u32,
+}
+
+fn rsrc_string(data: &[u8], pos: &mut usize) -> Result<String, String> {
+    let len = read_u32(data, pos)? as usize;
+    if len == 0 || *pos + len > data.len() {
+        return Err(format!("stringa RSRC non valida a {}", *pos));
+    }
+    let raw = &data[*pos..*pos + len];
+    *pos += len;
+    Ok(String::from_utf8_lossy(raw).trim_end_matches('\0').to_string())
+}
+
+fn rsrc_variant_string(data: &[u8], pos: &mut usize, tag: &mut Option<u32>) -> Result<String, String> {
+    let t = read_u32(data, pos)?;
+    match tag {
+        Some(expected) if *expected != t => {
+            return Err(format!("tag di stringa inatteso 0x{:X} (atteso 0x{:X}) a {}", t, expected, *pos - 4));
+        }
+        None => {
+            if t == RSRC_VARIANT_ARRAY || t == RSRC_VARIANT_DICTIONARY || t <= 4 {
+                return Err(format!("0x{:X} a {} non è una stringa", t, *pos - 4));
+            }
+            *tag = Some(t);
+        }
+        _ => {}
+    }
+    rsrc_string(data, pos)
+}
+
+fn parse_translation(data: &[u8]) -> Result<TranslationDoc, String> {
+    if data.len() < 4 || &data[0..4] != b"RSRC" {
+        return Err("non è una risorsa RSRC (manca la firma)".into());
+    }
+    let mut pos = 4usize;
+    let _big_endian = read_u32(data, &mut pos)?;
+    let _real64 = read_u32(data, &mut pos)?;
+    let _major = read_u32(data, &mut pos)?;
+    let _minor = read_u32(data, &mut pos)?;
+    let format = read_u32(data, &mut pos)?;
+    if format < 3 {
+        return Err(format!("formato RSRC {} non supportato", format));
+    }
+    let class_name = rsrc_string(data, &mut pos)?;
+    if class_name != "Translation" {
+        return Err(format!("classe «{}»: serve una Translation non compressa", class_name));
+    }
+    let _importmd = read_u64(data, &mut pos)?;
+    let flags = read_u32(data, &mut pos)?;
+    let _uid = read_u64(data, &mut pos)?;
+    if flags & 8 != 0 {
+        rsrc_string(data, &mut pos)?; // script class
+    }
+    for _ in 0..11 {
+        read_u32(data, &mut pos)?;
+    }
+    let n_strings = read_u32(data, &mut pos)? as usize;
+    let mut names: Vec<String> = Vec::with_capacity(n_strings);
+    for _ in 0..n_strings {
+        names.push(rsrc_string(data, &mut pos)?);
+    }
+    let n_ext = read_u32(data, &mut pos)?;
+    if n_ext != 0 {
+        return Err(format!("{} risorse esterne: layout non previsto", n_ext));
+    }
+    let n_int = read_u32(data, &mut pos)?;
+    if n_int != 1 {
+        return Err(format!("{} risorse interne: layout non previsto", n_int));
+    }
+    rsrc_string(data, &mut pos)?; // path locale
+    let body = read_u64(data, &mut pos)? as usize;
+
+    let mut pos = body;
+    let body_class = rsrc_string(data, &mut pos)?;
+    if body_class != "Translation" {
+        return Err(format!("corpo di classe «{}»", body_class));
+    }
+    let _n_props = read_u32(data, &mut pos)?;
+    let name_idx = read_u32(data, &mut pos)? as usize;
+    if names.get(name_idx).map(|s| s.as_str()) != Some("messages") {
+        return Err("la prima proprietà non è «messages»".into());
+    }
+    if read_u32(data, &mut pos)? != RSRC_VARIANT_DICTIONARY {
+        return Err("«messages» non è un Dictionary".into());
+    }
+    let count_raw = read_u32(data, &mut pos)?;
+    let count = (count_raw & 0x7FFF_FFFF) as usize;
+    let head = data[..pos].to_vec();
+
+    let mut tag: Option<u32> = None;
+    let mut entries = Vec::with_capacity(count);
+    for _ in 0..count {
+        if read_u32(data, &mut pos)? != RSRC_VARIANT_ARRAY {
+            return Err(format!("chiave non Array a {}", pos - 4));
+        }
+        if read_u32(data, &mut pos)? != 2 {
+            return Err(format!("la chiave non è [contesto, msgid] a {}", pos - 4));
+        }
+        let context = rsrc_variant_string(data, &mut pos, &mut tag)?;
+        let key = rsrc_variant_string(data, &mut pos, &mut tag)?;
+        if read_u32(data, &mut pos)? != RSRC_VARIANT_ARRAY {
+            return Err(format!("valore non Array a {}", pos - 4));
+        }
+        let n_vals = read_u32(data, &mut pos)? as usize;
+        if n_vals > 64 {
+            return Err(format!("{} forme plurali: dato sospetto", n_vals));
+        }
+        let mut values = Vec::with_capacity(n_vals);
+        for _ in 0..n_vals {
+            values.push(rsrc_variant_string(data, &mut pos, &mut tag)?);
+        }
+        entries.push(TranslationEntry { context, key, values });
+    }
+    Ok(TranslationDoc {
+        head,
+        entries,
+        tail: data[pos..].to_vec(),
+        str_tag: tag.unwrap_or(0x2C),
+    })
+}
+
+fn push_rsrc_string(buf: &mut Vec<u8>, tag: u32, s: &str) {
+    write_u32_le(buf, tag);
+    write_u32_le(buf, s.len() as u32 + 1);
+    buf.extend_from_slice(s.as_bytes());
+    buf.push(0);
+}
+
+/// Riscrive il file sostituendo ogni testo presente in `map` (chiave = testo originale).
+fn build_translation(doc: &TranslationDoc, map: &HashMap<String, String>) -> Vec<u8> {
+    let mut out = doc.head.clone();
+    for e in &doc.entries {
+        write_u32_le(&mut out, RSRC_VARIANT_ARRAY);
+        write_u32_le(&mut out, 2);
+        push_rsrc_string(&mut out, doc.str_tag, &e.context);
+        push_rsrc_string(&mut out, doc.str_tag, &e.key);
+        write_u32_le(&mut out, RSRC_VARIANT_ARRAY);
+        write_u32_le(&mut out, e.values.len() as u32);
+        for v in &e.values {
+            push_rsrc_string(&mut out, doc.str_tag, map.get(v).map(|s| s.as_str()).unwrap_or(v));
+        }
+    }
+    out.extend_from_slice(&doc.tail);
+    out
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// PCK IN PLACE — nuova versione di un file aggiunta IN CODA
+// ═══════════════════════════════════════════════════════════════════
+//
+// I Godot compilati senza path override (Galley House: «--main-pack … compiled
+// without support for path overrides») non caricano un .pck accanto all'exe, quindi
+// l'override di `create_godot_translation_pck` non vale. Resta il pck del gioco.
+// Per non riscrivere 1,8 GB: i dati nuovi e una directory nuova vengono AGGIUNTI in
+// coda, e si cambia un solo campo dell'header (dir_offset, 8 byte). La vecchia
+// directory resta dov'è: finché il campo non cambia, il file è quello di prima.
+// Ripristino = rimettere il vecchio dir_offset e troncare alla lunghezza originale.
+
+const PCK_DIR_OFFSET_FIELD: u64 = 32; // v3: magic,ver,maj,min,patch,flags(4),file_base(8) → dir_offset
+
+#[derive(Debug, Serialize, Deserialize)]
+struct PckPatchMeta {
+    original_len: u64,
+    original_dir_offset: u64,
+}
+
+struct RawPckEntry {
+    path_raw: Vec<u8>,
+    offset: u64,
+    size: u64,
+    md5: [u8; 16],
+    flags: u32,
+}
+
+struct PckLayout {
+    files_base: u64,
+    dir_offset: u64,
+    entries: Vec<RawPckEntry>,
+}
+
+fn pck_meta_path(pck: &Path) -> PathBuf {
+    let mut s = pck.as_os_str().to_owned();
+    s.push(".gsbak.json");
+    PathBuf::from(s)
+}
+
+fn read_pck_layout(file: &mut fs::File) -> Result<PckLayout, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut head = [0u8; 40];
+    file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+    file.read_exact(&mut head).map_err(|e| format!("header PCK: {}", e))?;
+    let mut p = 0usize;
+    if read_u32(&head, &mut p)? != PCK_MAGIC {
+        return Err("il PCK non inizia con la firma GDPC (embedded nell'exe? non supportato qui)".into());
+    }
+    let version = read_u32(&head, &mut p)?;
+    if version != 3 {
+        return Err(format!("PCK versione {}: la patch in coda è provata solo sulla v3 (Godot 4.4+)", version));
+    }
+    p += 12; // major, minor, patch
+    let flags = read_u32(&head, &mut p)?;
+    if flags & PACK_DIR_ENCRYPTED != 0 {
+        return Err("PCK con directory criptata: non supportato".into());
+    }
+    let files_base = read_u64(&head, &mut p)?;
+    let dir_offset = read_u64(&head, &mut p)?;
+
+    file.seek(SeekFrom::Start(dir_offset)).map_err(|e| e.to_string())?;
+    let mut dir = Vec::new();
+    file.read_to_end(&mut dir).map_err(|e| e.to_string())?;
+    let mut q = 0usize;
+    let count = read_u32(&dir, &mut q)?;
+    if count > 500_000 {
+        return Err(format!("troppi file nel PCK: {}", count));
+    }
+    let mut entries = Vec::with_capacity(count as usize);
+    for _ in 0..count {
+        let len = read_u32(&dir, &mut q)? as usize;
+        if q + len > dir.len() {
+            return Err("directory PCK troncata".into());
+        }
+        let path_raw = dir[q..q + len].to_vec();
+        q += len;
+        let offset = read_u64(&dir, &mut q)?;
+        let size = read_u64(&dir, &mut q)?;
+        if q + 16 > dir.len() {
+            return Err("directory PCK troncata (md5)".into());
+        }
+        let mut md5 = [0u8; 16];
+        md5.copy_from_slice(&dir[q..q + 16]);
+        q += 16;
+        let eflags = read_u32(&dir, &mut q)?;
+        entries.push(RawPckEntry { path_raw, offset, size, md5, flags: eflags });
+    }
+    Ok(PckLayout { files_base, dir_offset, entries })
+}
+
+fn pck_entry_path(e: &RawPckEntry) -> String {
+    String::from_utf8_lossy(&e.path_raw).trim_end_matches('\0').to_string()
+}
+
+fn read_pck_entry(file: &mut fs::File, layout: &PckLayout, path: &str) -> Result<Vec<u8>, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let e = layout.entries.iter().find(|e| pck_entry_path(e) == path)
+        .ok_or_else(|| format!("{} non è nel PCK", path))?;
+    file.seek(SeekFrom::Start(layout.files_base + e.offset)).map_err(|e| e.to_string())?;
+    let mut buf = vec![0u8; e.size as usize];
+    file.read_exact(&mut buf).map_err(|e| format!("lettura {}: {}", path, e))?;
+    Ok(buf)
+}
+
+/// Aggiunge in coda `replacements` (path_in_pck → byte) e commuta la directory.
+fn patch_pck_tail(pck: &Path, replacements: &[(String, Vec<u8>)]) -> Result<(), String> {
+    use std::io::{Seek, SeekFrom, Write};
+    let meta_path = pck_meta_path(pck);
+    if meta_path.exists() {
+        return Err("il PCK è già patchato: ripristina prima l'originale".into());
+    }
+    let mut file = fs::OpenOptions::new().read(true).write(true).open(pck)
+        .map_err(|e| format!("apertura PCK ({}): chiudi il gioco e riprova", e))?;
+    let original_len = file.metadata().map_err(|e| e.to_string())?.len();
+    let mut layout = read_pck_layout(&mut file)?;
+
+    // Il ripristino deve esistere PRIMA di toccare il file.
+    let meta = PckPatchMeta { original_len, original_dir_offset: layout.dir_offset };
+    fs::write(&meta_path, serde_json::to_vec_pretty(&meta).map_err(|e| e.to_string())?)
+        .map_err(|e| format!("scrittura {}: {}", meta_path.display(), e))?;
+
+    let result: Result<(), String> = (|| {
+        let mut pos = original_len;
+        file.seek(SeekFrom::Start(pos)).map_err(|e| e.to_string())?;
+        let pad = (32 - pos % 32) % 32;
+        file.write_all(&vec![0u8; pad as usize]).map_err(|e| e.to_string())?;
+        pos += pad;
+        for (path, bytes) in replacements {
+            let rel = pos - layout.files_base;
+            file.write_all(bytes).map_err(|e| e.to_string())?;
+            let pad = (32 - (bytes.len() as u64) % 32) % 32;
+            file.write_all(&vec![0u8; pad as usize]).map_err(|e| e.to_string())?;
+            pos += bytes.len() as u64 + pad;
+            let md5 = md5::compute(bytes).0;
+            if let Some(e) = layout.entries.iter_mut().find(|e| pck_entry_path(e) == *path) {
+                e.offset = rel;
+                e.size = bytes.len() as u64;
+                e.md5 = md5;
+            } else {
+                let mut pb = path.as_bytes().to_vec();
+                while pb.len() % 4 != 0 { pb.push(0); }
+                layout.entries.push(RawPckEntry { path_raw: pb, offset: rel, size: bytes.len() as u64, md5, flags: 0 });
+            }
+        }
+        let new_dir_offset = pos;
+        let mut dir: Vec<u8> = Vec::new();
+        write_u32_le(&mut dir, layout.entries.len() as u32);
+        for e in &layout.entries {
+            write_u32_le(&mut dir, e.path_raw.len() as u32);
+            dir.extend_from_slice(&e.path_raw);
+            write_u64_le(&mut dir, e.offset);
+            write_u64_le(&mut dir, e.size);
+            dir.extend_from_slice(&e.md5);
+            write_u32_le(&mut dir, e.flags);
+        }
+        file.write_all(&dir).map_err(|e| e.to_string())?;
+        file.sync_all().map_err(|e| e.to_string())?;
+        // Commit: finché questo campo non cambia, il file resta quello originale.
+        file.seek(SeekFrom::Start(PCK_DIR_OFFSET_FIELD)).map_err(|e| e.to_string())?;
+        file.write_all(&new_dir_offset.to_le_bytes()).map_err(|e| e.to_string())?;
+        file.sync_all().map_err(|e| e.to_string())?;
+        Ok(())
+    })();
+    if let Err(e) = result {
+        // Rientra subito: dir_offset non è stato toccato (o lo rimettiamo), si tronca.
+        let _ = file.seek(SeekFrom::Start(PCK_DIR_OFFSET_FIELD));
+        let _ = file.write_all(&meta.original_dir_offset.to_le_bytes());
+        let _ = file.set_len(original_len);
+        let _ = fs::remove_file(&meta_path);
+        return Err(e);
+    }
+    Ok(())
+}
+
+/// Riporta il PCK allo stato originale. Ok(false) se non c'era nulla da ripristinare.
+pub(crate) fn restore_pck_tail(pck: &Path) -> Result<bool, String> {
+    use std::io::{Seek, SeekFrom, Write};
+    let meta_path = pck_meta_path(pck);
+    if !meta_path.exists() {
+        return Ok(false);
+    }
+    let meta: PckPatchMeta = serde_json::from_slice(&fs::read(&meta_path).map_err(|e| e.to_string())?)
+        .map_err(|e| format!("{} illeggibile: {}", meta_path.display(), e))?;
+    let mut file = fs::OpenOptions::new().read(true).write(true).open(pck)
+        .map_err(|e| format!("apertura PCK ({}): chiudi il gioco e riprova", e))?;
+    let len = file.metadata().map_err(|e| e.to_string())?.len();
+    if len < meta.original_len {
+        return Err(format!("il PCK ({} byte) è più corto dell'originale ({}): non lo tocco", len, meta.original_len));
+    }
+    file.seek(SeekFrom::Start(PCK_DIR_OFFSET_FIELD)).map_err(|e| e.to_string())?;
+    file.write_all(&meta.original_dir_offset.to_le_bytes()).map_err(|e| e.to_string())?;
+    file.set_len(meta.original_len).map_err(|e| e.to_string())?;
+    file.sync_all().map_err(|e| e.to_string())?;
+    drop(file);
+    fs::remove_file(&meta_path).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+/// Per i test di string_it_restore: un pck minimale e la sua patch in coda.
+#[cfg(test)]
+pub(crate) fn test_pck_bytes() -> Vec<u8> {
+    create_pck(&[("res://text/galley.en.translation", b"RSRC-fake"), ("res://other.bin", &[7u8; 100])], 4, 6, 0)
+}
+
+#[cfg(test)]
+pub(crate) fn test_patch_pck(pck: &Path) {
+    patch_pck_tail(pck, &[("res://text/galley.en.translation".to_string(), b"nuovo".to_vec())]).unwrap();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// COMANDI: estrazione e applicazione del .translation inglese
+// ═══════════════════════════════════════════════════════════════════
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct GodotTranslationStrings {
+    pub pck_path: String,
+    pub path_in_pck: String,
+    /// Testi unici (tutte le forme plurali), nell'ordine del file.
+    pub strings: Vec<String>,
+    pub messages: usize,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct GodotTranslationApplied {
+    pub path_in_pck: String,
+    pub translated: usize,
+    pub total: usize,
+}
+
+fn find_game_pck(game_path: &str) -> Result<PathBuf, String> {
+    let dir = Path::new(game_path);
+    let mut best: Option<(u64, PathBuf)> = None;
+    for e in fs::read_dir(dir).map_err(|e| format!("{}: {}", game_path, e))?.flatten() {
+        let p = e.path();
+        if p.extension().and_then(|x| x.to_str()).map(|x| x.eq_ignore_ascii_case("pck")) != Some(true) {
+            continue;
+        }
+        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_lowercase();
+        if name.starts_with("gamestringer") {
+            continue;
+        }
+        let len = e.metadata().map(|m| m.len()).unwrap_or(0);
+        if best.as_ref().map(|(l, _)| len > *l).unwrap_or(true) {
+            best = Some((len, p));
+        }
+    }
+    best.map(|(_, p)| p).ok_or_else(|| "nessun .pck nella cartella del gioco".to_string())
+}
+
+/// Il .translation inglese da tradurre: il più grande tra `*.en.translation`.
+fn find_english_translation(layout: &PckLayout) -> Result<String, String> {
+    layout.entries.iter()
+        .filter(|e| pck_entry_path(e).to_lowercase().ends_with(".en.translation"))
+        .max_by_key(|e| e.size)
+        .map(pck_entry_path)
+        .ok_or_else(|| "nel PCK non c'è nessun *.en.translation".to_string())
+}
+
+fn open_pristine_translation(game_path: &str) -> Result<(PathBuf, String, TranslationDoc), String> {
+    let pck = find_game_pck(game_path)?;
+    // Si legge sempre dal PCK originale: se è già patchato lo si ripristina prima.
+    restore_pck_tail(&pck)?;
+    let mut file = fs::File::open(&pck).map_err(|e| format!("{}: {}", pck.display(), e))?;
+    let layout = read_pck_layout(&mut file)?;
+    let path_in_pck = find_english_translation(&layout)?;
+    let bytes = read_pck_entry(&mut file, &layout, &path_in_pck)?;
+    let doc = parse_translation(&bytes).map_err(|e| format!("{}: {}", path_in_pck, e))?;
+    Ok((pck, path_in_pck, doc))
+}
+
+/// Estrae i testi inglesi del gioco (per tradurli).
+#[tauri::command]
+pub async fn extract_godot_translation_strings(game_path: String) -> Result<GodotTranslationStrings, String> {
+    let (pck, path_in_pck, doc) = open_pristine_translation(&game_path)?;
+    let mut seen = std::collections::HashSet::new();
+    let mut strings = Vec::new();
+    for e in &doc.entries {
+        for v in &e.values {
+            if !v.trim().is_empty() && seen.insert(v.clone()) {
+                strings.push(v.clone());
+            }
+        }
+    }
+    Ok(GodotTranslationStrings {
+        pck_path: pck.to_string_lossy().to_string(),
+        path_in_pck,
+        strings,
+        messages: doc.entries.len(),
+    })
+}
+
+/// Scrive nel PCK il .translation tradotto al posto di quello inglese.
+#[tauri::command]
+pub async fn apply_godot_translation(
+    game_path: String,
+    translations: HashMap<String, String>,
+) -> Result<GodotTranslationApplied, String> {
+    let (pck, path_in_pck, doc) = open_pristine_translation(&game_path)?;
+    let mut translated = 0usize;
+    let mut total = 0usize;
+    for e in &doc.entries {
+        for v in &e.values {
+            if v.trim().is_empty() { continue; }
+            total += 1;
+            if translations.contains_key(v) { translated += 1; }
+        }
+    }
+    if translated == 0 {
+        return Err("nessuna traduzione da applicare".into());
+    }
+    let bytes = build_translation(&doc, &translations);
+    patch_pck_tail(&pck, &[(path_in_pck.clone(), bytes)])?;
+    Ok(GodotTranslationApplied { path_in_pck, translated, total })
+}
+
+/// Ripristina il PCK originale (annulla `apply_godot_translation`).
+#[tauri::command]
+pub async fn restore_godot_pck(game_path: String) -> Result<bool, String> {
+    let pck = find_game_pck(&game_path)?;
+    restore_pck_tail(&pck)
+}
+
+// ═══════════════════════════════════════════════════════════════════
 // TESTS
 // ═══════════════════════════════════════════════════════════════════
 
@@ -1314,5 +1811,145 @@ mod tests {
                 entry.path, entry.offset
             );
         }
+    }
+
+    // ── .translation e patch in coda ────────────────────────────
+
+    fn rs(buf: &mut Vec<u8>, s: &str) {
+        write_u32_le(buf, s.len() as u32 + 1);
+        buf.extend_from_slice(s.as_bytes());
+        buf.push(0);
+    }
+
+    /// Un .translation sintetico con lo stesso layout di Galley House (Godot 4.6).
+    fn make_translation(entries: &[(&str, &str, &[&str])]) -> Vec<u8> {
+        let mut b: Vec<u8> = b"RSRC".to_vec();
+        for v in [0u32, 0, 4, 6, 6] { write_u32_le(&mut b, v); }
+        rs(&mut b, "Translation");
+        write_u64_le(&mut b, 0);
+        write_u32_le(&mut b, 3);
+        write_u64_le(&mut b, 0x2be3436259342308);
+        for _ in 0..11 { write_u32_le(&mut b, 0); }
+        let names = ["resource_local_to_scene", "resource_name", "messages", "locale", "plural_rules_override", "script"];
+        write_u32_le(&mut b, names.len() as u32);
+        for n in names { rs(&mut b, n); }
+        write_u32_le(&mut b, 0); // ext
+        write_u32_le(&mut b, 1); // int
+        rs(&mut b, "local://Translation_test");
+        let off_pos = b.len();
+        write_u64_le(&mut b, 0);
+        let body = b.len() as u64;
+        b[off_pos..off_pos + 8].copy_from_slice(&body.to_le_bytes());
+        rs(&mut b, "Translation");
+        write_u32_le(&mut b, 2);
+        write_u32_le(&mut b, 2); // messages
+        write_u32_le(&mut b, RSRC_VARIANT_DICTIONARY);
+        write_u32_le(&mut b, entries.len() as u32);
+        for (ctx, key, vals) in entries {
+            write_u32_le(&mut b, RSRC_VARIANT_ARRAY);
+            write_u32_le(&mut b, 2);
+            write_u32_le(&mut b, 0x2c); rs(&mut b, ctx);
+            write_u32_le(&mut b, 0x2c); rs(&mut b, key);
+            write_u32_le(&mut b, RSRC_VARIANT_ARRAY);
+            write_u32_le(&mut b, vals.len() as u32);
+            for v in *vals { write_u32_le(&mut b, 0x2c); rs(&mut b, v); }
+        }
+        write_u32_le(&mut b, 3); // locale
+        write_u32_le(&mut b, 0x2c); rs(&mut b, "en");
+        b.extend_from_slice(b"RSRC");
+        b
+    }
+
+    #[test]
+    fn translation_parse_and_identity_rebuild() {
+        let bytes = make_translation(&[
+            ("", "avatar.occupation", &["Occupation"]),
+            ("", "cinematic.person_label", &["Person %s"]),
+            ("ctx", "x", &["One", "Many"]),
+            ("", "code.AT", &["AT"]),
+        ]);
+        let doc = parse_translation(&bytes).unwrap();
+        assert_eq!(doc.entries.len(), 4);
+        assert_eq!(doc.entries[2].values, vec!["One", "Many"]);
+        assert_eq!(doc.entries[2].context, "ctx");
+        // Senza traduzioni il file si riscrive identico, byte per byte.
+        assert_eq!(build_translation(&doc, &HashMap::new()), bytes);
+    }
+
+    #[test]
+    fn translation_replaces_only_the_texts_given() {
+        let bytes = make_translation(&[("", "a", &["Hello %s"]), ("", "b", &["Bye"])]);
+        let doc = parse_translation(&bytes).unwrap();
+        let mut m = HashMap::new();
+        m.insert("Hello %s".to_string(), "Ciao %s àèìòù".to_string());
+        let out = build_translation(&doc, &m);
+        let back = parse_translation(&out).unwrap();
+        assert_eq!(back.entries[0].values, vec!["Ciao %s àèìòù"]);
+        assert_eq!(back.entries[1].values, vec!["Bye"]);
+        assert_eq!(back.entries[0].key, "a"); // le chiavi non si toccano
+        assert_eq!(back.tail, doc.tail);
+    }
+
+    #[test]
+    fn translation_rejects_other_files() {
+        assert!(parse_translation(b"not rsrc").is_err());
+        let mut bytes = make_translation(&[("", "a", &["x"])]);
+        bytes.truncate(bytes.len() - 20);
+        assert!(parse_translation(&bytes).is_err());
+    }
+
+    #[test]
+    fn pck_tail_patch_then_restore_is_byte_identical() {
+        let dir = std::env::temp_dir().join(format!("gs_godot_tail_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let en = make_translation(&[("", "a", &["Hello"]), ("", "b", &["Bye"])]);
+        let other: Vec<u8> = (0..5000u32).map(|i| (i % 251) as u8).collect();
+        let pck_bytes = create_pck(
+            &[("res://text/galley.en.translation", &en), ("res://other.bin", &other)],
+            4, 6, 0,
+        );
+        let pck = dir.join("game.pck");
+        fs::write(&pck, &pck_bytes).unwrap();
+
+        // L'estrazione trova il file inglese da sola.
+        let mut f = fs::File::open(&pck).unwrap();
+        let layout = read_pck_layout(&mut f).unwrap();
+        assert_eq!(find_english_translation(&layout).unwrap(), "res://text/galley.en.translation");
+        drop(f);
+
+        let mut m = HashMap::new();
+        m.insert("Hello".to_string(), "Ciao".to_string());
+        let doc = parse_translation(&en).unwrap();
+        patch_pck_tail(&pck, &[("res://text/galley.en.translation".to_string(), build_translation(&doc, &m))]).unwrap();
+
+        // Dopo la patch: il file inglese dice «Ciao», l'altro è intatto.
+        let mut f = fs::File::open(&pck).unwrap();
+        let layout = read_pck_layout(&mut f).unwrap();
+        assert_eq!(layout.entries.len(), 2);
+        let tr = read_pck_entry(&mut f, &layout, "res://text/galley.en.translation").unwrap();
+        assert_eq!(parse_translation(&tr).unwrap().entries[0].values, vec!["Ciao"]);
+        assert_eq!(read_pck_entry(&mut f, &layout, "res://other.bin").unwrap(), other);
+        drop(f);
+        // Un secondo patch senza ripristino è rifiutato.
+        assert!(patch_pck_tail(&pck, &[("res://x".to_string(), vec![1])]).is_err());
+
+        assert!(restore_pck_tail(&pck).unwrap());
+        assert_eq!(fs::read(&pck).unwrap(), pck_bytes);
+        assert!(!pck_meta_path(&pck).exists());
+        assert!(!restore_pck_tail(&pck).unwrap());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Sul file vero estratto da Galley House (se c'è): parse + riscrittura identica.
+    #[test]
+    #[ignore]
+    fn real_galley_translation_roundtrips() {
+        let p = std::env::var("GS_GALLEY_TRANSLATION").expect("GS_GALLEY_TRANSLATION");
+        let bytes = fs::read(p).unwrap();
+        let doc = parse_translation(&bytes).unwrap();
+        println!("{} messaggi", doc.entries.len());
+        assert!(doc.entries.len() > 1000);
+        assert_eq!(build_translation(&doc, &HashMap::new()), bytes);
     }
 }
