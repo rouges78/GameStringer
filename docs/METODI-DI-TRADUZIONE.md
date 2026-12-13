@@ -2739,6 +2739,32 @@ dal disco e dalla cache precaricata della DLL al primo salvataggio. Il prezzo:
 se un testo inglese coincide con la traduzione di un altro (raro: le voci
 identiche sono già rifiutate), resta com'è invece di tradursi.
 
+### OCR su DREAD FLATS: legge, traduce, ma non si vede sul gioco (13/12/2026)
+
+Prova pilotata a mano dalla pagina `/ocr-translator` (inglese → italiano,
+finestra «凶寓» scelta dall'elenco). Al menu principale: **9 testi letti, 6
+tradotti** (es. «Play» → «Gioca», «Continue» → «Prosegui»). Il riconoscitore
+it-IT legge bene l'inglese. Le altre righe si fermano su «Traduzione gratuita
+non disponibile (MyMemory/Lingva irraggiungibili o quota esaurita)»: la pagina
+non ripiega su Ollama, che pure è acceso con 5 modelli. A gioco in primo piano
+**nessuna traduzione compare sopra il menu**: l'overlay non si vede sopra la
+finestra del gioco (avvio manuale, non dal deep-link con `autostart=1`). Da
+capire: se l'overlay si apre e resta sotto il gioco, o se non si apre affatto.
+
+**Risolto lo stesso giorno, due cause.** (1) «Avvia Traduzione» non apriva
+l'overlay: lo apriva solo il deep-link o il pulsante «Overlay». Ora lo apre
+anche l'avvio a mano e lo chiude lo stop. (2) Le scritte comparivano a 2/3
+della posizione giusta. Il gioco è DPI-unaware (`GetProcessDpiAwareness` = 0)
+e lo schermo è al 150%: disegna il menu nei 2/3 in alto a sinistra della
+finestra (3464×1499) e DWM lo stira a tutto schermo. `PrintWindow` lo mostra
+chiaramente: contenuto 2309×999, il resto nero. La cattura vede il contenuto
+non stirato, quindi le coordinate OCR vanno moltiplicate per
+`GetDpiForSystem / GetDpiForWindow` (144/96 = 1,5) —
+`screen_capture::window_content_scale`, applicato in `run_ocr_loop`. Dopo:
+«Gioca» sta all'88% × 65% dello schermo, come «Play» nel gioco stirato.
+Attenzione: uno screenshot GDI dello schermo intero vede il gioco nero (flip
+model); per vedere il gioco si usa `PrintWindow(hwnd, …, 2)` sulla sua finestra.
+
 ### Il banco di prova del piano sui giochi installati (12/11/2026)
 
 **Il fatto.** Un test `#[ignore]` fa il piano per ogni gioco che Steam dà per

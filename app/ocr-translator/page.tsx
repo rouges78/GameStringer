@@ -409,6 +409,8 @@ export default function OcrTranslatorPage() {
     try {
       if (isRunning) {
         await invoke('stop_ocr_translator');
+        await invoke('toggle_ocr_overlay', { show: false }).catch(() => {});
+        setOverlayOpen(false);
         // Salva traduzioni quando si ferma l'OCR
         const saved = await invoke<number>('save_ocr_translations');
         setIsRunning(false);
@@ -426,6 +428,13 @@ export default function OcrTranslatorPage() {
         }
         setIsRunning(true);
         toast.success(t('ocrTranslator.startCapture'));
+        // Senza overlay le traduzioni restano solo in questa pagina, dietro il
+        // gioco: aprirlo con l'avvio, come fa già il deep-link di String it.
+        try {
+          await openOverlay(config);
+        } catch (e: unknown) {
+          clientLogger.warn('[OCR] Overlay non aperto', e);
+        }
       }
     } catch (e: unknown) {
       toast.error(isOcrLanguageMissing(e)

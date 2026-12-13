@@ -20,6 +20,24 @@ pub struct WindowInfo {
     pub class_name: String,
 }
 
+/// Quanto Windows ingrandisce il contenuto di una finestra sullo schermo.
+/// Un gioco DPI-unaware (DREAD FLATS) con lo schermo al 150% disegna in 2/3
+/// della finestra e DWM lo stira: la cattura vede il contenuto non stirato,
+/// quindi le coordinate OCR vanno moltiplicate per questo fattore.
+#[cfg(target_os = "windows")]
+pub fn window_content_scale(hwnd: isize) -> f32 {
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetDpiForWindow(hwnd: *mut std::ffi::c_void) -> u32;
+        fn GetDpiForSystem() -> u32;
+    }
+    let (win, sys) = unsafe { (GetDpiForWindow(hwnd as *mut std::ffi::c_void), GetDpiForSystem()) };
+    if win == 0 || sys <= win { 1.0 } else { sys as f32 / win as f32 }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn window_content_scale(_hwnd: isize) -> f32 { 1.0 }
+
 /// Lista delle finestre visibili
 #[cfg(target_os = "windows")]
 pub fn list_windows() -> Vec<WindowInfo> {

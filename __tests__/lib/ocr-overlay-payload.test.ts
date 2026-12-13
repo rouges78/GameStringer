@@ -21,13 +21,13 @@ describe('ocr-overlay-payload', () => {
       { text: 'Quit' },
     ]);
     expect(out).toEqual([
-      { original: 'New Game', translated: 'Nuova Partita', x: 309, y: 124, width: 175, height: 26 },
+      { original: 'New Game', translated: 'Nuova Partita', x: 309, y: 124, width: 175, height: 26, frameWidth: 0, frameHeight: 0 },
     ]);
   });
 
   it('defaults missing coordinates to 0 (VLM block without a box)', () => {
     expect(toOverlayTexts([{ text: 'a', translated: 'b' }])).toEqual([
-      { original: 'a', translated: 'b', x: 0, y: 0, width: 0, height: 0 },
+      { original: 'a', translated: 'b', x: 0, y: 0, width: 0, height: 0, frameWidth: 0, frameHeight: 0 },
     ]);
   });
 
@@ -37,6 +37,14 @@ describe('ocr-overlay-payload', () => {
     expect(toCssBox(t, 1)).toEqual({ left: 300, top: 150, width: 450, height: 30 });
     // A broken ratio must not produce Infinity/NaN positions.
     expect(toCssBox(t, 0)).toEqual({ left: 300, top: 150, width: 450, height: 30 });
+  });
+
+  it('scales by the captured frame size when known, ignoring the DPI ratio', () => {
+    // DREAD FLATS: frame 3000x1500, overlay viewport 2000x1000 CSS px.
+    const t = { original: 'Play', translated: 'Gioca', x: 2700, y: 600, width: 90, height: 30, frameWidth: 3000, frameHeight: 1500 };
+    expect(toCssBox(t, 1.5, { width: 2000, height: 1000 })).toEqual({ left: 1800, top: 400, width: 60, height: 20 });
+    // Without a viewport it falls back to the DPI ratio.
+    expect(toCssBox(t, 1.5)).toEqual({ left: 1800, top: 400, width: 60, height: 20 });
   });
 
   it('recognises the backend "language pack missing" error, as string or Error', () => {

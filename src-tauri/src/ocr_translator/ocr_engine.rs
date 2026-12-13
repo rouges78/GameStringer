@@ -150,6 +150,8 @@ pub fn recognize_text(image: &ImageData, language: &str) -> Result<Vec<DetectedT
                             y,
                             width: w,
                             height: h,
+                            frame_width: image.width as i32,
+                            frame_height: image.height as i32,
                         });
                     }
                 }

@@ -49,7 +49,7 @@ export default function OcrOverlayPage() {
   return (
     <div className="fixed inset-0 pointer-events-none overflow-hidden bg-transparent">
       {texts.map((text, index) => {
-        const box = toCssBox(text, dpr);
+        const box = toCssBox(text, dpr, { width: window.innerWidth, height: window.innerHeight });
         // Adaptive font size based on bounding box height
         const boxHeight = box.height || 24;
         const fontSize = Math.max(11, Math.min(20, Math.round(boxHeight * 0.6)));

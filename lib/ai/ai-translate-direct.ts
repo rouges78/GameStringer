@@ -1204,7 +1204,12 @@ async function translateWithLMStudio(
   const lmStudioUrl = (() => {
     try {
       const settings = JSON.parse(localStorage.getItem('gameStringerSettings') || '{}');
-      return settings?.translation?.lmStudioUrl || 'http://localhost:1234';
+      const raw = String(settings?.translation?.lmStudioUrl || '').trim();
+      // Le impostazioni accettano anche solo la porta («11500»): senza schema
+      // fetch la tratta come percorso relativo della pagina.
+      if (/^\d+$/.test(raw)) return `http://localhost:${raw}`;
+      if (raw && !/^https?:\/\//i.test(raw)) return `http://${raw}`;
+      return raw || 'http://localhost:1234';
     } catch { return 'http://localhost:1234'; }
   })();
   const lmStudioModel = (() => {

@@ -40,6 +40,12 @@ pub struct DetectedText {
     pub y: i32,
     pub width: i32,
     pub height: i32,
+    /// Dimensione dell'immagine catturata: l'overlay ricava da qui la scala,
+    /// senza fidarsi della scala di Windows (giochi DPI-unaware al 150%).
+    #[serde(default)]
+    pub frame_width: i32,
+    #[serde(default)]
+    pub frame_height: i32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -269,6 +275,18 @@ fn run_ocr_loop(app: tauri::AppHandle, config: OcrConfig) {
                 // 2. OCR
                 match ocr_engine::recognize_text(&image_data, &config.language) {
                     Ok(mut filtered) => {
+                        // Gioco DPI-unaware: riporta le coordinate sullo schermo.
+                        if let Some(hwnd) = target_window {
+                            let s = screen_capture::window_content_scale(hwnd);
+                            if s > 1.0 {
+                                for t in filtered.iter_mut() {
+                                    t.x = (t.x as f32 * s) as i32;
+                                    t.y = (t.y as f32 * s) as i32;
+                                    t.width = (t.width as f32 * s) as i32;
+                                    t.height = (t.height as f32 * s) as i32;
+                                }
+                            }
+                        }
                         // 3. Traduci i testi localmente via TM
                         translate_detected_texts(&mut filtered, &config.target_language);
                         
