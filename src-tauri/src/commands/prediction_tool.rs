@@ -7861,9 +7861,12 @@ async fn execute_workflow_from_prediction(
         e if e.contains("visionaire") => vec![
             "vis", "veb",
         ],
+        // Motore sconosciuto: niente `.ini`/`.cfg`/`.conf`. Sono configurazione,
+        // non testo: su Gabriel Knight 2 le chiavi e i valori tradotti
+        // (`-c exit` -> `-c uscita`, `mouseDrv = NESSUNO`) hanno rotto l'avvio.
         _ => vec![
             "json", "xml", "txt", "csv", "tsv", "po", "pot", "yaml", "yml",
-            "ini", "cfg", "lang", "loc", "strings", "properties", "lua",
+            "lang", "loc", "strings", "properties", "lua",
             "srt", "vtt", "htm", "html",
         ],
     };

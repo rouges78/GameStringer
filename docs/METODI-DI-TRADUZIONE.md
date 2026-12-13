@@ -3597,3 +3597,31 @@ ripristinare.
 qwen3 > llama3; mai llava). Con i modelli installati qui sceglie l'hy-mt 7B
 invece del qwen3.5 35B. Compila (`cargo check`); velocità reale ancora da
 misurare con un giro.
+
+## Gabriel Knight 2 (Sierra, DOSBox): String it traduce i file di configurazione (13/12/2026)
+
+**Il fatto.** Motore «Unknown», 904 file, 3,1 GB, 760 filmati. String it
+(`generic-workflow`, modello scelto dal selettore nuovo: 338 stringhe in 21
+min, contro ~40/min di prima) ha scritto 253 stringhe su 338 (75%) in **tre
+file che non sono testo del gioco**: `GK2/INSTALL.TXT` (testo
+dell'installatore DOS), `GK2/RESOURCE.CFG` e `SierraLauncher.ini`.
+
+**Il danno.** Ha tradotto chiavi e valori di configurazione: `Memoria minima`,
+`luminosità`, `mouseDrv = NESSUNO`, `[Launcher] → Pulsanti numerici`, e nel
+comando di avvio `-c exit` è diventato `-c uscita`. Il gioco non sarebbe
+partito. Il testo vero di GK2 sta nei `RESOURCE.*` SCI e non è stato toccato,
+quindi a schermo non ci sarebbe stato italiano nemmeno col lancio riuscito:
+**schermo non provato, lancio non tentato** per non rompere DOSBox.
+
+**Ripristino: pulito.** Stessa lista file e dimensioni dell'istantanea
+(`before_GK2.txt`).
+
+**Da fare.** Il percorso generico non deve mai scrivere `.cfg`/`.ini`/`.conf`
+né i comandi di avvio; e per un gioco senza motore riconosciuto, «75%
+scritto» su file di configurazione non va contato come traduzione.
+
+**Corretto (13/12/2026).** Nel percorso generico, con motore sconosciuto, la
+scansione non prende più `.ini`/`.cfg` (`prediction_tool.rs`, ramo `_` di
+`scan_extensions`). I rami per motore noto restano com'erano. `cargo check`
+passa; non rifatto il giro su GK2. Resta `INSTALL.TXT` (testo dell'installatore
+DOS, `.txt`): innocuo per l'avvio ma non è testo del gioco.
