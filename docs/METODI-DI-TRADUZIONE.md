@@ -2774,6 +2774,19 @@ non ha mai fatto nulla), c'è un tasto di emergenza vero, **Ctrl+Alt+Q**,
 registrato in Rust all'avvio: ferma l'OCR e nasconde tutte le finestre sopra
 il gioco, anche se la pagina che le ha aperte non c'è più.
 
+**Tre difetti che facevano perdere righe (stesso giorno).** (1) La pagina
+traduceva i primi 3 testi non tradotti *prima* di applicare la cache: erano
+sempre gli stessi («2.10.1», «DREAD», «103») e «DREAD FLATS: Continued» non
+veniva mai raggiunta. Ora cache prima, testi senza lettere saltati, uno per
+volta e a caso. (2) Avviato col gioco ridotto a icona, l'overlay finiva a
+(-48000,-48000): ora `run_ocr_loop` lo rimette sulla finestra del gioco quando
+torna visibile o si sposta. (3) `list_windows` riempiva una lista `static`
+condivisa: il deep-link e il caricamento della pagina la chiamano insieme e
+una svuotava l'altra, quindi la finestra del gioco spariva a caso
+dall'elenco (e l'autostart non la trovava). Ora ogni chiamata ha la sua lista.
+Risultato: tutte le 5 voci del menu tradotte e allineate. Resta la qualità sulle
+parole isolate del logo: «FLATS» → «Dorso dei bicipiti».
+
 ### Il banco di prova del piano sui giochi installati (12/11/2026)
 
 **Il fatto.** Un test `#[ignore]` fa il piano per ogni gioco che Steam dà per

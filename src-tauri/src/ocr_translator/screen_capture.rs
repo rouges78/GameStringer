@@ -38,12 +38,33 @@ pub fn window_content_scale(hwnd: isize) -> f32 {
 #[cfg(not(target_os = "windows"))]
 pub fn window_content_scale(_hwnd: isize) -> f32 { 1.0 }
 
+/// Rettangolo della finestra sullo schermo (x, y, w, h); None se è ridotta a
+/// icona: in quel caso Windows la parcheggia a -32000 e l'overlay ci finiva.
+#[cfg(target_os = "windows")]
+pub fn visible_window_rect(hwnd: isize) -> Option<(i32, i32, i32, i32)> {
+    #[repr(C)]
+    struct Rect { l: i32, t: i32, r: i32, b: i32 }
+    #[link(name = "user32")]
+    extern "system" {
+        fn IsIconic(hwnd: *mut std::ffi::c_void) -> i32;
+        fn GetWindowRect(hwnd: *mut std::ffi::c_void, rect: *mut Rect) -> i32;
+    }
+    let h = hwnd as *mut std::ffi::c_void;
+    let mut r = Rect { l: 0, t: 0, r: 0, b: 0 };
+    unsafe {
+        if IsIconic(h) != 0 || GetWindowRect(h, &mut r) == 0 { return None; }
+    }
+    let (w, ht) = (r.r - r.l, r.b - r.t);
+    if w <= 0 || ht <= 0 { None } else { Some((r.l, r.t, w, ht)) }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn visible_window_rect(_hwnd: isize) -> Option<(i32, i32, i32, i32)> { None }
+
 /// Lista delle finestre visibili
 #[cfg(target_os = "windows")]
 pub fn list_windows() -> Vec<WindowInfo> {
     use std::ffi::c_void;
-    use std::sync::Mutex;
-    use once_cell::sync::Lazy;
     
     #[link(name = "user32")]
     extern "system" {
@@ -63,9 +84,11 @@ pub fn list_windows() -> Vec<WindowInfo> {
         bottom: i32,
     }
 
-    static WINDOWS: Lazy<Mutex<Vec<WindowInfo>>> = Lazy::new(|| Mutex::new(Vec::new()));
-    
-    extern "system" fn enum_callback(hwnd: *mut c_void, _: isize) -> i32 {
+    // Ogni chiamata ha la sua lista (passata in lparam). Prima era una static
+    // condivisa: aprendo /ocr-translator col deep-link partivano due
+    // `list_capture_windows` insieme, una svuotava la lista mentre l'altra la
+    // riempiva, e la finestra del gioco spariva a caso dall'elenco.
+    extern "system" fn enum_callback(hwnd: *mut c_void, lparam: isize) -> i32 {
         unsafe {
             if IsWindowVisible(hwnd) == 0 {
                 return 1;
@@ -107,27 +130,22 @@ pub fn list_windows() -> Vec<WindowInfo> {
                 return 1;
             }
 
-            if let Ok(mut wins) = WINDOWS.lock() {
-                wins.push(WindowInfo {
-                    hwnd: hwnd as isize,
-                    title,
-                    class_name,
-                });
-            }
+            let wins = &mut *(lparam as *mut Vec<WindowInfo>);
+            wins.push(WindowInfo {
+                hwnd: hwnd as isize,
+                title,
+                class_name,
+            });
             
             1
         }
     }
     
-    if let Ok(mut wins) = WINDOWS.lock() {
-        wins.clear();
-    }
-    
+    let mut wins: Vec<WindowInfo> = Vec::new();
     unsafe {
-        EnumWindows(enum_callback, 0);
+        EnumWindows(enum_callback, &mut wins as *mut Vec<WindowInfo> as isize);
     }
-    
-    WINDOWS.lock().map(|w| w.clone()).unwrap_or_default()
+    wins
 }
 
 /// Vero se l'AREA CLIENT è interamente nera, cioè la finestra non ha reso

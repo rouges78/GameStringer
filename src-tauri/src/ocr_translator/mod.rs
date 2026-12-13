@@ -307,6 +307,7 @@ pub async fn position_overlay_on_window(_app: tauri::AppHandle, _hwnd: isize) ->
 fn run_ocr_loop(app: tauri::AppHandle, config: OcrConfig) {
     log::info!("📷 OCR loop avviato (target_window: {:?})", config.target_window);
     let mut target_window = config.target_window;
+    let mut overlay_rect: Option<(i32, i32, i32, i32)> = None;
     // Classe della finestra scelta: se il gioco la ricrea (riavvio, cambio
     // risoluzione) l'HWND muore e si ritrova la nuova finestra della stessa classe.
     let target_class = target_window.and_then(|h| {
@@ -315,6 +316,20 @@ fn run_ocr_loop(app: tauri::AppHandle, config: OcrConfig) {
     
     while OCR_RUNNING.load(Ordering::SeqCst) {
         // 1. Cattura schermo o finestra specifica
+        // L'overlay segue la finestra del gioco: se all'avvio era ridotta a
+        // icona finiva a -48000, e se il gioco si sposta restava indietro.
+        if let Some(hwnd) = target_window {
+            use tauri::Manager;
+            let rect = screen_capture::visible_window_rect(hwnd);
+            if rect.is_some() && rect != overlay_rect {
+                if let (Some((x, y, w, h)), Some(win)) = (rect, app.get_webview_window("ocr-overlay")) {
+                    let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
+                    let _ = win.set_size(tauri::PhysicalSize::new(w as u32, h as u32));
+                    log::info!("🪟 Overlay sulla finestra del gioco: {}x{} @ ({},{})", w, h, x, y);
+                }
+                overlay_rect = rect;
+            }
+        }
         let capture_result = if let Some(hwnd) = target_window {
             screen_capture::capture_window(hwnd)
         } else {

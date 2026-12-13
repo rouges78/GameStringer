@@ -383,22 +383,25 @@ export default function OcrTranslatorPage() {
         unlisten = await listen<DetectedText[]>('ocr_text_detected', async (event) => {
           const texts = event.payload;
           
-          const untranslated = texts.filter(t => !t.translated && t.text.length > 2);
-          if (untranslated.length > 0) {
-            setIsTranslating(true);
-            const toTranslate = untranslated.slice(0, 3);
-            await Promise.all(toTranslate.map(async (t) => {
-              const translated = await translateWithAi(t.text);
-              if (translated) t.translated = translated;
-            }));
-            setIsTranslating(false);
-          }
-          
+          // Prima la memoria, poi si sceglie cosa tradurre: prima si prendevano
+          // sempre i primi 3 testi (già in memoria) e «DREAD FLATS: Continued»,
+          // più in basso, non veniva mai tradotto. Senza lettere (versioni,
+          // numeri) non c'è niente da tradurre.
           texts.forEach(t => {
             if (!t.translated && translationCache.has(t.text)) {
               t.translated = translationCache.get(t.text) || null;
             }
           });
+          const untranslated = texts.filter(t => !t.translated && t.text.length > 2 && /\p{L}/u.test(t.text));
+          if (untranslated.length > 0) {
+            setIsTranslating(true);
+            // Una alla volta (translateWithAi scarta le chiamate a meno di 500ms),
+            // a caso: un testo che fallisce sempre non blocca gli altri.
+            const t = untranslated[Math.floor(Math.random() * untranslated.length)];
+            const translated = await translateWithAi(t.text);
+            if (translated) t.translated = translated;
+            setIsTranslating(false);
+          }
           
           setDetectedTexts(texts);
         });
