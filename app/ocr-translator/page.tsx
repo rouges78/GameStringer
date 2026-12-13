@@ -15,7 +15,7 @@ import { clientLogger } from '@/lib/client-logger';
 import { ollamaFetch } from '@/lib/ai/ollama-http';
 import { pickInstalledModel } from '@/lib/ai/ollama-model-name';
 import { TARGET_LANGUAGES } from '@/lib/translation/target-languages';
-import { isOcrLanguageMissing, toOverlayTexts, OCR_OVERLAY_TEXTS_EVENT } from '@/lib/ocr-overlay-payload';
+import { isOcrLanguageMissing, isGameTitleText, toOverlayTexts, OCR_OVERLAY_TEXTS_EVENT } from '@/lib/ocr-overlay-payload';
 
 // Niente `confidence`: Windows OCR non la fornisce (il backend mandava 0.9 fisso).
 interface DetectedText {
@@ -100,6 +100,8 @@ export default function OcrTranslatorPage() {
   // L'autostart gira in una closure del primo render: legge il provider da qui,
   // non dallo stato, che lì resterebbe fermo a 'libre'.
   const ocrProviderRef = useRef(ocrProvider);
+  // Nome del gioco dal deep-link: il suo titolo/logo a schermo non si traduce.
+  const gameNameRef = useRef<string | null>(null);
   useEffect(() => { ocrProviderRef.current = ocrProvider; }, [ocrProvider]);
 
   // Ctrl+Alt+Q (tasto di emergenza in Rust) ha già fermato OCR e overlay.
@@ -166,6 +168,7 @@ export default function OcrTranslatorPage() {
     if (typeof window === 'undefined') return;
     const sp = new URLSearchParams(window.location.search);
     const gameName = sp.get('game');
+    gameNameRef.current = gameName;
     if (!gameName) return;
     const src = sp.get('src');
     const tgt = sp.get('tgt');
@@ -388,11 +391,15 @@ export default function OcrTranslatorPage() {
           // più in basso, non veniva mai tradotto. Senza lettere (versioni,
           // numeri) non c'è niente da tradurre.
           texts.forEach(t => {
+            if (isGameTitleText(t.text, gameNameRef.current)) {
+              t.translated = null;
+              return;
+            }
             if (!t.translated && translationCache.has(t.text)) {
               t.translated = translationCache.get(t.text) || null;
             }
           });
-          const untranslated = texts.filter(t => !t.translated && t.text.length > 2 && /\p{L}/u.test(t.text));
+          const untranslated = texts.filter(t => !t.translated && t.text.length > 2 && /\p{L}/u.test(t.text) && !isGameTitleText(t.text, gameNameRef.current));
           if (untranslated.length > 0) {
             setIsTranslating(true);
             // Una alla volta (translateWithAi scarta le chiamate a meno di 500ms),

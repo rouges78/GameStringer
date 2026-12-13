@@ -108,3 +108,17 @@ export function toCssBox(
     height: text.height / dpr,
   };
 }
+
+/**
+ * Vero se il testo è fatto solo di parole del nome del gioco: è il logo o il
+ * titolo, e non si traduce. Su DREAD FLATS l'OCR legge il logo come due righe,
+ * «DREAD» e «FLATS», e la seconda diventava «Dorso dei bicipiti».
+ */
+export function isGameTitleText(text: string, gameName: string | null | undefined): boolean {
+  if (!gameName) return false;
+  // Solo lettere, senza spazi: i loghi hanno le lettere distanziate e l'OCR
+  // legge «F LATS». Sotto le 4 lettere un pezzo del titolo è troppo generico.
+  const letters = (s: string) => (s.toLowerCase().match(/\p{L}+/gu) ?? []).join('');
+  const t = letters(text);
+  return t.length >= 4 && letters(gameName).includes(t);
+}

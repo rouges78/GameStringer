@@ -2786,6 +2786,10 @@ una svuotava l'altra, quindi la finestra del gioco spariva a caso
 dall'elenco (e l'autostart non la trovava). Ora ogni chiamata ha la sua lista.
 Risultato: tutte le 5 voci del menu tradotte e allineate. Resta la qualità sulle
 parole isolate del logo: «FLATS» → «Dorso dei bicipiti».
+Risolto: il titolo del gioco non si traduce. Col deep-link la pagina conosce
+il nome (`game=`) e salta i testi le cui lettere, spazi tolti, sono un pezzo
+del nome (≥ 4 lettere) — `isGameTitleText`. Gli spazi contano: il logo ha le
+lettere distanziate e l'OCR legge «F LATS», che parola per parola non combacia.
 
 ### Il banco di prova del piano sui giochi installati (12/11/2026)
 

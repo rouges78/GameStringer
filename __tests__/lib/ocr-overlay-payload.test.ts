@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   toOverlayTexts,
   toCssBox,
+  isGameTitleText,
   isOcrLanguageMissing,
   OCR_OVERLAY_TEXTS_EVENT,
   OCR_OVERLAY_VISIBILITY_EVENT,
@@ -45,6 +46,18 @@ describe('ocr-overlay-payload', () => {
     expect(toCssBox(t, 1.5, { width: 2000, height: 1000 })).toEqual({ left: 1800, top: 400, width: 60, height: 20 });
     // Without a viewport it falls back to the DPI ratio.
     expect(toCssBox(t, 1.5)).toEqual({ left: 1800, top: 400, width: 60, height: 20 });
+  });
+
+  it('leaves the game title alone, word by word, but not lines that only mention it', () => {
+    expect(isGameTitleText('DREAD', 'Dread Flats')).toBe(true);
+    expect(isGameTitleText('FLATS', 'Dread Flats')).toBe(true);
+    expect(isGameTitleText('DREAD FLATS', 'Dread Flats')).toBe(true);
+    expect(isGameTitleText('F LATS', 'Dread Flats')).toBe(true); // letter-spaced logo
+    expect(isGameTitleText('AD', 'Dread Flats')).toBe(false); // too short to tell
+    expect(isGameTitleText('DREAD FLATS: Continued', 'Dread Flats')).toBe(false);
+    expect(isGameTitleText('Play', 'Dread Flats')).toBe(false);
+    expect(isGameTitleText('103', 'Dread Flats')).toBe(false);
+    expect(isGameTitleText('DREAD', null)).toBe(false);
   });
 
   it('recognises the backend "language pack missing" error, as string or Error', () => {
