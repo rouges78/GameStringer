@@ -3625,3 +3625,12 @@ scansione non prende più `.ini`/`.cfg` (`prediction_tool.rs`, ramo `_` di
 `scan_extensions`). I rami per motore noto restano com'erano. `cargo check`
 passa; non rifatto il giro su GK2. Resta `INSTALL.TXT` (testo dell'installatore
 DOS, `.txt`): innocuo per l'avvio ma non è testo del gioco.
+
+## Unreal — DREAD FLATS: String it non scrive nulla e passa all'OCR (13/12/2026)
+
+String it su DREAD FLATS (Unreal, senza italiano: banco valido) ha trovato
+il pacchetto di localizzazione ma ha dichiarato «Nel gioco non è stato
+possibile scrivere nulla» e ha proposto l'OCR a schermo. Cartella del gioco
+identica all'istantanea (37 file): niente da ripristinare. Il giro conta come
+**non regge** (0% scritto); l'unica via funzionante resta l'OCR con overlay
+(vedi sopra), che non è una traduzione nei file.
