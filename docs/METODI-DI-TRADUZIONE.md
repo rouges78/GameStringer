@@ -3586,8 +3586,19 @@ scrive i file `tl/` solo alla fine, e il suo freno (tre blocchi senza una
 riga cambiata) si ferma già prima. Unreal (`upgradeUEWithAI`), Unity statico
 e il workflow generico in Rust non hanno ancora la prova.
 
-**Cosa NON è provato.** Solo test (Vitest, 834 verdi) e typecheck: non è
-stato premuto String it su un gioco con Ollama spento per vedere il messaggio.
+**Sul campo (17/12/2026, Look Outside, build di sviluppo).** Indirizzo Ollama
+puntato a una porta chiusa (la barra dell'app diceva «Ollama spento»), poi
+String it. La prova è PASSATA e il giro è andato avanti (19.503/21.081, 51
+righe nuove sopra il checkpoint da 19.452): Hendrix su questa macchina usa il
+backend cloud, non Ollama, quindi il traduttore rispondeva davvero. App chiusa
+prima del primo salvataggio (ogni 400 righe): `game_messages.csv` e il
+checkpoint identici a prima (md5 e data). Due lezioni: per far tacere il
+traduttore bisogna sapere quale backend usa il motore (impostazione globale
+cloud/Ollama, non solo l'indirizzo Ollama); e su una ripresa le righe ancora da
+fare sono quelle difficili, eppure qui la prova è passata.
+
+**Cosa NON è provato.** Il messaggio di fermo non è ancora stato visto
+nell'app vera: serve un giro con il backend su Ollama e Ollama irraggiungibile.
 La soglia del 50% è una scelta, non una misura.
 
 ## GameMaker — DELTARUNE demo: String it sceglie il modello sbagliato (13/12/2026)
