@@ -884,7 +884,13 @@ fn steam_manifest(game_dir: &Path) -> Option<BTreeMap<String, String>> {
 }
 
 fn content_log(manifest: &BTreeMap<String, String>) -> Option<PathBuf> {
-    let launcher = PathBuf::from(manifest.get("LauncherPath")?.replace("\\\\", "\\"));
+    let raw = manifest.get("LauncherPath")?.replace("\\\\", "\\");
+    // Il manifest è un file del gioco: niente percorsi di rete o di dispositivo,
+    // e dev'essere uno steam.exe che esiste su questo disco.
+    if raw.starts_with("\\\\") || raw.starts_with("//") { return None; }
+    let launcher = PathBuf::from(raw);
+    let is_steam = launcher.file_name()?.to_str()?.eq_ignore_ascii_case("steam.exe");
+    if !is_steam || !launcher.is_absolute() || !launcher.is_file() { return None; }
     Some(launcher.parent()?.join("logs").join("content_log.txt"))
 }
 
@@ -1218,6 +1224,10 @@ mod tests {
         assert_eq!(s.language.as_deref(), Some("english"));
         assert!(s.fully_installed);
         assert!(steam_state(&tmp.path().join("NotSteam")).is_none());
+        let unc = BTreeMap::from([("LauncherPath".to_string(), "\\\\\\\\host\\\\share\\\\steam.exe".to_string())]);
+        assert!(content_log(&unc).is_none());
+        let other = BTreeMap::from([("LauncherPath".to_string(), tmp.path().join("evil.exe").display().to_string())]);
+        assert!(content_log(&other).is_none());
     }
 
     #[test]
