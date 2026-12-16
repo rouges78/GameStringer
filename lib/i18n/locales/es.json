@@ -6397,7 +6397,10 @@
     "verifyFailed": "Steam terminó la verificación con un problema: {result}.",
     "verifyFixes": "Steam corrigió {n} archivos:",
     "verifyTimeout": "Steam no terminó la verificación en 15 minutos. ¿Está abierto? Revisa en Steam: Propiedades → Archivos instalados.",
-    "fontFolded": "Las fuentes del juego no tienen letras acentuadas: en {n} líneas se escriben como a' e' i' o' u'."
+    "fontFolded": "Las fuentes del juego no tienen letras acentuadas: en {n} líneas se escriben como a' e' i' o' u'.",
+    "thresholdLabel": "Umbral «aguanta» (95%)",
+    "thresholdHolds": "{written}/{extracted} escritas · {pct}% · sobre el umbral del 95%",
+    "thresholdShort": "{written}/{extracted} escritas · {pct}% · bajo el umbral del 95%"
   },
   "homeGames": {
     "title": "Juegos instalados",

@@ -8,6 +8,7 @@ import { useTranslation } from '@/lib/i18n';
 import type { RunLogEntry, RunLogLevel, RunResult } from '@/lib/string-it/run-log';
 import { probeStringItRestore, restoreStringIt, steamAppState, steamValidation } from '@/lib/string-it/restore';
 import { hintLanguage } from '@/lib/string-it/display-hint';
+import { thresholdBar, TICKS } from '@/lib/string-it/threshold';
 
 const ICON: Record<RunLogLevel, typeof Info> = {
   success: CheckCircle2,
@@ -117,6 +118,7 @@ export function StringItResultPanel({
 
   const entries = lastRun?.entries ?? [];
   if (entries.length === 0 && !restorable && !verifyOffer) return null;
+  const bar = thresholdBar(lastRun?.counts);
   const shown = showAll ? entries : entries.slice(-VISIBLE);
 
   return (
@@ -133,6 +135,25 @@ export function StringItResultPanel({
           </time>
         )}
       </header>
+      {bar && lastRun?.counts && (
+        <div className="mb-1.5" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(bar.ratio * 100)}
+          aria-label={t('stringItResult.thresholdLabel')}>
+          <div className="flex gap-px" aria-hidden="true">
+            {Array.from({ length: TICKS }, (_, i) => (
+              <span
+                key={i}
+                className={`h-2 flex-1 rounded-[1px] ${i < bar.filled ? (bar.holds ? 'bg-emerald-500' : 'bg-amber-500') : 'bg-noir-800'} ${i === bar.goldTick ? 'ring-1 ring-gold' : ''}`}
+              />
+            ))}
+          </div>
+          <p className={`mt-0.5 font-mono ${bar.holds ? 'text-emerald-400' : 'text-amber-400'}`}>
+            {(bar.holds ? t('stringItResult.thresholdHolds') : t('stringItResult.thresholdShort'))
+              .replace('{written}', lastRun.counts.written.toLocaleString())
+              .replace('{extracted}', lastRun.counts.extracted.toLocaleString())
+              .replace('{pct}', String(Math.floor(bar.ratio * 100)))}
+          </p>
+        </div>
+      )}
       {shown.length > 0 && (
         <ul className="space-y-0.5">
           {shown.map((e, i) => {

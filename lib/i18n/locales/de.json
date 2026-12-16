@@ -6397,7 +6397,10 @@
     "verifyFailed": "Steam hat die Prüfung mit einem Problem beendet: {result}.",
     "verifyFixes": "Steam hat {n} Dateien repariert:",
     "verifyTimeout": "Steam hat die Prüfung nicht innerhalb von 15 Minuten beendet. Läuft Steam? Prüfe in Steam: Eigenschaften → Installierte Dateien.",
-    "fontFolded": "Die Schriften des Spiels haben keine Akzentbuchstaben: in {n} Zeilen stehen sie als a' e' i' o' u'."
+    "fontFolded": "Die Schriften des Spiels haben keine Akzentbuchstaben: in {n} Zeilen stehen sie als a' e' i' o' u'.",
+    "thresholdLabel": "Schwelle „hält“ (95 %)",
+    "thresholdHolds": "{written}/{extracted} geschrieben · {pct} % · über der 95-%-Schwelle",
+    "thresholdShort": "{written}/{extracted} geschrieben · {pct} % · unter der 95-%-Schwelle"
   },
   "homeGames": {
     "title": "Installierte Spiele",

@@ -6397,7 +6397,10 @@
     "verifyFailed": "Steam завершил проверку с проблемой: {result}.",
     "verifyFixes": "Steam исправил файлов: {n}:",
     "verifyTimeout": "Steam не завершил проверку за 15 минут. Он запущен? Проверьте в Steam: Свойства → Установленные файлы.",
-    "fontFolded": "В шрифтах игры нет букв с диакритикой: в {n} строках они записаны как a' e' i' o' u'."
+    "fontFolded": "В шрифтах игры нет букв с диакритикой: в {n} строках они записаны как a' e' i' o' u'.",
+    "thresholdLabel": "Порог «держит» (95%)",
+    "thresholdHolds": "Записано {written}/{extracted} · {pct}% · выше порога 95%",
+    "thresholdShort": "Записано {written}/{extracted} · {pct}% · ниже порога 95%"
   },
   "homeGames": {
     "title": "Установленные игры",

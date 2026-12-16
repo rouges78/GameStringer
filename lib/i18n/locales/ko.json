@@ -6397,7 +6397,10 @@
     "verifyFailed": "Steam 검사가 문제와 함께 끝났습니다: {result}.",
     "verifyFixes": "Steam이 파일 {n}개를 수정했습니다:",
     "verifyTimeout": "Steam이 15분 안에 검사를 끝내지 않았습니다. 실행 중인가요? Steam에서 확인: 속성 → 설치된 파일.",
-    "fontFolded": "게임 글꼴에 악센트 문자가 없습니다: {n}줄에서 a' e' i' o' u'로 적었습니다."
+    "fontFolded": "게임 글꼴에 악센트 문자가 없습니다: {n}줄에서 a' e' i' o' u'로 적었습니다.",
+    "thresholdLabel": "'유지' 기준 (95%)",
+    "thresholdHolds": "{written}/{extracted} 기록 · {pct}% · 95% 기준 이상",
+    "thresholdShort": "{written}/{extracted} 기록 · {pct}% · 95% 기준 미만"
   },
   "homeGames": {
     "title": "설치된 게임",

@@ -23,11 +23,19 @@ export interface RunLogEntry {
   at: number;
 }
 
+/** Quante stringhe la corsa ha estratto e quante sono entrate nel gioco. */
+export interface RunCounts {
+  extracted: number;
+  written: number;
+}
+
 export interface RunResult {
   startedAt: number;
   entries: RunLogEntry[];
   /** Come vedere la traduzione nel gioco, se avviarlo non basta. */
   display?: DisplayHint;
+  /** Assente nelle corse a runtime e in quelle che non misurano (vedi threshold.ts). */
+  counts?: RunCounts;
 }
 
 const KEY_PREFIX = 'gs.stringit.lastRun.';

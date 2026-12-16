@@ -6397,7 +6397,10 @@
     "verifyFailed": "Steamの検証で問題がありました: {result}。",
     "verifyFixes": "Steamが{n}個のファイルを修正しました:",
     "verifyTimeout": "Steamが15分以内に検証を終えませんでした。起動していますか？Steamで確認: プロパティ → インストール済みファイル。",
-    "fontFolded": "ゲームのフォントにアクセント付き文字がありません: {n} 行で a' e' i' o' u' と表記しています。"
+    "fontFolded": "ゲームのフォントにアクセント付き文字がありません: {n} 行で a' e' i' o' u' と表記しています。",
+    "thresholdLabel": "「成立」しきい値 (95%)",
+    "thresholdHolds": "{written}/{extracted} 書き込み · {pct}% · 95% のしきい値以上",
+    "thresholdShort": "{written}/{extracted} 書き込み · {pct}% · 95% のしきい値未満"
   },
   "homeGames": {
     "title": "インストール済みのゲーム",

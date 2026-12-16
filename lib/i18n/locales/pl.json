@@ -6397,7 +6397,10 @@
     "verifyFailed": "Steam zakończył weryfikację z problemem: {result}.",
     "verifyFixes": "Steam naprawił plików: {n}:",
     "verifyTimeout": "Steam nie zakończył weryfikacji w 15 minut. Czy jest uruchomiony? Sprawdź w Steam: Właściwości → Zainstalowane pliki.",
-    "fontFolded": "Czcionki gry nie mają liter z akcentami: w {n} wierszach zapisano je jako a' e' i' o' u'."
+    "fontFolded": "Czcionki gry nie mają liter z akcentami: w {n} wierszach zapisano je jako a' e' i' o' u'.",
+    "thresholdLabel": "Próg „trzyma” (95%)",
+    "thresholdHolds": "Zapisano {written}/{extracted} · {pct}% · powyżej progu 95%",
+    "thresholdShort": "Zapisano {written}/{extracted} · {pct}% · poniżej progu 95%"
   },
   "homeGames": {
     "title": "Zainstalowane gry",

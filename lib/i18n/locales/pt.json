@@ -6397,7 +6397,10 @@
     "verifyFailed": "A Steam terminou a verificação com um problema: {result}.",
     "verifyFixes": "A Steam corrigiu {n} arquivos:",
     "verifyTimeout": "A Steam não terminou a verificação em 15 minutos. Está aberta? Veja na Steam: Propriedades → Arquivos instalados.",
-    "fontFolded": "As fontes do jogo não têm letras acentuadas: em {n} linhas elas aparecem como a' e' i' o' u'."
+    "fontFolded": "As fontes do jogo não têm letras acentuadas: em {n} linhas elas aparecem como a' e' i' o' u'.",
+    "thresholdLabel": "Limiar «aguenta» (95%)",
+    "thresholdHolds": "{written}/{extracted} escritas · {pct}% · acima do limiar de 95%",
+    "thresholdShort": "{written}/{extracted} escritas · {pct}% · abaixo do limiar de 95%"
   },
   "homeGames": {
     "title": "Jogos instalados",

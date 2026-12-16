@@ -6397,7 +6397,10 @@
     "verifyFailed": "Steam finished the check with a problem: {result}.",
     "verifyFixes": "Steam fixed {n} files:",
     "verifyTimeout": "Steam did not finish the check within 15 minutes. Is it running? Check in Steam: Properties → Installed Files.",
-    "fontFolded": "The game's fonts have no accented letters: in {n} lines they are written as a' e' i' o' u' instead."
+    "fontFolded": "The game's fonts have no accented letters: in {n} lines they are written as a' e' i' o' u' instead.",
+    "thresholdLabel": "\"Holds up\" threshold (95%)",
+    "thresholdHolds": "{written}/{extracted} written · {pct}% · above the 95% threshold",
+    "thresholdShort": "{written}/{extracted} written · {pct}% · below the 95% threshold"
   },
   "homeGames": {
     "title": "Installed games",

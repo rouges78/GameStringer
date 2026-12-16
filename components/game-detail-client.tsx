@@ -2333,6 +2333,22 @@ export default function GameDetailPage() {
     });
   };
 
+  // Ogni ramo di String it chiude con setAutoTranslateResult: da lì i numeri
+  // passano al referto, che li mostra contro la soglia del 95% (UI-01).
+  useEffect(() => {
+    const r = autoTranslateResult;
+    if (!r || r.verification?.runtimeOnly) return;
+    const extracted = r.verification?.stringsTotal ?? r.stringsTotal;
+    const written = r.verification?.stringsWritten ?? r.stringsTranslated;
+    if (!(extracted > 0)) return;
+    setLastRun(prev => {
+      if (!prev) return prev;
+      const next = { ...prev, counts: { extracted, written } };
+      if (gameId) saveRunResult(gameId, next);
+      return next;
+    });
+  }, [autoTranslateResult, gameId]);
+
   const startAutoTranslate = async () => {
     if (!game?.installPath) {
       runToast.error(t('common.percorsoDiInstallazioneNonDisponibile'));

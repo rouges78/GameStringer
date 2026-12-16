@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-17T17:00">
+<meta name="tt-rev" content="2026-12-17T18:00">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,8 +256,8 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-17 17:00",
-  "base": "branch bench-snapshot-threshold · d610ccad",
+  "updated": "2026-12-17 18:00",
+  "base": "branch bench-snapshot-threshold · 7c9e6356",
   "bench": { "passing": 0, "target": 20, "of": 25, "engines": 0, "enginesTarget": 8, "rows": 16 },
   "sections": [
     { "id": "ui",  "name": "Miglioramenti visivi", "short": "UI/UX" },
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-17", "text": "UI-01: il referto della corsa mostra scritte/estratte contro la soglia del 95%, con barra a 20 tacche." },
     { "date": "2026-12-17", "text": "FN-03 per GameMaker: le lettere che i font del gioco non hanno si scrivono a' e' i' o' u' e il referto lo dice; provato a schermo su DELTARUNE." },
     { "date": "2026-12-17", "text": "FN-02 per GameMaker: DELTARUNE scrive nel file inglese che il gioco mostra; provato a schermo e ripristinato. Nessun font del gioco ha accenti." },
     { "date": "2026-12-17", "text": "IN-03 provata nell'app su Look Outside: ripristino, poi Verifica con Steam, esito No Error letto dal log." },
@@ -288,7 +289,8 @@ footer .led.on{background:var(--success)}
       "problem": "Il pannello della corsa (`lib/string-it/run-log.ts`) conserva frasi, non numeri: «2.946 scritte su 6.121» su DELTARUNE era solo il testo di un toast, e la soglia del 95% non si vede da nessuna parte.",
       "solution": "Aggiungere a `RunResult` un campo `counts { extracted, written, unchanged, byCause }` (cause: risposta incompleta, `gm_codes_lost`, scartate perché rotte, troppo lunghe). Sotto il pulsante, barra a 20 tacche in stile Save Slot con la tacca d'oro al 95% e le cause come segmenti colorati. I rami GameMaker e Unreal (scarti di 6d30071a) hanno già i conteggi: basta passarli.",
       "files": ["lib/string-it/run-log.ts", "components/game-detail-client.tsx"],
-      "impact": "Alto", "effort": "M", "priority": "P0", "status": "Proposta", "freeze": "dentro"
+      "impact": "Alto", "effort": "M", "priority": "P0", "notes": "Fatta il 2026-12-16: `RunResult.counts { extracted, written }` riempito da ogni ramo tramite `autoTranslateResult` (salvo le corse a runtime); barra a 20 tacche con la tacca d'oro al 95% (`lib/string-it/threshold.ts`), verde se regge, ambra se no. Provata con test del componente; non vista nell'app (manca una corsa vera). Le cause per segmento (`byCause`) non ci sono: i rami non le passano in modo uniforme.",
+  "status": "Completata", "freeze": "dentro"
     },
     {
       "id": "UI-02", "sec": "ui", "title": "Un clic vero: via il dialogo «Analisi Predittiva» da String it",
