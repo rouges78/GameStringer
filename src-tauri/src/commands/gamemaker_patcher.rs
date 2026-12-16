@@ -66,6 +66,10 @@ pub struct GmPatchResult {
     pub message: String,
     /// Traduzioni tagliate per mancanza di spazio (vuoto = nessun taglio).
     pub truncated: Vec<GmTruncatedString>,
+    /// Righe in cui una lettera che i font del gioco non disegnano è stata
+    /// scritta in un'altra forma (è → e'). Vedi `fold_to_font`.
+    #[serde(default)]
+    pub folded: usize,
 }
 
 // ── IFF Chunk parsing helpers ──
@@ -677,6 +681,59 @@ fn extract_json_lang_strings(pairs: &[JsonLangPair]) -> Vec<GmString> {
     out
 }
 
+// ── FN-03: lettere che il font non sa disegnare ─────────────────────────────
+//
+// I font latini di DELTARUNE coprono solo ASCII 32–127 (letti il 16/12/2026).
+// L'iniezione di glifi (`gm_inject_glyphs`) lì li fa entrare a 4 px su 13:
+// illeggibili. Allora la lettera mancante si scrive nella forma dattilografica
+// italiana (è → e'), ed è dichiarato nel referto. Se il font la ha, resta.
+
+/// Lettere che TUTTI i font latini del gioco disegnano. `None` se `data.win`
+/// non si legge: allora non si cambia niente.
+fn latin_font_coverage(game_dir: &Path) -> Option<std::collections::HashSet<char>> {
+    use crate::commands::gm_glyph_inject::KANJI;
+    let data = fs::read(find_data_win(game_dir.to_str()?)?).ok()?;
+    let fonts = crate::commands::gm_font::leggi_font(&data).ok()?;
+    let mut covered: Option<std::collections::HashSet<char>> = None;
+    for f in fonts.iter().filter(|f| f.quanti_in(KANJI.0, KANJI.1) == 0) {
+        let set: std::collections::HashSet<char> =
+            f.glyphs.iter().filter_map(|g| char::from_u32(g.character as u32)).collect();
+        covered = Some(match covered { None => set, Some(c) => c.intersection(&set).copied().collect() });
+    }
+    covered
+}
+
+/// Forma di ripiego di una lettera, se ce n'è una.
+fn fold_char(c: char) -> Option<&'static str> {
+    Some(match c {
+        'à' | 'á' | 'â' | 'ä' => "a'", 'è' | 'é' | 'ê' | 'ë' => "e'", 'ì' | 'í' | 'î' | 'ï' => "i'",
+        'ò' | 'ó' | 'ô' | 'ö' => "o'", 'ù' | 'ú' | 'û' | 'ü' => "u'",
+        'À' | 'Á' | 'Â' | 'Ä' => "A'", 'È' | 'É' | 'Ê' | 'Ë' => "E'", 'Ì' | 'Í' | 'Î' | 'Ï' => "I'",
+        'Ò' | 'Ó' | 'Ô' | 'Ö' => "O'", 'Ù' | 'Ú' | 'Û' | 'Ü' => "U'",
+        'ç' => "c", 'Ç' => "C", 'ñ' => "n", 'Ñ' => "N",
+        '’' | '‘' | '´' => "'", '“' | '”' | '«' | '»' => "\"", '…' => "...", '–' | '—' => "-",
+        '\u{a0}' => " ",
+        _ => return None,
+    })
+}
+
+/// Riscrive le lettere che `covered` non ha, quando il ripiego è disegnabile.
+/// Le altre restano com'erano. Il booleano dice se qualcosa è cambiato.
+fn fold_to_font(s: &str, covered: &std::collections::HashSet<char>) -> (String, bool) {
+    let mut out = String::with_capacity(s.len());
+    let mut changed = false;
+    for c in s.chars() {
+        match fold_char(c) {
+            Some(f) if !covered.contains(&c) && f.chars().all(|x| covered.contains(&x)) => {
+                out.push_str(f);
+                changed = true;
+            }
+            _ => out.push(c),
+        }
+    }
+    (out, changed)
+}
+
 /// Scrive le traduzioni nel file di lingua che il gioco mostra (vedi sopra). L'originale viene salvato una volta sola in `.bak`,
 /// così ripatchare non parte mai da un file già tradotto.
 fn patch_json_lang_files(
@@ -685,6 +742,12 @@ fn patch_json_lang_files(
 ) -> Result<GmPatchResult, String> {
     let mut index = 0usize;
     let mut patched = 0usize;
+    let mut folded = 0usize;
+    // `<gioco>/lang/x.json` → `<gioco>`: è lì che sta data.win.
+    let coverage = pairs
+        .first()
+        .and_then(|p| p.target.parent()?.parent().map(Path::to_path_buf))
+        .and_then(|d| latin_font_coverage(&d));
 
     for pair in pairs {
         let backup = pair.target.with_extension("json.bak");
@@ -704,7 +767,15 @@ fn patch_json_lang_files(
             }
             if let Some(t) = translations.get(&index) {
                 if !t.is_empty() {
-                    per_chiave.insert(key.clone(), t.clone());
+                    let t = match &coverage {
+                        Some(cov) => {
+                            let (f, changed) = fold_to_font(t, cov);
+                            if changed { folded += 1; }
+                            f
+                        }
+                        None => t.clone(),
+                    };
+                    per_chiave.insert(key.clone(), t);
                 }
             }
             index += 1;
@@ -747,6 +818,7 @@ fn patch_json_lang_files(
             .unwrap_or_default(),
         message: format!("{} stringhe scritte nei file di lingua JSON", patched),
         truncated: Vec::new(),
+        folded,
     })
 }
 
@@ -1180,6 +1252,7 @@ fn patch_language_files(
         message: format!("{} stringhe tradotte in engLanguage/ (backup in engLanguage.bak/)", patched_count),
         // I .jn sono file di testo: le stringhe possono crescere liberamente.
         truncated: Vec::new(),
+        folded: 0,
     })
 }
 
@@ -1277,6 +1350,7 @@ fn patch_exe(
         backup_path: backup_path.to_string_lossy().to_string(),
         message,
         truncated,
+        folded: 0,
     })
 }
 
@@ -1471,6 +1545,7 @@ fn rebuild_same_size(
         backup_path: backup_path.to_string_lossy().to_string(),
         message,
         truncated,
+        folded: 0,
     })
 }
 
@@ -2498,5 +2573,20 @@ mod tests {
         let (_d, pairs) = find_json_lang_dir(root.to_str().unwrap()).unwrap();
         let letto = read_json_lang(&pairs[0].source).expect("il BOM non deve impedire il parse");
         assert_eq!(letto.len(), 1);
+    }
+
+    #[test]
+    fn le_lettere_che_il_font_non_ha_prendono_la_forma_dattilografica() {
+        let ascii: std::collections::HashSet<char> = (32u8..127).map(|b| b as char).collect();
+        let (f, changed) = fold_to_font("Perché è già lì? «Sì» … ^1&\\M0", &ascii);
+        assert!(changed);
+        assert_eq!(f, "Perche' e' gia' li'? \"Si'\" ... ^1&\\M0");
+        // Se il font ha la lettera, resta; se il ripiego non è disegnabile, pure.
+        let mut con_e = ascii.clone();
+        con_e.insert('è');
+        assert_eq!(fold_to_font("è é", &con_e), ("è e'".to_string(), true));
+        let senza_apostrofo: std::collections::HashSet<char> = "e ".chars().collect();
+        assert_eq!(fold_to_font("è", &senza_apostrofo), ("è".to_string(), false));
+        assert_eq!(fold_to_font("Ciao", &ascii), ("Ciao".to_string(), false));
     }
 }

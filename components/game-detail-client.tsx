@@ -3455,6 +3455,8 @@ export default function GameDetailPage() {
       const executionResult = await invoke<{
         successRate?: number; totalDurationMinutes?: number; finalStatus?: string;
         deliverables?: unknown[]; errors?: unknown[]; nextSteps?: string[];
+        /** Righe scritte con a' e' perché i font del gioco non hanno gli accenti (FN-03). */
+        foldedStrings?: number;
         // Dal 15/08 il Rust manda davvero questi campi. Prima erano dichiarati
         // qui e non esistevano dall'altra parte: `undefined || 0` → 0, e la
         // telemetria archiviava 12 «riuscito» su 12 senza una sola stringa.
@@ -3477,6 +3479,9 @@ export default function GameDetailPage() {
       if (unlistenWorkflow) unlistenWorkflow();
 
       if (executionResult?.displaySlot) recordDisplayHint({ kind: 'language-slot', slot: executionResult.displaySlot });
+      if ((executionResult?.foldedStrings ?? 0) > 0) {
+        runToast.info(t('stringItResult.fontFolded').replace('{n}', String(executionResult?.foldedStrings)));
+      }
       const success = executionResult?.successRate || 0;
       const duration = executionResult?.totalDurationMinutes || 0;
       const finalStatus = executionResult?.finalStatus;

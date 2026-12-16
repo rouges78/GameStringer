@@ -6396,7 +6396,8 @@
     "verifyDone": "Steam 已验证文件：{result}。",
     "verifyFailed": "Steam 验证结束但有问题：{result}。",
     "verifyFixes": "Steam 修复了 {n} 个文件：",
-    "verifyTimeout": "Steam 未在 15 分钟内完成验证。Steam 是否在运行？请在 Steam 中检查：属性 → 已安装文件。"
+    "verifyTimeout": "Steam 未在 15 分钟内完成验证。Steam 是否在运行？请在 Steam 中检查：属性 → 已安装文件。",
+    "fontFolded": "游戏字体没有带重音的字母：{n} 行中改写为 a' e' i' o' u'。"
   },
   "homeGames": {
     "title": "已安装的游戏",

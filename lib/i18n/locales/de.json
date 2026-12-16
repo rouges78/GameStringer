@@ -6396,7 +6396,8 @@
     "verifyDone": "Steam hat die Dateien geprüft: {result}.",
     "verifyFailed": "Steam hat die Prüfung mit einem Problem beendet: {result}.",
     "verifyFixes": "Steam hat {n} Dateien repariert:",
-    "verifyTimeout": "Steam hat die Prüfung nicht innerhalb von 15 Minuten beendet. Läuft Steam? Prüfe in Steam: Eigenschaften → Installierte Dateien."
+    "verifyTimeout": "Steam hat die Prüfung nicht innerhalb von 15 Minuten beendet. Läuft Steam? Prüfe in Steam: Eigenschaften → Installierte Dateien.",
+    "fontFolded": "Die Schriften des Spiels haben keine Akzentbuchstaben: in {n} Zeilen stehen sie als a' e' i' o' u'."
   },
   "homeGames": {
     "title": "Installierte Spiele",

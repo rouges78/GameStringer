@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-17T16:00">
+<meta name="tt-rev" content="2026-12-17T17:00">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,8 +256,8 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-17 16:00",
-  "base": "branch bench-snapshot-threshold · 9918b57e",
+  "updated": "2026-12-17 17:00",
+  "base": "branch bench-snapshot-threshold · d610ccad",
   "bench": { "passing": 0, "target": 20, "of": 25, "engines": 0, "enginesTarget": 8, "rows": 16 },
   "sections": [
     { "id": "ui",  "name": "Miglioramenti visivi", "short": "UI/UX" },
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-17", "text": "FN-03 per GameMaker: le lettere che i font del gioco non hanno si scrivono a' e' i' o' u' e il referto lo dice; provato a schermo su DELTARUNE." },
     { "date": "2026-12-17", "text": "FN-02 per GameMaker: DELTARUNE scrive nel file inglese che il gioco mostra; provato a schermo e ripristinato. Nessun font del gioco ha accenti." },
     { "date": "2026-12-17", "text": "IN-03 provata nell'app su Look Outside: ripristino, poi Verifica con Steam, esito No Error letto dal log." },
     { "date": "2026-12-17", "text": "IN-03 completata: Verifica con Steam dopo il ripristino, esito letto dal content_log di Steam; lingua di avvio letta dal manifest." },
@@ -436,7 +437,8 @@ footer .led.on{background:var(--success)}
       "problem": "Il font di Danganronpa non ha è/ì/ò/ù; su DELTARUNE `fnt_ja_main` non ha lettere accentate (ADR-005). La scheda «Glifi GameMaker» esiste, ma il piano non la usa.",
       "solution": "Un passo `font-coverage` prima di scrivere: confronto fra l'alfabeto della lingua di destinazione e i glifi del font (`font-coverage.ts`). Se manca qualcosa: iniezione dove sappiamo farla (`gm_glyph_inject.rs`, `gm_glyph_raster.rs`), altrimenti una sostituzione dichiarata nel referto (è → e').",
       "files": ["lib/font-coverage.ts", "src-tauri/src/commands/gm_glyph_inject.rs", "lib/gm-glyph-inject.ts"],
-      "impact": "Alto", "effort": "M", "priority": "P0", "status": "Proposta", "freeze": "dentro"
+      "impact": "Alto", "effort": "M", "priority": "P0", "notes": "GameMaker fatto il 2026-12-16: prima di scrivere si leggono i font latini di `data.win`; le lettere che mancano diventano a' e' i' o' u' (e « » → \", … → ...), contate nel referto. Provato su DELTARUNE: «PERCHE' E' GIA' LI'?» intera a schermo. L'iniezione di glifi è stata misurata e scartata per i font latini (celle da 4 px). Restano Danganronpa e gli altri motori.",
+  "status": "In corso", "freeze": "dentro"
     },
     {
       "id": "FN-04", "sec": "feat", "title": "Budget di lunghezza per ogni stringa",

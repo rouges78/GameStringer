@@ -6396,7 +6396,8 @@
     "verifyDone": "Steam zweryfikował pliki: {result}.",
     "verifyFailed": "Steam zakończył weryfikację z problemem: {result}.",
     "verifyFixes": "Steam naprawił plików: {n}:",
-    "verifyTimeout": "Steam nie zakończył weryfikacji w 15 minut. Czy jest uruchomiony? Sprawdź w Steam: Właściwości → Zainstalowane pliki."
+    "verifyTimeout": "Steam nie zakończył weryfikacji w 15 minut. Czy jest uruchomiony? Sprawdź w Steam: Właściwości → Zainstalowane pliki.",
+    "fontFolded": "Czcionki gry nie mają liter z akcentami: w {n} wierszach zapisano je jako a' e' i' o' u'."
   },
   "homeGames": {
     "title": "Zainstalowane gry",

@@ -3741,6 +3741,33 @@ accenti restano il lavoro di FN-03 (glifi nel piano).
 **Non provato.** Il resto del capitolo 1 (dialoghi con `fnt_main`) a schermo,
 e il capitolo 2, che non ha `lang_en.json`.
 
+### DELTARUNE: accenti scritti come il font li sa fare (16/12/2026, FN-03)
+
+**Provata l'iniezione di glifi, ed esclusa per i font latini.** Anteprima di
+`gm_inject_glyphs` (nessuna scrittura) sui font del gioco con `àèéìòùÀÈÉÌÒÙ`:
+ci starebbe nelle texture, ma nei sei font latini (`fnt_main`, `fnt_small`, …)
+le celle libere sono i simboli `{ } @ ` ^ = < > ;`, alti 4 px su 13. Le
+lettere verrebbero disegnate a 4 px: illeggibili, e `È É Ì` saltate. Nei
+`fnt_ja_*` invece entrerebbero a grandezza piena, ma quei font si vedono solo
+con Windows in giapponese.
+
+**Scelto: ripiego dichiarato.** Prima di scrivere `lang_en*.json` si leggono i
+font latini da `data.win` (`latin_font_coverage`: lettere che hanno *tutti* i
+font senza kanji). Ogni lettera che manca e ha una forma disegnabile si scrive
+come la scrive una macchina da scrivere italiana: `è → e'`, `À → A'`, `ç → c`,
+`« » “ ” → "`, `… → ...`, `’ → '`. Se il font ha la lettera, resta com'è. Il
+conteggio delle righe toccate arriva nel referto (`folded_strings` → toast
+`stringItResult.fontFolded`).
+
+**Provato sul gioco.** Riga dell'introduzione scritta dal codice nuovo con
+«PERCHÉ È GIÀ LÌ?»: nel file è diventata «PERCHE' E' GIA' LI'?» e il gioco l'ha
+mostrata intera. Prima, con le lettere vere, «PERCHÉ» diventava «PERCH».
+Ripristinato dopo (md5 `136afbd2…`).
+
+**Resta aperto.** Le lettere vere nei font latini, che richiederebbero di
+allargare l'atlante (spostare gli offset di `data.win`) invece di riusare celle.
+Gli altri motori (Danganronpa) non passano ancora da questo controllo.
+
 ## Gabriel Knight 2 (Sierra, DOSBox): String it traduce i file di configurazione (13/12/2026)
 
 **Il fatto.** Motore «Unknown», 904 file, 3,1 GB, 760 filmati. String it

@@ -6242,6 +6242,9 @@ pub struct WorkflowExecutionResult {
     /// `lang_ja*.json`). Il frontend lo usa per dire come vederla.
     #[serde(default)]
     pub display_slot: Option<String>,
+    /// Righe scritte con a' e' … perché i font del gioco non hanno gli accenti (FN-03).
+    #[serde(default)]
+    pub folded_strings: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -6948,6 +6951,7 @@ async fn execute_workflow_from_prediction(
             injected_strings: tyrano_injected,
             runtime_translation: false,
             display_slot: None,
+            folded_strings: 0,
         });
     }
 
@@ -7172,6 +7176,7 @@ async fn execute_workflow_from_prediction(
         // la lingua del gioco su Giapponese. Il 15/08 Davide ha concluso «vedo
         // in inglese» su una patch riuscita, perché nessuno glielo diceva.
         let mut gm_ja_slot = false;
+        let mut gm_folded = 0usize;
         if !translations.is_empty() {
             match super::gamemaker_patcher::gm_patch_strings(game_path_str.clone(), translations).await {
                 Ok(r) => {
@@ -7180,6 +7185,7 @@ async fn execute_workflow_from_prediction(
                     patch_success = r.success;
                     gm_injected = r.patched_count as u64;
                     gm_ja_slot = r.backup_path.contains("lang_ja");
+                    gm_folded = r.folded;
                     deliverables.push(ExecutionDeliverable::patched(
                         "del_gm_patch",
                         format!("GameMaker Patch ({} strings)", r.patched_count),
@@ -7213,6 +7219,13 @@ async fn execute_workflow_from_prediction(
             // Senza questa riga la patch sembra non funzionare: il gioco
             // continua a leggere l'inglese, che non è stato toccato.
             next_steps.push("🇯🇵 La traduzione è nello slot giapponese: nelle Opzioni del gioco scegli Japanese/日本語 per vederla".into());
+        }
+        if patch_success && gm_folded > 0 {
+            // FN-03: i font del gioco non hanno le lettere accentate.
+            next_steps.push(format!(
+                "🔤 I font del gioco non hanno le lettere accentate: in {} righe sono scritte come a' e' i' o' u' (es. «perche'»), altrimenti il gioco le lascerebbe vuote.",
+                gm_folded
+            ));
         }
         if patch_success && gm_total_in_game > gm_injected as usize {
             // Dal 15/08 String it! estrae TUTTE le pagine, quindi questo scarto
@@ -7256,6 +7269,7 @@ async fn execute_workflow_from_prediction(
             injected_strings: gm_injected,
             runtime_translation: false,
             display_slot: if patch_success && gm_ja_slot { Some("ja".into()) } else { None },
+            folded_strings: gm_folded,
         });
     }
 
@@ -7405,6 +7419,7 @@ async fn execute_workflow_from_prediction(
             injected_strings: total_applied as u64,
             runtime_translation: false,
             display_slot: None,
+            folded_strings: 0,
         });
     }
 
@@ -7568,6 +7583,7 @@ async fn execute_workflow_from_prediction(
             injected_strings: vis_injected,
             runtime_translation: false,
             display_slot: None,
+            folded_strings: 0,
         });
     }
 
@@ -7698,6 +7714,7 @@ async fn execute_workflow_from_prediction(
                 injected_strings: ue_injected,
                 runtime_translation: false,
                 display_slot: None,
+                folded_strings: 0,
             });
         }
     }
@@ -7796,6 +7813,7 @@ async fn execute_workflow_from_prediction(
                             injected_strings: 0,
                             runtime_translation: true,
                             display_slot: None,
+                            folded_strings: 0,
                         });
                     }
                     Err(e) => {
@@ -8609,6 +8627,7 @@ async fn execute_workflow_from_prediction(
         injected_strings: injected_count as u64,
         runtime_translation: false,
         display_slot: None,
+        folded_strings: 0,
     })
 }
 

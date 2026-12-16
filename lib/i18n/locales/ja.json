@@ -6396,7 +6396,8 @@
     "verifyDone": "Steamがファイルを検証しました: {result}。",
     "verifyFailed": "Steamの検証で問題がありました: {result}。",
     "verifyFixes": "Steamが{n}個のファイルを修正しました:",
-    "verifyTimeout": "Steamが15分以内に検証を終えませんでした。起動していますか？Steamで確認: プロパティ → インストール済みファイル。"
+    "verifyTimeout": "Steamが15分以内に検証を終えませんでした。起動していますか？Steamで確認: プロパティ → インストール済みファイル。",
+    "fontFolded": "ゲームのフォントにアクセント付き文字がありません: {n} 行で a' e' i' o' u' と表記しています。"
   },
   "homeGames": {
     "title": "インストール済みのゲーム",

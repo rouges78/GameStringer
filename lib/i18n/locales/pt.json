@@ -6396,7 +6396,8 @@
     "verifyDone": "A Steam verificou os arquivos: {result}.",
     "verifyFailed": "A Steam terminou a verificação com um problema: {result}.",
     "verifyFixes": "A Steam corrigiu {n} arquivos:",
-    "verifyTimeout": "A Steam não terminou a verificação em 15 minutos. Está aberta? Veja na Steam: Propriedades → Arquivos instalados."
+    "verifyTimeout": "A Steam não terminou a verificação em 15 minutos. Está aberta? Veja na Steam: Propriedades → Arquivos instalados.",
+    "fontFolded": "As fontes do jogo não têm letras acentuadas: em {n} linhas elas aparecem como a' e' i' o' u'."
   },
   "homeGames": {
     "title": "Jogos instalados",
