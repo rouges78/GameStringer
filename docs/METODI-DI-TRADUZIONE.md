@@ -3817,6 +3817,35 @@ Banco del piano sui 14 giochi installati (1,7 s): nessun cambio, Look Outside
 parte ancora da `hendrix-csv`. Nessun gioco Tyrano o Visionaire installato: il
 caso zero per loro è provato solo dai test.
 
+## Scarlet Hollow (Ren'Py): terza riga del banco che regge (16/12/2026)
+
+Corsa intera con String it su `D:` (83.534 righe), Ollama locale `gemma4:e4b`,
+ripresa da un checkpoint di prove vecchie con 43.582 righe già fatte.
+
+- **Il modello ragionava di nascosto.** `gemma4` scriveva centinaia di token
+  di ragionamento prima di ogni riga: 3,0 s a riga su 25 righe vere, contro
+  0,55 s con `"think": false` nella richiesta a Ollama (stessa resa).
+  L'opzione ora è in tutte le chiamate di `offline_translation.rs`; `hy-mt`,
+  `translategemma` e `qwen3.5` la accettano. Ritmo misurato in corsa:
+  circa 300 righe al minuto, contro 0 nei primi 10 minuti della corsa prima.
+- **Prima corsa: 79.272 / 83.534 (94,9%).** Le 4.262 righe perse erano quasi
+  tutte narrazione in corsivo `{i}…{/i}` e scelte `{i}• …{/i}`: il modello
+  toglieva i tag di bordo e la guardia dei codici scartava la riga.
+- **Tag di bordo fuori dal modello** (`splitEdgeTags` in
+  `lib/renpy-translate.ts`), come per GameMaker: i tag che aprono la riga e
+  quelli che la chiudono si tolgono prima e si rimettono dopo. I tag interni
+  (`{b}{i}lot{/i}{/b}`) restano al modello e alla guardia. Seconda corsa, solo
+  sulle righe rimaste, in circa 15 minuti: **81.902 (98,0%)**.
+- **A schermo:** menu principale in italiano («Informazioni generali sul
+  gioco», «Unisciti al nostro Discord!»). I dialoghi non sono stati visti: la
+  finestra di Ren'Py accetta solo clic veri, non quelli in background.
+- **Ripristino:** pulito, ma il gioco avviato riscrive da solo 122 file di cache
+  (`game/cache/*.rpyb`, `renpy/**/__pycache__/*.pyc`) e aggiunge `log.txt`;
+  esclusi per nome insieme al nostro checkpoint, come `debug.log` per Look
+  Outside. Per i Ren'Py la foto va presa dopo un primo avvio del gioco.
+- **Difetto visto:** al rilancio il pulsante chiede «Italiano è già presente»
+  perché vede la `tl/it` scritta dalla corsa prima. Va riconosciuta come nostra.
+
 ## DELTARUNE demo (GameMaker): seconda riga del banco che regge (16/12/2026)
 
 Corsa intera con String it, traduttore Ollama locale (`hy-mt1.5` scelto da

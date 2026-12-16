@@ -361,6 +361,10 @@ async fn call_ollama_raw(prompt: &str, model: &str, num_predict: u32, base: &str
         "model": model,
         "prompt": prompt,
         "stream": false,
+        // Niente ragionamento nascosto: gemma4 «pensa» prima di tradurre e
+        // su Scarlet Hollow (16/12/2026) faceva 3 s a riga invece di 0,55.
+        // I modelli che non ragionano ignorano l'opzione.
+        "think": false,
         "options": { "temperature": 0.3, "top_p": 0.9, "num_predict": num_predict }
     });
 
@@ -409,6 +413,10 @@ async fn call_ollama_translate(
         "model": model,
         "prompt": prompt,
         "stream": false,
+        // Niente ragionamento nascosto: gemma4 «pensa» prima di tradurre e
+        // su Scarlet Hollow (16/12/2026) faceva 3 s a riga invece di 0,55.
+        // I modelli che non ragionano ignorano l'opzione.
+        "think": false,
         "options": {
             "temperature": 0.3,
             "top_p": 0.9,
@@ -590,6 +598,10 @@ async fn call_ollama_with_prompt(prompt: &str, model: &str, base: &str) -> Resul
         "model": model,
         "prompt": prompt,
         "stream": false,
+        // Niente ragionamento nascosto: gemma4 «pensa» prima di tradurre e
+        // su Scarlet Hollow (16/12/2026) faceva 3 s a riga invece di 0,55.
+        // I modelli che non ragionano ignorano l'opzione.
+        "think": false,
         "options": { "temperature": 0.3, "top_p": 0.9, "num_predict": 2048 }
     });
 
