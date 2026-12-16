@@ -304,7 +304,7 @@ fn scan_danganronpa(game_dir: &Path, scan: &mut Scan) {
 }
 
 /// gamemaker_patcher.rs: `data.win.bak` (1281, anche gm_font_patcher.rs:1137),
-/// `lang/lang_ja*.json.bak` (679), `language/engLanguage.bak/` (1074),
+/// `lang/lang_*.json.bak` (679; `lang_en*` dal 16/12/2026, prima `lang_ja*`), `language/engLanguage.bak/` (1074),
 /// `<exe>.exe.bak` per YYC (1186). Stessi file di `gm_restore_backup` (1467),
 /// che però non consuma i backup e ripristina qualsiasi `.exe.bak`.
 fn scan_gamemaker(game_dir: &Path, scan: &mut Scan) {
@@ -332,7 +332,7 @@ fn scan_gamemaker(game_dir: &Path, scan: &mut Scan) {
         .map(|e| e.path())
         .filter(|p| {
             let n = file_name(p);
-            n.starts_with("lang_ja") && n.ends_with(".json.bak") && p.is_file()
+            n.starts_with("lang_") && n.ends_with(".json.bak") && p.is_file()
         })
         .collect();
     lang_baks.sort();
@@ -1072,7 +1072,9 @@ mod tests {
         let root = g.path();
         write(&root.join("data.win"), b"patched");
         write(&root.join("data.win.bak"), b"original");
-        write(&root.join("lang/lang_en.json"), b"{}");
+        // Dal 16/12/2026 (FN-02) si scrive nel file inglese; i giri vecchi nel giapponese.
+        write(&root.join("lang/lang_en.json"), b"{\"a\":\"italiano\"}");
+        write(&root.join("lang/lang_en.json.bak"), b"{\"a\":\"english\"}");
         write(&root.join("lang/lang_ja.json"), b"{\"a\":\"tradotto\"}");
         write(&root.join("lang/lang_ja.json.bak"), b"{\"a\":\"jp\"}");
         write(&root.join("language/engLanguage/a.jn"), b"tradotto");
@@ -1088,6 +1090,7 @@ mod tests {
         assert!(r.errors.is_empty(), "{:?}", r.errors);
         assert_eq!(fs::read(root.join("data.win")).unwrap(), b"original");
         assert_eq!(fs::read(root.join("lang/lang_ja.json")).unwrap(), b"{\"a\":\"jp\"}");
+        assert_eq!(fs::read(root.join("lang/lang_en.json")).unwrap(), b"{\"a\":\"english\"}");
         assert_eq!(fs::read(root.join("language/engLanguage/a.jn")).unwrap(), b"english");
         assert!(!root.join("data.win.bak").exists());
         assert!(!root.join("language/engLanguage.bak").exists());

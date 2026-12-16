@@ -1,10 +1,10 @@
 // Come vedere la traduzione nel gioco, quando non basta avviarlo.
 //
 // Lost Host Demo: l'italiano prende il posto di una delle 14 lingue del gioco
-// (`select_language` del metodo statico Unity). DELTARUNE: GameMaker lo scrive
-// in `lang_ja*.json`, che il gioco legge solo se gira in giapponese. In tutti e
-// due i casi l'utente avviava il gioco, vedeva l'inglese e concludeva che
-// String it non aveva funzionato.
+// (`select_language` del metodo statico Unity). DELTARUNE scriveva in
+// `lang_ja*.json`, letto solo con Windows in giapponese: l'utente vedeva
+// l'inglese e concludeva che String it non aveva funzionato. Dal 16/12/2026
+// (FN-02) GameMaker scrive nel file inglese, che il gioco mostra subito.
 
 export type DisplayHint =
   /** Il gioco ha un menu lingue: va scelta la lingua sostituita (nome come lo mostra il gioco). */

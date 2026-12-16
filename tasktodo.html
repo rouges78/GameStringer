@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-17T15:20">
+<meta name="tt-rev" content="2026-12-17T16:00">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,8 +256,8 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-17 15:20",
-  "base": "branch bench-snapshot-threshold · 3ee0ee5a",
+  "updated": "2026-12-17 16:00",
+  "base": "branch bench-snapshot-threshold · 9918b57e",
   "bench": { "passing": 0, "target": 20, "of": 25, "engines": 0, "enginesTarget": 8, "rows": 16 },
   "sections": [
     { "id": "ui",  "name": "Miglioramenti visivi", "short": "UI/UX" },
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-17", "text": "FN-02 per GameMaker: DELTARUNE scrive nel file inglese che il gioco mostra; provato a schermo e ripristinato. Nessun font del gioco ha accenti." },
     { "date": "2026-12-17", "text": "IN-03 provata nell'app su Look Outside: ripristino, poi Verifica con Steam, esito No Error letto dal log." },
     { "date": "2026-12-17", "text": "IN-03 completata: Verifica con Steam dopo il ripristino, esito letto dal content_log di Steam; lingua di avvio letta dal manifest." },
     { "date": "2026-12-17", "text": "FN-01 sul campo con Ollama: fermo visto nel referto, gioco intatto. Corretto l'avviso Operazione fallita che diceva sempre Errore sconosciuto." },
@@ -427,7 +428,8 @@ footer .led.on{background:var(--success)}
       "problem": "Molti giochi non offrono la lingua o la prendono dal sistema. Lost Host sostituisce una delle 14; DELTARUNE scrive in `lang_ja` ma mostra l'inglese, perché nessun menu porta al giapponese.",
       "solution": "Per ogni motore il piano elenca gli slot che il giocatore può davvero raggiungere (`unity_loc_languages`, `lang_*.json` di GameMaker con `os_get_language`, menu lingue di Ren'Py, culture dei `.locres`) e li ordina: lingua mostrata di default, poi selezionabile dal menu, poi quella che dipende dal sistema. L'italiano va nello slot più raggiungibile, con backup; UI-03 dice all'utente come vederlo.",
       "files": ["src-tauri/src/commands/translation_plan.rs", "src-tauri/src/commands/gamemaker_patcher.rs", "src-tauri/src/commands/unity_static.rs"],
-      "impact": "Rivoluzionario", "effort": "M", "priority": "P0", "status": "Proposta", "freeze": "dentro"
+      "impact": "Rivoluzionario", "effort": "M", "priority": "P0", "notes": "GameMaker fatto il 2026-12-16: DELTARUNE scrive ora in `lang_en*.json`, lo slot che il gioco mostra (provato: «CI SEI LASSU'?» nell'introduzione), inglese originale in `.bak`, ripristino pulito. Visto che nessun font di DELTARUNE ha accenti (lavoro di FN-03). Restano gli altri motori (Unity, Ren'Py, `.locres`) e l'ordine degli slot nel piano.",
+  "status": "In corso", "freeze": "dentro"
     },
     {
       "id": "FN-03", "sec": "feat", "title": "I glifi entrano nel piano, non dopo",

@@ -3710,6 +3710,37 @@ qwen3 > llama3; mai llava). Con i modelli installati qui sceglie l'hy-mt 7B
 invece del qwen3.5 35B. Compila (`cargo check`); velocità reale ancora da
 misurare con un giro.
 
+### DELTARUNE: si scrive nel file che il gioco mostra (16/12/2026, FN-02)
+
+**Il fatto.** Con Windows in italiano o inglese DELTARUNE gira in inglese, e il
+testo del capitolo 1 lo legge da `lang/lang_en_ch1.json`. Prova: cambiata la
+riga dell'introduzione `DEVICE_CONTACT_slash_Step_0_gml_6_0` («ARE YOU THERE?»)
+in «PROVA GS?», il gioco l'ha mostrata subito dopo «start from Chapter 1? Yes».
+Quindi lo slot raggiungibile è il file inglese, non `lang_ja_ch1.json`, che
+serve solo con Windows in giapponese e non ha un menu che ci porti.
+
+**Corretto.** `find_json_lang_dir` ora scrive nel file `lang_en*.json` (il
+gemello `lang_ja*` resta solo il segno del formato). L'inglese originale va in
+`lang_en*.json.bak` una volta sola, e la sorgente si legge sempre da lì
+(`pristine`), così un secondo giro non ritraduce l'italiano. Il ripristino di
+String it riconosce ogni `lang/lang_*.json.bak`. Il suggerimento «scegli
+Japanese» non esce più, perché il backup non è più `lang_ja`.
+
+**Provato sul gioco.** Con il codice nuovo (`patch_json_lang_files` sulla
+cartella vera, una riga): il gioco ha mostrato «CI SEI LASSU'?» al posto di
+«ARE YOU THERE?». Poi il ripristino di String it (`restore_all`) ha rimesso
+`lang_en_ch1.json` allo stesso md5 (`136afbd2…`), `.bak` sparito.
+
+**Accenti: nessun font di DELTARUNE li ha.** Letti i 13 font di `data.win`
+(`gm_font::leggi_font`): `fnt_main`, `fnt_mainbig`, `fnt_small`,
+`fnt_dotumche` e gli altri inglesi coprono solo 32–127; i `fnt_ja_*` hanno
+~1.700 glifi ma nessuna lettera accentata. Prova a schermo: «è à ù ò ì» non si
+vede e «PERCHÉ» diventa «PERCH». Lo slot inglese non peggiora niente; gli
+accenti restano il lavoro di FN-03 (glifi nel piano).
+
+**Non provato.** Il resto del capitolo 1 (dialoghi con `fnt_main`) a schermo,
+e il capitolo 2, che non ha `lang_en.json`.
+
 ## Gabriel Knight 2 (Sierra, DOSBox): String it traduce i file di configurazione (13/12/2026)
 
 **Il fatto.** Motore «Unknown», 904 file, 3,1 GB, 760 filmati. String it
