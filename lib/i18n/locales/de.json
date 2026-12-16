@@ -6388,7 +6388,10 @@
     "restoreError": "{method}: Wiederherstellung fehlgeschlagen",
     "restoreNothing": "Keine GameStringer-Änderungen in diesem Ordner rückgängig zu machen.",
     "showAll": "Alle anzeigen ({n})",
-    "showLess": "Weniger anzeigen"
+    "showLess": "Weniger anzeigen",
+    "howToSeeTitle": "So siehst du es im Spiel",
+    "howToSeeSelect": "Wähle im Sprachmenü des Spiels „{language}“: Dort steht jetzt die Übersetzung.",
+    "howToSeeSlot": "Die Übersetzung steckt in der Spielsprache „{language}“. Hat das Spiel eine Sprachoption, wähle sie dort; sonst übernimmt es die Windows-Sprache."
   },
   "homeGames": {
     "title": "Installierte Spiele",

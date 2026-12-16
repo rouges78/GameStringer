@@ -6388,7 +6388,10 @@
     "restoreError": "{method}: przywracanie nie powiodło się",
     "restoreNothing": "Brak zmian GameStringer do cofnięcia w tym folderze.",
     "showAll": "Pokaż wszystko ({n})",
-    "showLess": "Pokaż mniej"
+    "showLess": "Pokaż mniej",
+    "howToSeeTitle": "Jak to zobaczyć w grze",
+    "howToSeeSelect": "W menu języków gry wybierz „{language}”: teraz pokazuje tłumaczenie.",
+    "howToSeeSlot": "Tłumaczenie jest w języku gry „{language}”. Jeśli gra ma opcję języka, wybierz go tam; w przeciwnym razie gra bierze język z Windows."
   },
   "homeGames": {
     "title": "Zainstalowane gry",

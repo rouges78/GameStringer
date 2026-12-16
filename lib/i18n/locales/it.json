@@ -6388,7 +6388,10 @@
     "restoreError": "{method}: ripristino non riuscito",
     "restoreNothing": "Nessuna modifica di GameStringer da annullare in questa cartella.",
     "showAll": "Mostra tutti ({n})",
-    "showLess": "Mostra meno"
+    "showLess": "Mostra meno",
+    "howToSeeTitle": "Come vederlo nel gioco",
+    "howToSeeSelect": "Nel menu delle lingue del gioco scegli «{language}»: ora mostra la traduzione.",
+    "howToSeeSlot": "La traduzione è nella lingua «{language}» del gioco. Se il gioco ha una voce Lingua, sceglila lì; altrimenti la prende dalla lingua di Windows."
   },
   "homeGames": {
     "title": "Giochi installati",

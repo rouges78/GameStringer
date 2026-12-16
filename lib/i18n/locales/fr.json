@@ -6388,7 +6388,10 @@
     "restoreError": "{method} : échec de la restauration",
     "restoreNothing": "Aucune modification de GameStringer à annuler dans ce dossier.",
     "showAll": "Tout afficher ({n})",
-    "showLess": "Afficher moins"
+    "showLess": "Afficher moins",
+    "howToSeeTitle": "Comment le voir dans le jeu",
+    "howToSeeSelect": "Dans le menu des langues du jeu, choisis « {language} » : il affiche maintenant la traduction.",
+    "howToSeeSlot": "La traduction se trouve dans la langue « {language} » du jeu. Si le jeu a une option Langue, choisis-la là ; sinon il la prend dans la langue de Windows."
   },
   "homeGames": {
     "title": "Jeux installés",

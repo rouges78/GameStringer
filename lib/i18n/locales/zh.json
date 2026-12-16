@@ -6388,7 +6388,10 @@
     "restoreError": "{method}：恢复失败",
     "restoreNothing": "此文件夹中没有需要撤销的 GameStringer 更改。",
     "showAll": "全部显示（{n}）",
-    "showLess": "收起"
+    "showLess": "收起",
+    "howToSeeTitle": "如何在游戏中看到",
+    "howToSeeSelect": "在游戏的语言菜单中选择“{language}”：现在会显示译文。",
+    "howToSeeSlot": "译文位于游戏的“{language}”语言中。如果游戏有语言选项，请在那里选择；否则游戏会使用 Windows 的语言。"
   },
   "homeGames": {
     "title": "已安装的游戏",

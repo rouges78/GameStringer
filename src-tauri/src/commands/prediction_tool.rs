@@ -6237,6 +6237,11 @@ pub struct WorkflowExecutionResult {
     /// `injected_strings` == 0 è il comportamento CORRETTO, non un fallimento:
     /// chi legge questi numeri deve saperlo distinguere.
     pub runtime_translation: bool,
+    /// Lingua del gioco in cui è finita la traduzione quando NON è quella che
+    /// il gioco mostra da sé (es. "ja": GameMaker/DELTARUNE scrive in
+    /// `lang_ja*.json`). Il frontend lo usa per dire come vederla.
+    #[serde(default)]
+    pub display_slot: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -6942,6 +6947,7 @@ async fn execute_workflow_from_prediction(
             translated_strings: translated_count,
             injected_strings: tyrano_injected,
             runtime_translation: false,
+            display_slot: None,
         });
     }
 
@@ -7249,6 +7255,7 @@ async fn execute_workflow_from_prediction(
             translated_strings: translated_count,
             injected_strings: gm_injected,
             runtime_translation: false,
+            display_slot: if patch_success && gm_ja_slot { Some("ja".into()) } else { None },
         });
     }
 
@@ -7397,6 +7404,7 @@ async fn execute_workflow_from_prediction(
             translated_strings: translated_count,
             injected_strings: total_applied as u64,
             runtime_translation: false,
+            display_slot: None,
         });
     }
 
@@ -7559,6 +7567,7 @@ async fn execute_workflow_from_prediction(
             translated_strings: translated_count,
             injected_strings: vis_injected,
             runtime_translation: false,
+            display_slot: None,
         });
     }
 
@@ -7688,6 +7697,7 @@ async fn execute_workflow_from_prediction(
                 translated_strings: translated_count,
                 injected_strings: ue_injected,
                 runtime_translation: false,
+                display_slot: None,
             });
         }
     }
@@ -7785,6 +7795,7 @@ async fn execute_workflow_from_prediction(
                             translated_strings: 0,
                             injected_strings: 0,
                             runtime_translation: true,
+                            display_slot: None,
                         });
                     }
                     Err(e) => {
@@ -8597,6 +8608,7 @@ async fn execute_workflow_from_prediction(
         translated_strings: translated_count,
         injected_strings: injected_count as u64,
         runtime_translation: false,
+        display_slot: None,
     })
 }
 

@@ -36,6 +36,7 @@ import { translateWithFallback, translateWithFallbackBatched, getChainFailureSin
 import { runUnityStaticTranslation } from '@/lib/string-it/unity-static';
 import { runXUnityAiTranslation } from '@/lib/string-it/xunity-ai';
 import { ENGINE_PAGE_ROUTES, engineMatches, hasDirectRoute } from '@/lib/string-it/route';
+import type { DisplayHint } from '@/lib/string-it/display-hint';
 import { appendEntry, linkAction, loadLatestRunResult, loadRunResult, recordingToast, saveRunResult, type RunResult } from '@/lib/string-it/run-log';
 import { StringItResultPanel } from '@/components/game-detail/string-it-result-panel';
 import { projectService } from '@/lib/services/translation-projects';
@@ -2344,6 +2345,15 @@ export default function GameDetailPage() {
     });
   });
 
+  // Come vedere la traduzione nel gioco: resta nel referto della corsa.
+  const recordDisplayHint = (display: DisplayHint) => {
+    setLastRun(prev => {
+      const next = { ...(prev ?? { startedAt: Date.now(), entries: [] }), display };
+      if (gameId) saveRunResult(gameId, next);
+      return next;
+    });
+  };
+
   const startAutoTranslate = async () => {
     if (!game?.installPath) {
       runToast.error(t('common.percorsoDiInstallazioneNonDisponibile'));
@@ -2916,6 +2926,7 @@ export default function GameDetailPage() {
               .replace('{skipped}', String(outcome.report.entries_skipped));
             setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: `${done} ${detail}` }]);
             runToast.success(done, { description: detail, duration: 20000 });
+            recordDisplayHint({ kind: 'select-language', language: outcome.report.select_language });
             void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), `${done} ${detail}`);
             setAutoTranslateBusy(false);
             setAutoTranslateProgress('');
@@ -3447,6 +3458,8 @@ export default function GameDetailPage() {
         // l'assenza si distingue dallo zero (vedi decidePatchOutcome).
         translatedStrings?: number; totalStrings?: number;
         injectedStrings?: number; runtimeTranslation?: boolean;
+        /** Lingua del gioco in cui è finita la traduzione (es. "ja" per GameMaker). */
+        displaySlot?: string | null;
       }>('execute_complete_workflow', {
         installPath: game.installPath,
         gameTitle: game.title || game.name || 'Unknown Game',
@@ -3459,6 +3472,7 @@ export default function GameDetailPage() {
       // Cleanup listener
       if (unlistenWorkflow) unlistenWorkflow();
 
+      if (executionResult?.displaySlot) recordDisplayHint({ kind: 'language-slot', slot: executionResult.displaySlot });
       const success = executionResult?.successRate || 0;
       const duration = executionResult?.totalDurationMinutes || 0;
       const finalStatus = executionResult?.finalStatus;

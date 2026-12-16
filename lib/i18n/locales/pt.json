@@ -6388,7 +6388,10 @@
     "restoreError": "{method}: falha ao restaurar",
     "restoreNothing": "Nenhuma alteração do GameStringer para desfazer nesta pasta.",
     "showAll": "Mostrar tudo ({n})",
-    "showLess": "Mostrar menos"
+    "showLess": "Mostrar menos",
+    "howToSeeTitle": "Como ver no jogo",
+    "howToSeeSelect": "No menu de idiomas do jogo, escolha “{language}”: agora mostra a tradução.",
+    "howToSeeSlot": "A tradução está no idioma “{language}” do jogo. Se o jogo tiver uma opção de idioma, escolha-o lá; caso contrário, o jogo usa o idioma do Windows."
   },
   "homeGames": {
     "title": "Jogos instalados",

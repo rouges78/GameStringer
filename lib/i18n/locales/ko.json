@@ -6388,7 +6388,10 @@
     "restoreError": "{method}: 복원 실패",
     "restoreNothing": "이 폴더에는 되돌릴 GameStringer 변경 사항이 없습니다.",
     "showAll": "모두 보기 ({n})",
-    "showLess": "간단히 보기"
+    "showLess": "간단히 보기",
+    "howToSeeTitle": "게임에서 확인하는 방법",
+    "howToSeeSelect": "게임의 언어 메뉴에서 “{language}”를 선택하세요. 이제 번역이 표시됩니다.",
+    "howToSeeSlot": "번역은 게임의 “{language}” 언어에 들어 있습니다. 게임에 언어 옵션이 있으면 거기서 고르고, 없으면 Windows 언어를 따릅니다."
   },
   "homeGames": {
     "title": "설치된 게임",

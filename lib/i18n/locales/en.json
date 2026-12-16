@@ -6388,7 +6388,10 @@
     "restoreError": "{method}: restore failed",
     "restoreNothing": "No GameStringer changes to undo in this folder.",
     "showAll": "Show all ({n})",
-    "showLess": "Show less"
+    "showLess": "Show less",
+    "howToSeeTitle": "How to see it in the game",
+    "howToSeeSelect": "In the game's language menu, pick “{language}”: it now shows the translation.",
+    "howToSeeSlot": "The translation is in the game's “{language}” language. If the game has a Language option, pick it there; otherwise the game takes it from the Windows language."
   },
   "homeGames": {
     "title": "Installed games",

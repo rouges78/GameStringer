@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, AlertTriangle, XCircle, Info, RotateCcw, Loader2 } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, XCircle, Info, RotateCcw, Loader2, Eye } from 'lucide-react';
 
 import { useTranslation } from '@/lib/i18n';
 import type { RunLogEntry, RunLogLevel, RunResult } from '@/lib/string-it/run-log';
 import { probeStringItRestore, restoreStringIt } from '@/lib/string-it/restore';
+import { hintLanguage } from '@/lib/string-it/display-hint';
 
 const ICON: Record<RunLogLevel, typeof Info> = {
   success: CheckCircle2,
@@ -113,6 +114,17 @@ export function StringItResultPanel({
             );
           })}
         </ul>
+      )}
+      {/* Solo finché la traduzione è nel gioco: dopo «Ripristina» non c'è più niente da vedere. */}
+      {lastRun?.display && restorable && !busy && (
+        <div className="mt-1.5 flex items-start gap-1.5 rounded-md border border-gold/40 bg-gold/5 px-2 py-1.5">
+          <Eye className="mt-px h-3 w-3 shrink-0 text-gold" aria-hidden="true" />
+          <p className="min-w-0 text-noir-200">
+            <span className="block font-semibold text-gold">{t('stringItResult.howToSeeTitle')}</span>
+            {(lastRun.display.kind === 'select-language' ? t('stringItResult.howToSeeSelect') : t('stringItResult.howToSeeSlot'))
+              .replace('{language}', hintLanguage(lastRun.display))}
+          </p>
+        </div>
       )}
       <div className="mt-1.5 flex items-center justify-between gap-2">
         {entries.length > VISIBLE ? (

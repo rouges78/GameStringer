@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-17T09:30">
+<meta name="tt-rev" content="2026-12-17T10:15">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,8 +256,8 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-17 09:30",
-  "base": "branch bench-snapshot-threshold · b19cfb50",
+  "updated": "2026-12-17 10:15",
+  "base": "branch bench-snapshot-threshold · 54a95791",
   "bench": { "passing": 0, "target": 20, "of": 25, "engines": 0, "enginesTarget": 8, "rows": 16 },
   "sections": [
     { "id": "ui",  "name": "Miglioramenti visivi", "short": "UI/UX" },
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-17", "text": "UI-03 completata: la scheda dice come vedere la traduzione nel gioco (Unity statico, GameMaker slot giapponese)." },
     { "date": "2026-12-17", "text": "AR-06 completata: guardia di scrittura nel percorso generico, niente configurazione, script o binari e niente stringhe che sembrano chiavi, comandi o percorsi." },
     { "date": "2026-12-17", "text": "AR-04 completata: il referto di String it va su disco in `%LOCALAPPDATA%\\GameStringer\\runs\\` e sopravvive al ripristino. Prova sull'app ancora da fare." },
     { "date": "2026-12-16", "text": "Creata la plancia: 35 schede in 5 sezioni, dallo studio di `translation_plan.rs`, `game-detail-client.tsx`, `lib/string-it/` e dei giri del banco. 4 schede già completate dai commit recenti." }
@@ -290,8 +291,9 @@ footer .led.on{background:var(--success)}
       "id": "UI-03", "sec": "ui", "title": "Ultimo passo della corsa: «Come vederlo nel gioco»",
       "problem": "Lost Host Demo scrive l'italiano al posto di una delle 14 lingue; DELTARUNE lo legge solo se gira in giapponese (`os_get_language`). L'utente apre il gioco, vede l'inglese e conclude che non ha funzionato.",
       "solution": "Aggiungere a `TranslationPlan` un `display_hint` (`select-language` con la lingua sostituita, `os-locale`, `automatic`, `overlay`). `unity_static.rs` restituisce già quale lingua ha sostituito. La corsa finisce con un riquadro di dialogo stile JRPG: «Nel menu Opzioni scegli Nederlands: ora mostra l'italiano». Testi nelle chiavi i18n.",
-      "files": ["src-tauri/src/commands/translation_plan.rs", "src-tauri/src/commands/unity_static.rs", "lib/string-it/plan.ts"],
-      "impact": "Alto", "effort": "S", "priority": "P0", "status": "Proposta", "freeze": "dentro"
+      "files": ["lib/string-it/display-hint.ts", "components/game-detail/string-it-result-panel.tsx", "src-tauri/src/commands/prediction_tool.rs"],
+      "notes": "Fatto il 2026-12-17, in modo diverso dalla proposta: il suggerimento non sta nel piano ma nel referto della corsa (`RunResult.display`), perché la lingua sostituita si conosce solo dopo aver scritto. Unity statico: «scegli {lingua}» da `select_language`. GameMaker: nuovo campo `display_slot` nel risultato del workflow (\"ja\" su DELTARUNE), con il testo «se il gioco ha una voce Lingua sceglila, altrimenti la prende da Windows». Il riquadro sparisce dopo «Ripristina». 12 lingue, 4 test. Non visto nell'app; Ren'Py, Unreal e gli altri motori non danno ancora un suggerimento.",
+      "impact": "Alto", "effort": "S", "priority": "P0", "status": "Completata", "freeze": "dentro"
     },
     {
       "id": "UI-04", "sec": "ui", "title": "La presenza della lingua dichiara sempre la sua fonte",

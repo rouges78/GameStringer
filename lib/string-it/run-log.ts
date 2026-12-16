@@ -10,6 +10,7 @@
 // tocca e il referto resta leggibile anche fuori dall'app.
 
 import { invoke, isTauri } from '@/lib/tauri-api';
+import type { DisplayHint } from '@/lib/string-it/display-hint';
 
 export type RunLogLevel = 'success' | 'error' | 'info' | 'warning';
 
@@ -25,6 +26,8 @@ export interface RunLogEntry {
 export interface RunResult {
   startedAt: number;
   entries: RunLogEntry[];
+  /** Come vedere la traduzione nel gioco, se avviarlo non basta. */
+  display?: DisplayHint;
 }
 
 const KEY_PREFIX = 'gs.stringit.lastRun.';
