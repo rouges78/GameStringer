@@ -887,8 +887,13 @@ fn content_log(manifest: &BTreeMap<String, String>) -> Option<PathBuf> {
     let raw = manifest.get("LauncherPath")?.replace("\\\\", "\\");
     // Il manifest è un file del gioco: niente percorsi di rete o di dispositivo,
     // e dev'essere uno steam.exe che esiste su questo disco.
-    if raw.starts_with("\\\\") || raw.starts_with("//") { return None; }
     let launcher = PathBuf::from(raw);
+    // Solo «C:\…»: niente UNC, \\?\ o \\.\, comunque siano scritti i separatori.
+    let on_disk = matches!(
+        launcher.components().next(),
+        Some(std::path::Component::Prefix(p)) if matches!(p.kind(), std::path::Prefix::Disk(_))
+    );
+    if !on_disk { return None; }
     let is_steam = launcher.file_name()?.to_str()?.eq_ignore_ascii_case("steam.exe");
     if !is_steam || !launcher.is_absolute() || !launcher.is_file() { return None; }
     Some(launcher.parent()?.join("logs").join("content_log.txt"))
@@ -1226,6 +1231,10 @@ mod tests {
         assert!(steam_state(&tmp.path().join("NotSteam")).is_none());
         let unc = BTreeMap::from([("LauncherPath".to_string(), "\\\\\\\\host\\\\share\\\\steam.exe".to_string())]);
         assert!(content_log(&unc).is_none());
+        for bad in ["\\\\/host/share/steam.exe", "/\\host\\share\\steam.exe", "\\\\?\\UNC\\host\\s\\steam.exe"] {
+            let m = BTreeMap::from([("LauncherPath".to_string(), bad.to_string())]);
+            assert!(content_log(&m).is_none(), "{bad}");
+        }
         let other = BTreeMap::from([("LauncherPath".to_string(), tmp.path().join("evil.exe").display().to_string())]);
         assert!(content_log(&other).is_none());
     }
