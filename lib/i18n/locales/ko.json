@@ -6376,7 +6376,10 @@
     "skippedNoGameLocres": "건너뜀: 게임 자체 .locres가 없고 엔진과 플러그인 것만 있습니다",
     "skippedNoRpySources": "건너뜀: 컴파일된 스크립트(.rpyc)만 있고 추출할 .rpy가 없습니다",
     "skippedNoDataWin": "건너뜀: data.win이 없고 데이터가 실행 파일 안에 있습니다",
-    "skippedNoText": "건너뜀: 이 방법으로는 게임 텍스트를 찾을 수 없습니다"
+    "skippedNoText": "건너뜀: 이 방법으로는 게임 텍스트를 찾을 수 없습니다",
+    "skippedNoKsScripts": "건너뜀: .ks 스크립트가 없어 TyranoScript 게임이 아닙니다",
+    "skippedNoMessagesCsv": "건너뜀: game_messages.csv가 없습니다",
+    "skippedNoVisFile": "건너뜀: 게임의 .vis 파일이 없습니다"
   },
   "stringItResult": {
     "title": "마지막 String it 실행",

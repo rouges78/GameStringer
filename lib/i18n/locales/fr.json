@@ -6376,7 +6376,10 @@
     "skippedNoGameLocres": "Ignoré : le jeu n'a pas de .locres à lui, seulement ceux du moteur et des plugins",
     "skippedNoRpySources": "Ignoré : seulement des scripts compilés (.rpyc), aucun .rpy à extraire",
     "skippedNoDataWin": "Ignoré : pas de data.win, les données sont dans l'exécutable",
-    "skippedNoText": "Ignoré : la méthode ne trouverait aucun texte du jeu"
+    "skippedNoText": "Ignoré : la méthode ne trouverait aucun texte du jeu",
+    "skippedNoKsScripts": "Ignoré : aucun script .ks, ce n'est pas un jeu TyranoScript",
+    "skippedNoMessagesCsv": "Ignoré : game_messages.csv est absent",
+    "skippedNoVisFile": "Ignoré : le fichier .vis du jeu est absent"
   },
   "stringItResult": {
     "title": "Dernier passage de String it",

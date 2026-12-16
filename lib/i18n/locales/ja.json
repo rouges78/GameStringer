@@ -6376,7 +6376,10 @@
     "skippedNoGameLocres": "スキップ：ゲーム独自の .locres がなく、エンジンとプラグインのものだけです",
     "skippedNoRpySources": "スキップ：コンパイル済みスクリプト（.rpyc）のみで、抽出できる .rpy がありません",
     "skippedNoDataWin": "スキップ：data.win がなく、データは実行ファイル内にあります",
-    "skippedNoText": "スキップ：この方法ではゲームのテキストが見つかりません"
+    "skippedNoText": "スキップ：この方法ではゲームのテキストが見つかりません",
+    "skippedNoKsScripts": "スキップ: .ks スクリプトがなく、TyranoScript のゲームではありません",
+    "skippedNoMessagesCsv": "スキップ: game_messages.csv がありません",
+    "skippedNoVisFile": "スキップ: ゲームの .vis ファイルがありません"
   },
   "stringItResult": {
     "title": "前回の String it",

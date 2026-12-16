@@ -6376,7 +6376,10 @@
     "skippedNoGameLocres": "已跳过：游戏没有自己的 .locres，只有引擎和插件的",
     "skippedNoRpySources": "已跳过：只有编译后的脚本（.rpyc），没有可提取的 .rpy",
     "skippedNoDataWin": "已跳过：没有 data.win，数据在可执行文件里",
-    "skippedNoText": "已跳过：该方法找不到游戏文本"
+    "skippedNoText": "已跳过：该方法找不到游戏文本",
+    "skippedNoKsScripts": "已跳过：没有 .ks 脚本，不是 TyranoScript 游戏",
+    "skippedNoMessagesCsv": "已跳过：缺少 game_messages.csv",
+    "skippedNoVisFile": "已跳过：缺少游戏的 .vis 文件"
   },
   "stringItResult": {
     "title": "上次 String it 运行",

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-17T18:30">
+<meta name="tt-rev" content="2026-12-17T19:00">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,8 +256,8 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-17 18:30",
-  "base": "branch bench-snapshot-threshold · 1e0ac285",
+  "updated": "2026-12-17 19:00",
+  "base": "branch bench-snapshot-threshold · d15c4622",
   "bench": { "passing": 0, "target": 20, "of": 25, "engines": 0, "enginesTarget": 8, "rows": 16 },
   "sections": [
     { "id": "ui",  "name": "Miglioramenti visivi", "short": "UI/UX" },
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-17", "text": "AR-03 chiusa: il piano sonda anche Tyrano, Hendrix e Visionaire prima di ordinarli." },
     { "date": "2026-12-17", "text": "FN-02 chiusa: giro su tutti i motori, solo GameMaker scriveva in uno slot invisibile; mappa nel registro metodi." },
     { "date": "2026-12-17", "text": "UI-01: il referto della corsa mostra scritte/estratte contro la soglia del 95%, con barra a 20 tacche." },
     { "date": "2026-12-17", "text": "FN-03 per GameMaker: le lettere che i font del gioco non hanno si scrivono a' e' i' o' u' e il referto lo dice; provato a schermo su DELTARUNE." },
@@ -364,8 +365,8 @@ footer .led.on{background:var(--success)}
       "problem": "Il registro dice che il piano «non sonda quante stringhe troverebbe ogni metodo». Su DREAD FLATS `unreal-locres` era primo, ma il pak aveva solo `Engine.locres`: 0 testi del gioco.",
       "solution": "In Rust, `probe_method(game_path, id) -> Probe { extractable, game_owned, est_ms }` per i metodi statici: locres senza quelli di motore e plugin, tabelle Unity, `tl` di Ren'Py, json di GameMaker. `plan_translation` lo chiama con un budget di tempo (circa 3 s in tutto); un metodo con `game_owned = 0` scende in fondo con un `skip_reason` visibile.",
       "files": ["src-tauri/src/commands/translation_plan.rs", "src-tauri/src/commands/unreal_iostore.rs", "src-tauri/src/commands/rpa_extractor.rs", "lib/string-it/plan.ts"],
-      "notes": "Fatto il 2026-12-17 per Unreal: `census_locres` legge solo gli indici (`.utoc`, coda dei `.pak`); con zero `.locres` del gioco `unreal-locres` va dopo il runtime con `skip_reason`, e il ramo Unreal non legge più i pak. Banco del piano su 14 giochi installati in 1–4 s: DREAD FLATS ora parte dal runtime. Niente budget di tempo (servono solo gli indici). Poi Ren'Py (copioni `.rpy` sciolti e negli indici `.rpa`, `no-rpy-sources`) e GameMaker (manca `data.win`, `no-data-win`); il caso zero non s'è ancora visto su un gioco installato. Restano senza sonda Visionaire, Tyrano, Hendrix e le pagine.",
-      "impact": "Alto", "effort": "M", "priority": "P0", "status": "In corso", "freeze": "dentro"
+      "notes": "Fatto il 2026-12-17 per Unreal: `census_locres` legge solo gli indici (`.utoc`, coda dei `.pak`); con zero `.locres` del gioco `unreal-locres` va dopo il runtime con `skip_reason`, e il ramo Unreal non legge più i pak. Banco del piano su 14 giochi installati in 1–4 s: DREAD FLATS ora parte dal runtime. Niente budget di tempo (servono solo gli indici). Poi Ren'Py (copioni `.rpy` sciolti e negli indici `.rpa`, `no-rpy-sources`) e GameMaker (manca `data.win`, `no-data-win`); il caso zero non s'è ancora visto su un gioco installato. Il 2026-12-16 anche Tyrano (`.ks` nell'indice dell'asar, `no-ks-scripts`), Hendrix (`game_messages.csv`, `no-messages-csv`) e Visionaire (`.vis`, `no-vis-file`); banco del piano su 14 giochi invariato. Restano senza sonda solo le pagine (Godot, Wolf, Bethesda, CRI, Telltale), che non partono da sole.",
+      "impact": "Alto", "effort": "M", "priority": "P0", "status": "Completata", "freeze": "dentro"
     },
     {
       "id": "AR-04", "sec": "arch", "title": "Referto della corsa su disco, che sopravvive al ripristino",

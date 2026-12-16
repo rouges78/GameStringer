@@ -179,7 +179,7 @@ fn get_filename_xor_key(filename: &str) -> Vec<u8> {
 /// cambiato anche lì (lo controlla `__tests__/lib/vis-missing-message.test.ts`).
 const NO_VIS_FILE: &str = "Nessun file .vis trovato";
 
-fn find_vis_file(game_path: &str) -> Option<PathBuf> {
+pub(crate) fn find_vis_file(game_path: &str) -> Option<PathBuf> {
     let dir = Path::new(game_path);
     if !dir.is_dir() { return None; }
     

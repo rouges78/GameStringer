@@ -159,7 +159,7 @@ fn is_marker(original: &str) -> bool {
 // LOCALIZZAZIONE FILE
 // ============================================================================
 
-fn find_csv(game_path: &Path) -> Option<PathBuf> {
+pub(crate) fn find_csv(game_path: &Path) -> Option<PathBuf> {
     let root = game_path.join(CSV_NAME);
     if root.exists() {
         return Some(root);

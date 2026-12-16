@@ -361,6 +361,29 @@ fn scan_ks_header(
     Ok(())
 }
 
+/// Quanti copioni `.ks` ha il gioco, leggendo solo l'indice dell'asar (o i
+/// nomi in `resources/app/`): la sonda del piano non legge i copioni.
+/// `Some(0)` se non c'è né l'uno né l'altra; `None` se l'asar non si legge.
+pub(crate) fn ks_script_count(game_dir: &Path) -> Option<usize> {
+    fn count(node: &serde_json::Value) -> usize {
+        node.get("files").and_then(|f| f.as_object()).map_or(0, |dir| {
+            dir.iter()
+                .map(|(name, e)| if e.get("files").is_some() { count(e) } else { usize::from(name.ends_with(".ks")) })
+                .sum()
+        })
+    }
+    let asar = game_dir.join("resources").join("app.asar");
+    if asar.exists() {
+        return read_asar_header(&asar).ok().map(|(hdr, _)| count(&hdr));
+    }
+    let app = game_dir.join("resources").join("app");
+    Some(
+        walkdir::WalkDir::new(&app).max_depth(8).into_iter().filter_map(|e| e.ok())
+            .filter(|e| e.file_type().is_file() && e.path().extension().map_or(false, |x| x == "ks"))
+            .count(),
+    )
+}
+
 fn find_ks_files(folder: &Path) -> Result<Vec<TyranoScriptFile>, String> {
     let mut files = Vec::new();
     for e in walkdir::WalkDir::new(folder).max_depth(8)

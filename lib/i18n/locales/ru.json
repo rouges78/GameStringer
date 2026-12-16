@@ -6376,7 +6376,10 @@
     "skippedNoGameLocres": "Пропущено: у игры нет своих .locres, только движка и плагинов",
     "skippedNoRpySources": "Пропущено: только скомпилированные скрипты (.rpyc), нет .rpy для извлечения",
     "skippedNoDataWin": "Пропущено: нет data.win, данные внутри исполняемого файла",
-    "skippedNoText": "Пропущено: метод не нашёл бы текст игры"
+    "skippedNoText": "Пропущено: метод не нашёл бы текст игры",
+    "skippedNoKsScripts": "Пропущено: нет сценариев .ks, это не игра на TyranoScript",
+    "skippedNoMessagesCsv": "Пропущено: нет game_messages.csv",
+    "skippedNoVisFile": "Пропущено: нет файла .vis игры"
   },
   "stringItResult": {
     "title": "Последний запуск String it",

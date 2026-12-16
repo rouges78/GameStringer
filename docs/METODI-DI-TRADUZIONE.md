@@ -3799,6 +3799,24 @@ che il gioco mostra di default, Ren'Py non forza la lingua a chi ha un menu.
   l'italiano visibile subito, ma toglierebbe l'inglese finché non si ripristina.
   Oggi si sceglie di non farlo.
 
+### Sonde del piano per Tyrano, Hendrix e Visionaire (16/12/2026, AR-03)
+
+Dopo Unreal, Ren'Py e GameMaker, il piano sonda anche gli ultimi tre metodi
+statici, leggendo solo nomi e indici:
+
+- `tyrano-asar`: conta i `.ks` nell'indice di `resources/app.asar` (o in
+  `resources/app/`), senza leggere i copioni (`ks_script_count`). Il piano
+  manda a questo metodo **ogni** gioco Electron o NW.js: un'app web qualunque
+  ha zero `.ks`, e ora va dopo il runtime con `no-ks-scripts`.
+- `hendrix-csv`: c'è `game_messages.csv` (in radice o in `www/`)? Se no,
+  `no-messages-csv`.
+- `visionaire-vis`: c'è il `.vis` (da `config.ini` o nella cartella)? Se no,
+  `no-vis-file`.
+
+Banco del piano sui 14 giochi installati (1,7 s): nessun cambio, Look Outside
+parte ancora da `hendrix-csv`. Nessun gioco Tyrano o Visionaire installato: il
+caso zero per loro è provato solo dai test.
+
 ## Gabriel Knight 2 (Sierra, DOSBox): String it traduce i file di configurazione (13/12/2026)
 
 **Il fatto.** Motore «Unknown», 904 file, 3,1 GB, 760 filmati. String it

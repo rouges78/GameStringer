@@ -6376,7 +6376,10 @@
     "skippedNoGameLocres": "Skipped: the game has no .locres of its own, only engine and plugin ones",
     "skippedNoRpySources": "Skipped: only compiled scripts (.rpyc), no .rpy to extract from",
     "skippedNoDataWin": "Skipped: no data.win, the data is inside the executable",
-    "skippedNoText": "Skipped: the method would find no game text"
+    "skippedNoText": "Skipped: the method would find no game text",
+    "skippedNoKsScripts": "Skipped: no .ks scripts, not a TyranoScript game",
+    "skippedNoMessagesCsv": "Skipped: game_messages.csv is missing",
+    "skippedNoVisFile": "Skipped: the game's .vis file is missing"
   },
   "stringItResult": {
     "title": "Last String it run",

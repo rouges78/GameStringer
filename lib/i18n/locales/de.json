@@ -6376,7 +6376,10 @@
     "skippedNoGameLocres": "Übersprungen: Das Spiel hat keine eigenen .locres, nur von Engine und Plugins",
     "skippedNoRpySources": "Übersprungen: nur kompilierte Skripte (.rpyc), keine .rpy zum Extrahieren",
     "skippedNoDataWin": "Übersprungen: keine data.win, die Daten stecken in der ausführbaren Datei",
-    "skippedNoText": "Übersprungen: Die Methode fände keinen Spieltext"
+    "skippedNoText": "Übersprungen: Die Methode fände keinen Spieltext",
+    "skippedNoKsScripts": "Übersprungen: keine .ks-Skripte, kein TyranoScript-Spiel",
+    "skippedNoMessagesCsv": "Übersprungen: game_messages.csv fehlt",
+    "skippedNoVisFile": "Übersprungen: die .vis-Datei des Spiels fehlt"
   },
   "stringItResult": {
     "title": "Letzter String-it-Lauf",

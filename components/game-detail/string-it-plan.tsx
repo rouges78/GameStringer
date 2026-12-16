@@ -16,6 +16,9 @@ const SKIP_KEY: Record<string, string> = {
   'no-game-locres': 'stringItPlan.skippedNoGameLocres',
   'no-rpy-sources': 'stringItPlan.skippedNoRpySources',
   'no-data-win': 'stringItPlan.skippedNoDataWin',
+  'no-ks-scripts': 'stringItPlan.skippedNoKsScripts',
+  'no-messages-csv': 'stringItPlan.skippedNoMessagesCsv',
+  'no-vis-file': 'stringItPlan.skippedNoVisFile',
 };
 
 /**

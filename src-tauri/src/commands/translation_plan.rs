@@ -101,6 +101,13 @@ pub struct Facts {
     /// GameMaker: c'è un `data.win` (o `game.unx`/`game.ios`) da leggere?
     /// `None` = non GameMaker.
     pub gm_data_file: Option<bool>,
+    /// Tyrano/Electron: copioni `.ks` nell'indice di `app.asar` o in `app/`.
+    /// `None` = non Tyrano, o un asar illeggibile.
+    pub tyrano_scripts: Option<usize>,
+    /// Hendrix: c'è `game_messages.csv`? `None` = non Hendrix.
+    pub hendrix_csv: Option<bool>,
+    /// Visionaire: c'è il `.vis`? `None` = non Visionaire.
+    pub visionaire_vis: Option<bool>,
 }
 
 /// Il metodo `id` non troverebbe testo: va dopo il runtime, prima dell'OCR, e
@@ -222,6 +229,16 @@ pub fn build_plan(engine: &str, source: EngineSource, facts: &Facts) -> Translat
     if facts.gm_data_file == Some(false) {
         demote(&mut methods, "generic-workflow", "no-data-win");
     }
+    // Electron/NW.js senza copioni `.ks`: un'app web qualunque, non Tyrano.
+    if facts.tyrano_scripts == Some(0) {
+        demote(&mut methods, "tyrano-asar", "no-ks-scripts");
+    }
+    if facts.hendrix_csv == Some(false) {
+        demote(&mut methods, "hendrix-csv", "no-messages-csv");
+    }
+    if facts.visionaire_vis == Some(false) {
+        demote(&mut methods, "visionaire-vis", "no-vis-file");
+    }
 
     // Con un anti-cheat non si inietta nulla nel processo: rischio di ban.
     if let Some(name) = &facts.anti_cheat {
@@ -281,6 +298,12 @@ fn probe(dir: &Path, engine: &str) -> Facts {
     let renpy_sources = (lower.contains("renpy") || lower.contains("ren'py")).then(|| renpy_source_count(dir)).flatten();
     let gm_data_file = (lower.contains("gamemaker") || lower.contains("game maker"))
         .then(|| super::gamemaker_patcher::find_data_win(&dir.to_string_lossy()).is_some());
+    let tyrano_scripts = (lower.contains("tyrano") || lower.contains("nw.js") || lower.contains("electron"))
+        .then(|| super::tyranoscript_patcher::ks_script_count(dir))
+        .flatten();
+    let hendrix_csv = lower.contains("hendrix").then(|| super::hendrix_csv_patcher::find_csv(dir).is_some());
+    let visionaire_vis = lower.contains("visionaire")
+        .then(|| super::visionaire_patcher::find_vis_file(&dir.to_string_lossy()).is_some());
     Facts {
         anti_cheat,
         rpgmaker: rpgmaker_flavor(dir),
@@ -289,6 +312,9 @@ fn probe(dir: &Path, engine: &str) -> Facts {
         unreal_game_locres,
         renpy_sources,
         gm_data_file,
+        tyrano_scripts,
+        hendrix_csv,
+        visionaire_vis,
     }
 }
 
@@ -550,6 +576,36 @@ mod tests {
         std::fs::write(ace.path().join("Game.rgss3a"), "").unwrap();
         assert_eq!(rpgmaker_flavor(ace.path()), Some(RpgMakerFlavor::Rgss));
     }
+    #[test]
+    fn tyrano_hendrix_and_visionaire_without_their_files_go_after_runtime() {
+        for (engine, facts, id, reason) in [
+            ("Electron", Facts { tyrano_scripts: Some(0), ..Facts::default() }, "tyrano-asar", "no-ks-scripts"),
+            ("Hendrix Localization", Facts { hendrix_csv: Some(false), ..Facts::default() }, "hendrix-csv", "no-messages-csv"),
+            ("Visionaire Studio", Facts { visionaire_vis: Some(false), ..Facts::default() }, "visionaire-vis", "no-vis-file"),
+        ] {
+            let plan = build_plan(engine, EngineSource::Files, &facts);
+            assert_eq!(ids(&plan), vec!["runtime-hook", id, "ocr-overlay"], "{engine}");
+            assert_eq!(plan.methods[1].skip_reason, Some(reason));
+            // Se il file c'è, o non si sa, il metodo nativo resta primo.
+            assert_eq!(ids(&build_plan(engine, EngineSource::Files, &Facts::default()))[0], id);
+        }
+    }
+
+    #[test]
+    fn probe_counts_ks_scripts_and_finds_hendrix_and_vis_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("resources/app/data/scenario");
+        std::fs::create_dir_all(&app).unwrap();
+        assert_eq!(probe(dir.path(), "Electron").tyrano_scripts, Some(0));
+        std::fs::write(app.join("first.ks"), "[cm]").unwrap();
+        assert_eq!(probe(dir.path(), "TyranoScript").tyrano_scripts, Some(1));
+        assert_eq!(probe(dir.path(), "Hendrix").hendrix_csv, Some(false));
+        std::fs::write(dir.path().join("game_messages.csv"), "Context,Original\n").unwrap();
+        assert_eq!(probe(dir.path(), "Hendrix").hendrix_csv, Some(true));
+        assert_eq!(probe(dir.path(), "Visionaire Studio").visionaire_vis, Some(false));
+        assert_eq!(probe(dir.path(), "Unity").tyrano_scripts, None);
+    }
+
 }
 
 /// Banco di prova su giochi VERI, in sola lettura: per ogni gioco installato,

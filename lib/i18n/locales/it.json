@@ -6376,7 +6376,10 @@
     "skippedNoGameLocres": "Saltato: il gioco non ha .locres suoi, solo di motore e plugin",
     "skippedNoRpySources": "Saltato: ci sono solo copioni compilati (.rpyc), nessun .rpy da cui estrarre",
     "skippedNoDataWin": "Saltato: manca il data.win, i dati sono dentro l'eseguibile",
-    "skippedNoText": "Saltato: il metodo non troverebbe testo del gioco"
+    "skippedNoText": "Saltato: il metodo non troverebbe testo del gioco",
+    "skippedNoKsScripts": "Saltato: nessun copione .ks, non è un gioco TyranoScript",
+    "skippedNoMessagesCsv": "Saltato: manca game_messages.csv",
+    "skippedNoVisFile": "Saltato: manca il file .vis del gioco"
   },
   "stringItResult": {
     "title": "Ultima corsa di String it",

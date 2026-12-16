@@ -6354,7 +6354,10 @@
     "skippedNoGameLocres": "Παραλείφθηκε: το παιχνίδι δεν έχει δικά του .locres, μόνο της μηχανής και των plugin",
     "skippedNoRpySources": "Παραλείφθηκε: μόνο μεταγλωττισμένα σενάρια (.rpyc), κανένα .rpy για εξαγωγή",
     "skippedNoDataWin": "Παραλείφθηκε: δεν υπάρχει data.win, τα δεδομένα είναι μέσα στο εκτελέσιμο",
-    "skippedNoText": "Παραλείφθηκε: η μέθοδος δεν θα έβρισκε κείμενο του παιχνιδιού"
+    "skippedNoText": "Παραλείφθηκε: η μέθοδος δεν θα έβρισκε κείμενο του παιχνιδιού",
+    "skippedNoKsScripts": "Παραλείφθηκε: δεν υπάρχουν σενάρια .ks, δεν είναι παιχνίδι TyranoScript",
+    "skippedNoMessagesCsv": "Παραλείφθηκε: λείπει το game_messages.csv",
+    "skippedNoVisFile": "Παραλείφθηκε: λείπει το αρχείο .vis του παιχνιδιού"
   },
   "stringItResult": {
     "title": "Τελευταία εκτέλεση String it",
