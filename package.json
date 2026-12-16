@@ -86,7 +86,8 @@
     "deploy:sito:watch": "node scripts/deploy-sito-watch.js",
     "icons:generate": "node scripts/generate-icons.js",
     "icons:preview": "start src-tauri/icons/preview.html",
-    "tesseract:assets": "node scripts/prepare-tesseract-assets.js"
+    "tesseract:assets": "node scripts/prepare-tesseract-assets.js",
+    "bench:status": "node scripts/bench-snapshot.js status"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",

@@ -15,6 +15,19 @@
  * Without --hash only path and size are compared (fast, but a same-size edit
  * goes unseen, and translated files often keep the original size). Use --hash
  * for the real restore check.
+ *
+ *   node scripts/bench-snapshot.js row <game> --report <run.json>
+ *        [--engine E] [--method M] [--screen "menu, prologo"]
+ *        [--dir <gameDir> --before <snapshot.json>] [--note "..."]
+ *   node scripts/bench-snapshot.js status [docs/BANCO-STRING-IT.md]
+ *
+ * row     prints the Markdown row for docs/BANCO-STRING-IT.md from a String it
+ *         run report (%LOCALAPPDATA%/GameStringer/runs/<game>/<start>.json):
+ *         "Completo" comes from report.counts against the 95% threshold,
+ *         "Ripristino" from comparing --dir with --before (hashes). "A schermo"
+ *         is only what a person saw, so it comes from --screen or stays "—".
+ * status  counts the rows that hold up (all three columns "sì") and the
+ *         distinct engines among them, against 20 of 25 games and 8 engines.
  */
 const fs = require('fs');
 const path = require('path');
@@ -64,11 +77,116 @@ function compare(before, after, useHash) {
   return { added, removed, changed };
 }
 
+const HOLDS_AT = 0.95;
+const GOAL_GAMES = 20;
+const GOAL_ENGINES = 8;
+
+/** Value after `--name` in an argv list, or undefined. */
+function opt(args, name) {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 && i + 1 < args.length ? args[i + 1] : undefined;
+}
+
+/** "Completo" cell from a run report's counts. */
+function completeCell(counts) {
+  if (!counts || !(counts.extracted > 0)) return '—';
+  const written = Math.min(counts.written, counts.extracted);
+  const pct = Math.floor((100 * written) / counts.extracted);
+  return written / counts.extracted >= HOLDS_AT ? `sì (${pct}%)` : `no (${pct}%)`;
+}
+
+/** "Ripristino" cell from a hashed comparison, or "—" when it was not run. */
+function restoreCell(diff) {
+  if (!diff) return '—';
+  const n = diff.added.length + diff.removed.length + diff.changed.length;
+  return n === 0 ? 'sì (identica alla foto con hash)' : `no: ${n} file diversi`;
+}
+
+function cell(text) {
+  return String(text).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+}
+
+/** The Markdown row for the bench table. */
+function benchRow({ game, report, engine, method, screen, diff, note }) {
+  const date = report && report.startedAt ? new Date(report.startedAt).toISOString().slice(0, 10) : '—';
+  const counts = report && report.counts;
+  // Separatore delle migliaia a mano: toLocaleString dipende dall'ICU di Node.
+  const n = (x) => String(x).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const texts = counts ? `${n(counts.written)} / ${n(counts.extracted)}` : '—';
+  const cells = [game, engine || '—', method ? `\`${method}\`` : '—', date, texts, screen || '—',
+    completeCell(counts), restoreCell(diff), note || ''];
+  return `| ${cells.map(cell).join(' | ')} |`;
+}
+
+/** Rows of the "Esiti" table as objects keyed by header. */
+function parseBench(markdown) {
+  const lines = markdown.split(/\r?\n/);
+  const start = lines.findIndex((l) => /^\|\s*Gioco\s*\|/.test(l));
+  if (start < 0) return [];
+  const split = (l) => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim());
+  const header = split(lines[start]);
+  const rows = [];
+  for (const line of lines.slice(start + 2)) {
+    if (!line.trim().startsWith('|')) break;
+    const cells = split(line);
+    rows.push(Object.fromEntries(header.map((h, i) => [h, cells[i] ?? ''])));
+  }
+  return rows;
+}
+
+const yes = (c) => /^\**sì(?!\p{L})/iu.test(c || '');
+
+/** How far the bench is from "String it holds up". */
+function benchStatus(rows) {
+  const holding = rows.filter((r) => yes(r['A schermo']) && yes(r['Completo']) && yes(r['Ripristino']));
+  const engines = [...new Set(holding.map((r) => r['Motore']))];
+  return {
+    games: rows.length,
+    holding: holding.map((r) => r['Gioco']),
+    engines,
+    holds: holding.length >= GOAL_GAMES && engines.length >= GOAL_ENGINES,
+  };
+}
+
+function rowCommand(args) {
+  const game = args[0];
+  const reportFile = opt(args, 'report');
+  if (!game || !reportFile) {
+    console.error('usage: bench-snapshot.js row <game> --report <run.json> [--engine E] [--method M] [--screen S] [--dir D --before snap.json] [--note N]');
+    process.exit(2);
+  }
+  const report = JSON.parse(fs.readFileSync(reportFile, 'utf8'));
+  let diff;
+  const dir = opt(args, 'dir');
+  const beforeFile = opt(args, 'before');
+  if (dir && beforeFile) {
+    const before = JSON.parse(fs.readFileSync(beforeFile, 'utf8'));
+    if (!before.hashed) console.error('warning: snapshot has no hashes, comparing sizes only');
+    diff = compare(before.files, takeSnapshot(dir, before.hashed).files, before.hashed);
+  }
+  console.log(benchRow({
+    game, report, diff,
+    engine: opt(args, 'engine'), method: opt(args, 'method'), screen: opt(args, 'screen'), note: opt(args, 'note'),
+  }));
+}
+
+function statusCommand(args) {
+  const file = args[0] || path.join(__dirname, '..', 'docs', 'BANCO-STRING-IT.md');
+  const s = benchStatus(parseBench(fs.readFileSync(file, 'utf8')));
+  console.log(`giochi nel banco: ${s.games}`);
+  console.log(`reggono: ${s.holding.length}/${GOAL_GAMES} (${s.holding.join(', ') || 'nessuno'})`);
+  console.log(`motori fra quelli che reggono: ${s.engines.length}/${GOAL_ENGINES} (${s.engines.join(', ') || 'nessuno'})`);
+  console.log(s.holds ? 'String it REGGE' : 'String it non regge ancora');
+}
+
 function main() {
-  const [cmd, dir, snapFile, ...flags] = process.argv.slice(2);
+  const [cmd, ...rest] = process.argv.slice(2);
+  if (cmd === 'row') return rowCommand(rest);
+  if (cmd === 'status') return statusCommand(rest);
+  const [dir, snapFile, ...flags] = rest;
   const withHash = flags.includes('--hash');
   if (!['snap', 'diff'].includes(cmd) || !dir || !snapFile) {
-    console.error('usage: bench-snapshot.js snap|diff <gameDir> <snapshot.json> [--hash] [--expect-clean]');
+    console.error('usage: bench-snapshot.js snap|diff <gameDir> <snapshot.json> [--hash] [--expect-clean] | row ... | status');
     process.exit(2);
   }
   if (cmd === 'snap') {
@@ -95,4 +213,6 @@ function main() {
   if (flags.includes('--expect-clean') && !clean) process.exit(1);
 }
 
-main();
+if (require.main === module) main();
+
+module.exports = { benchRow, parseBench, benchStatus, completeCell, restoreCell, compare };

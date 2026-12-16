@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-17T19:10">
+<meta name="tt-rev" content="2026-12-17T19:40">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,8 +256,8 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-17 19:10",
-  "base": "branch bench-snapshot-threshold · 97eab606",
+  "updated": "2026-12-17 19:40",
+  "base": "branch bench-snapshot-threshold · 486044f2",
   "bench": { "passing": 0, "target": 20, "of": 25, "engines": 0, "enginesTarget": 8, "rows": 16 },
   "sections": [
     { "id": "ui",  "name": "Miglioramenti visivi", "short": "UI/UX" },
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-17", "text": "AR-08: la riga del banco si genera dal referto della corsa; `npm run bench:status` dice 0/20 giochi che reggono." },
     { "date": "2026-12-17", "text": "FN-03 chiusa: GameMaker e Danganronpa scrivono gli accenti che il font sa disegnare." },
     { "date": "2026-12-17", "text": "AR-03 chiusa: il piano sonda anche Tyrano, Hendrix e Visionaire prima di ordinarli." },
     { "date": "2026-12-17", "text": "FN-02 chiusa: giro su tutti i motori, solo GameMaker scriveva in uno slot invisibile; mappa nel registro metodi." },
@@ -404,7 +405,8 @@ footer .led.on{background:var(--success)}
       "problem": "Le righe di `docs/BANCO-STRING-IT.md` si scrivono a mano, ma le colonne «Completo» e «Ripristino» derivano da numeri che abbiamo già.",
       "solution": "`node scripts/bench-snapshot.js row <gioco> --report run.json --before prima.json` stampa la riga Markdown (≥95% → Completo, `--expect-clean` → Ripristino). `bench:status` conta i giochi che reggono e i motori distinti, contro 20/25 e 8.",
       "files": ["scripts/bench-snapshot.js", "docs/BANCO-STRING-IT.md"],
-      "impact": "Medio", "effort": "S", "priority": "P1", "status": "Proposta", "freeze": "dentro"
+      "impact": "Medio", "effort": "S", "priority": "P1", "notes": "Fatta il 2026-12-16: `bench-snapshot.js row` (Completo dai `counts` del referto, Ripristino dal confronto con la foto con hash, A schermo solo da `--screen`) e `npm run bench:status`. Oggi il banco dice 0/20 e 0/8 motori: nessuna riga ha ancora le tre colonne a sì. I referti di Look Outside non hanno conteggi (precedenti a UI-01, fermati alla prova a secco).",
+  "status": "Completata", "freeze": "dentro"
     },
     {
       "id": "AR-09", "sec": "arch", "title": "Un solo selettore del modello Ollama nei percorsi rapidi",

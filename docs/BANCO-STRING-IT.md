@@ -34,6 +34,15 @@ giochi, ognuno con una riga aggiornata.
    `node scripts/bench-snapshot.js diff "<cartella gioco>" "<tmp>/prima.json" --hash --expect-clean`
    Esce con 0 solo se la cartella è identica a quella di prima: è la colonna
    **Ripristino**.
+7. La riga del banco, dal referto della corsa
+   (`%LOCALAPPDATA%\GameStringer\runs\<gioco>\<inizio>.json`):
+   `node scripts/bench-snapshot.js row "<gioco>" --report <referto.json> --engine "<motore>" --method <metodo> --dir "<cartella gioco>" --before "<tmp>/prima.json" --screen "menu, prologo"`
+   «Completo» viene dai conteggi del referto (≥95% → sì), «Ripristino» dal
+   confronto con la foto. «A schermo» resta «—» finché una persona non ha
+   guardato e non lo passa con `--screen`.
+
+`npm run bench:status` conta le righe che reggono (le tre colonne a «sì») e i
+motori distinti fra quelle, contro 20 su 25 e 8 motori.
 
 ## Soglia "regge" (accettata dal proprietario il 2026-12-10)
 
