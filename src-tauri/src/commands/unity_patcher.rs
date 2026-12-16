@@ -2083,8 +2083,38 @@ EnableBatching=true
     })
 }
 
+/// Marcatore che dice a «Ripristina» cosa ha messo GameStringer nella cartella
+/// del gioco installando BepInEx + XUnity: le voci di primo livello nuove.
+/// Si scrive solo se BepInEx non c'era prima: una BepInEx dell'utente, con le
+/// sue mod, non diventa mai nostra (string_it_restore.rs la segnala soltanto).
+pub const XUNITY_OWNED_MARKER: &str = "gamestringer_owned.json";
+
+fn top_level_names(dir: &Path) -> std::collections::BTreeSet<String> {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect()
+}
+
 #[command]
 pub async fn install_unity_autotranslator(game_path: String, game_exe_name: String, target_lang: Option<String>, translation_mode: Option<String>) -> Result<PatchStatus, String> {
+    let game_dir = Path::new(&game_path);
+    let before = (!game_dir.join("BepInEx").exists()).then(|| top_level_names(game_dir));
+    let status = install_unity_autotranslator_inner(game_path.clone(), game_exe_name, target_lang, translation_mode).await?;
+    if let Some(before) = before {
+        let added: Vec<String> = top_level_names(game_dir).difference(&before).cloned().collect();
+        let bep = game_dir.join("BepInEx");
+        if bep.is_dir() {
+            let json = serde_json::json!({ "added": added });
+            let _ = fs::write(bep.join(XUNITY_OWNED_MARKER), json.to_string());
+        }
+    }
+    Ok(status)
+}
+
+async fn install_unity_autotranslator_inner(game_path: String, game_exe_name: String, target_lang: Option<String>, translation_mode: Option<String>) -> Result<PatchStatus, String> {
     let lang = target_lang.unwrap_or_else(|| "it".to_string());
     let mode = translation_mode.unwrap_or_else(|| "capture".to_string());
     let mut steps = Vec::new();

@@ -93,6 +93,9 @@ enum Op {
     /// Sposta un nostro file di lavoro FUORI dal gioco (in AppData), senza
     /// perderlo; poi toglie la cartella `GameStringer/` se è rimasta vuota.
     MoveOut { from: PathBuf, to: PathBuf },
+    /// Voci di primo livello che l'installatore di BepInEx + XUnity ha aggiunto
+    /// (cartelle intere comprese), dal marcatore `BepInEx/gamestringer_owned.json`.
+    RemoveOwned { paths: Vec<PathBuf> },
 }
 
 struct Item {
@@ -468,6 +471,14 @@ fn scan_xunity(game_dir: &Path, scan: &mut Scan) {
     if !bep.is_dir() {
         return;
     }
+    if let Some(paths) = xunity_owned(game_dir) {
+        scan.items.push(Item {
+            method: M_XUNITY,
+            label: "BepInEx + XUnity.AutoTranslator (installati da GameStringer)".to_string(),
+            op: Op::RemoveOwned { paths },
+        });
+        return;
+    }
     let has_xunity = bep.join("config").join("AutoTranslatorConfig.ini").is_file()
         || fs::read_dir(bep.join("plugins"))
             .into_iter()
@@ -484,6 +495,24 @@ fn scan_xunity(game_dir: &Path, scan: &mut Scan) {
                 .to_string(),
         ));
     }
+}
+
+/// Le voci del marcatore, solo nomi semplici di primo livello che esistono:
+/// niente percorsi, `..` o nomi vuoti, e la lista deve comprendere BepInEx.
+fn xunity_owned(game_dir: &Path) -> Option<Vec<PathBuf>> {
+    let text = fs::read_to_string(game_dir.join("BepInEx").join(super::unity_patcher::XUNITY_OWNED_MARKER)).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let names: Vec<String> = v.get("added")?.as_array()?.iter().filter_map(|x| x.as_str().map(String::from)).collect();
+    if !names.iter().any(|n| n == "BepInEx") {
+        return None;
+    }
+    let paths = names
+        .iter()
+        .filter(|n| !n.is_empty() && *n != "." && *n != ".." && !n.contains(['/', '\\', ':']))
+        .map(|n| game_dir.join(n))
+        .filter(|p| p.exists())
+        .collect();
+    Some(paths)
 }
 
 /// unreal_localization.rs:1396 / unreal_iostore.rs:2519 — `*_GameStringer_*_P.pak|utoc|ucas`
@@ -697,6 +726,13 @@ fn execute(game_dir: &Path, op: &Op) -> Result<(), String> {
         }
         Op::GodotPck { pck } => super::godot_patcher::restore_pck_tail(pck).map(|_| ()),
         Op::UnityStatic => super::unity_static::restore(game_dir).map(|_| ()),
+        Op::RemoveOwned { paths } => {
+            for p in paths {
+                let r = if p.is_dir() { fs::remove_dir_all(p) } else { fs::remove_file(p) };
+                r.map_err(|e| format!("{}: {}", p.display(), e))?;
+            }
+            Ok(())
+        }
         Op::UnrealPaks => {
             tauri::async_runtime::block_on(super::unreal_localization::remove_unreal_translation(game_path)).map(|_| ())
         }
@@ -1198,6 +1234,37 @@ mod tests {
         let r = restore_all(g.path(), None);
         assert!(r.restored.is_empty());
         assert!(cfg.exists() && g.path().join("BepInEx/plugins/MyMod.dll").exists());
+    }
+
+    #[test]
+    fn string_it_restore_xunity_with_marker_removes_only_what_we_added() {
+        let g = tempfile::tempdir().unwrap();
+        write(&g.path().join("BepInEx/plugins/XUnity.AutoTranslator/x.dll"), b"x");
+        write(&g.path().join("winhttp.dll"), b"x");
+        write(&g.path().join("doorstop_config.ini"), b"x");
+        write(&g.path().join("Game.exe"), b"game");
+        write(
+            &g.path().join("BepInEx/gamestringer_owned.json"),
+            br#"{"added":["BepInEx","winhttp.dll","doorstop_config.ini","..","Game_Data/x","missing.txt"]}"#,
+        );
+        let p = probe(g.path(), None);
+        assert!(p.manual.is_empty());
+        assert_eq!(p.restorable.len(), 1);
+        let r = restore_all(g.path(), None);
+        assert_eq!(r.restored.len(), 1);
+        assert!(!g.path().join("BepInEx").exists());
+        assert!(!g.path().join("winhttp.dll").exists() && !g.path().join("doorstop_config.ini").exists());
+        assert_eq!(fs::read(g.path().join("Game.exe")).unwrap(), b"game");
+    }
+
+    #[test]
+    fn string_it_restore_xunity_marker_without_bepinex_stays_manual() {
+        let g = tempfile::tempdir().unwrap();
+        write(&g.path().join("BepInEx/config/AutoTranslatorConfig.ini"), b"[General]");
+        write(&g.path().join("BepInEx/gamestringer_owned.json"), br#"{"added":["winhttp.dll"]}"#);
+        let p = probe(g.path(), None);
+        assert!(p.restorable.is_empty());
+        assert_eq!(p.manual[0].method, M_XUNITY);
     }
 
     #[test]
