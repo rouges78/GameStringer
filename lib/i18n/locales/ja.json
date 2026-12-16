@@ -6372,7 +6372,8 @@
       "telltale": "Telltale Patcher",
       "runtime-hook": "ランタイムフック",
       "ocr-overlay": "画面OCR"
-    }
+    },
+    "skippedNoGameLocres": "スキップ：ゲーム独自の .locres がなく、エンジンとプラグインのものだけです"
   },
   "stringItResult": {
     "title": "前回の String it",

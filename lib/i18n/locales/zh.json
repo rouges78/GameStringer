@@ -6372,7 +6372,8 @@
       "telltale": "Telltale Patcher",
       "runtime-hook": "运行时挂钩",
       "ocr-overlay": "屏幕 OCR"
-    }
+    },
+    "skippedNoGameLocres": "已跳过：游戏没有自己的 .locres，只有引擎和插件的"
   },
   "stringItResult": {
     "title": "上次 String it 运行",

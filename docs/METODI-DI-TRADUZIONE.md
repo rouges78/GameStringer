@@ -3486,6 +3486,30 @@ inglese le immagini con testo (titolo, `localized-textures-*`) e i dati in
 tag BBCode/`%s`/`{var}`), ramo Godot in `components/game-detail-client.tsx`,
 ripristino in `string_it_restore.rs` (`scan_godot_pck`).
 
+### Il piano conta i `.locres` del gioco prima di scegliere (17/12/2026)
+
+**Il fatto.** Il filtro dei `.locres` di motore (10/12) agiva solo dentro
+l'estrazione, cioè dopo aver letto tutti i pak. Ora `plan_translation` chiama
+`census_locres` (`unreal_iostore.rs`), che legge **solo gli indici**: i `.utoc`
+e la coda di ogni `.pak` (footer, indice, Full Directory Index con seek), mai i
+dati. Se tutti i contenitori si leggono e i `.locres` del gioco sono zero,
+`unreal-locres` va dopo `runtime-hook` con `skip_reason: "no-game-locres"`, e
+il ramo Unreal non lancia più `extract_iostore_localization`. Un contenitore
+illeggibile (indice cifrato, formato inatteso) vale «non si sa»: l'ordine resta
+quello di prima.
+
+**Misura.** Banco del piano sui 14 giochi installati: 1–4 s in tutto. Cambia
+solo DREAD FLATS (`unreal-locres` → `runtime-hook`), più When Sirens Fall
+Silent Playtest, nuovo nel banco, con lo stesso esito: i suoi `.pak` hanno solo
+`Localization` di motore e plugin, e il testo sta in `TextTranslated` (vedi
+sotto). Lettura dell'indice v10+ provata su quei pak veri; quella legacy (v8)
+con i pak scritti da `create_pak_v4`.
+
+**Cosa si perde.** Con zero `.locres` del gioco non si prova più per primo il
+ripiego sui `.uasset` di localizzazione dentro l'estrazione: su When Sirens
+apriva 3.566 asset audio. Ren'Py, GameMaker e gli altri motori non hanno
+ancora una sonda.
+
 ## Unreal — Townfall e When Sirens Fall Silent Playtest: l'italiano c'era già (13/12/2026)
 
 **Il fatto.** Due giochi Unreal del banco non servono a misurare String it verso

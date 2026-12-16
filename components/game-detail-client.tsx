@@ -3018,7 +3018,13 @@ export default function GameDetailPage() {
           // container (IoStore .utoc/.ucas) o dentro il .pak, compressi Oodle.
           // I giochi IoStore sono così: 0 file sciolti, tutte le stringhe nel pak. Prima ci si
           // fermava qui dichiarando "nessuna localizzazione estraibile" — falso.
-          if (quanti === 0) {
+          // Il piano ha già contato i .locres negli indici dei contenitori: se
+          // sono tutti di motore e plugin (DREAD FLATS) l'estrazione leggerebbe
+          // tutti i pak per niente. Si passa subito al metodo successivo.
+          const senzaLocresDelGioco = Boolean(findMethod(translationPlanRef.current, 'unreal-locres')?.skip_reason);
+          if (quanti === 0 && senzaLocresDelGioco) {
+            runToast.info(t('stringItPlan.skippedNoGameLocres'));
+          } else if (quanti === 0) {
             const daContainer = await invoke<{ entries?: unknown[] }>(
               'extract_iostore_localization', { gamePath: game.installPath }
             ).catch((err: unknown) => {

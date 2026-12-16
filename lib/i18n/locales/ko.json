@@ -6372,7 +6372,8 @@
       "telltale": "Telltale Patcher",
       "runtime-hook": "런타임 후크",
       "ocr-overlay": "화면 OCR"
-    }
+    },
+    "skippedNoGameLocres": "건너뜀: 게임 자체 .locres가 없고 엔진과 플러그인 것만 있습니다"
   },
   "stringItResult": {
     "title": "마지막 String it 실행",

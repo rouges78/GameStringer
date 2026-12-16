@@ -6372,7 +6372,8 @@
       "telltale": "Telltale Patcher",
       "runtime-hook": "Hak w czasie działania",
       "ocr-overlay": "OCR ekranu"
-    }
+    },
+    "skippedNoGameLocres": "Pominięto: gra nie ma własnych plików .locres, tylko silnika i wtyczek"
   },
   "stringItResult": {
     "title": "Ostatnie uruchomienie String it",

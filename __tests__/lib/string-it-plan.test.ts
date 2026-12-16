@@ -95,3 +95,13 @@ describe('ocrSourceLang / ocrTranslatorHref', () => {
     expect(sp.get('gamePath')).toBeNull();
   });
 });
+
+describe('metodi esclusi dalla sonda', () => {
+  it('un metodo senza testo del gioco non si prova e non è il successivo', () => {
+    const skipped = { ...m('unreal-locres', 'static'), skip_reason: 'no-game-locres' };
+    const p = plan([m('runtime-hook', 'runtime'), skipped, m('ocr-overlay', 'ocr')], { engine: 'Unreal Engine' });
+    expect(runnableMethods(p).map(x => x.id)).toEqual(['runtime-hook', 'ocr-overlay']);
+    expect(nextMethod(p, 'runtime-hook')?.id).toBe('ocr-overlay');
+    expect(methodAfterRuntime(p)?.id).toBe('ocr-overlay');
+  });
+});

@@ -37,6 +37,11 @@ export interface PlannedMethod {
   route: string | null;
   /** Se presente il metodo non va eseguito, es. "anti-cheat:EasyAntiCheat". */
   blocked_by: string | null;
+  /**
+   * Se presente la sonda del piano ha visto che il metodo non troverebbe testo
+   * del gioco (es. "no-game-locres"): sta in fondo e non si prova.
+   */
+  skip_reason?: string | null;
 }
 
 export interface TranslationPlan {
@@ -57,16 +62,21 @@ export function fetchTranslationPlan(gamePath: string, engineHint?: string | nul
   return invoke<TranslationPlan>('plan_translation', { gamePath, engineHint: engineHint || null });
 }
 
+/** Il metodo va provato? No se bloccato (anti-cheat) o escluso dalla sonda. */
+export function isRunnable(m: PlannedMethod): boolean {
+  return !m.blocked_by && !m.skip_reason;
+}
+
 /** I metodi che si possono davvero eseguire, nell'ordine del piano. */
 export function runnableMethods(plan: TranslationPlan): PlannedMethod[] {
-  return plan.methods.filter(m => !m.blocked_by);
+  return plan.methods.filter(isRunnable);
 }
 
 /** Il metodo da provare dopo `afterId`, saltando quelli bloccati. */
 export function nextMethod(plan: TranslationPlan, afterId: MethodId): PlannedMethod | null {
   const index = plan.methods.findIndex(m => m.id === afterId);
   if (index < 0) return null;
-  return plan.methods.slice(index + 1).find(m => !m.blocked_by) ?? null;
+  return plan.methods.slice(index + 1).find(isRunnable) ?? null;
 }
 
 /** Il metodo con quell'id, se il piano lo prevede. */

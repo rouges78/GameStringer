@@ -6372,7 +6372,8 @@
       "telltale": "Telltale Patcher",
       "runtime-hook": "Runtime hook",
       "ocr-overlay": "On-screen OCR"
-    }
+    },
+    "skippedNoGameLocres": "Skipped: the game has no .locres of its own, only engine and plugin ones"
   },
   "stringItResult": {
     "title": "Last String it run",

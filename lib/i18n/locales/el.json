@@ -6350,7 +6350,8 @@
       "telltale": "Telltale Patcher",
       "runtime-hook": "Σύνδεση κατά την εκτέλεση",
       "ocr-overlay": "OCR οθόνης"
-    }
+    },
+    "skippedNoGameLocres": "Παραλείφθηκε: το παιχνίδι δεν έχει δικά του .locres, μόνο της μηχανής και των plugin"
   },
   "stringItResult": {
     "title": "Τελευταία εκτέλεση String it",

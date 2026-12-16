@@ -6372,7 +6372,8 @@
       "telltale": "Telltale Patcher",
       "runtime-hook": "Aggancio a runtime",
       "ocr-overlay": "OCR a schermo"
-    }
+    },
+    "skippedNoGameLocres": "Saltato: il gioco non ha .locres suoi, solo di motore e plugin"
   },
   "stringItResult": {
     "title": "Ultima corsa di String it",

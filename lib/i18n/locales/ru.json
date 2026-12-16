@@ -6372,7 +6372,8 @@
       "telltale": "Telltale Patcher",
       "runtime-hook": "Перехват во время работы",
       "ocr-overlay": "Экранный OCR"
-    }
+    },
+    "skippedNoGameLocres": "Пропущено: у игры нет своих .locres, только движка и плагинов"
   },
   "stringItResult": {
     "title": "Последний запуск String it",

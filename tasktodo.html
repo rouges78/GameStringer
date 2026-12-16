@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-17T11:05">
+<meta name="tt-rev" content="2026-12-17T11:40">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,8 +256,8 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-17 11:05",
-  "base": "branch bench-snapshot-threshold · fbafe80d",
+  "updated": "2026-12-17 11:40",
+  "base": "branch bench-snapshot-threshold · 011f7f76",
   "bench": { "passing": 0, "target": 20, "of": 25, "engines": 0, "enginesTarget": 8, "rows": 16 },
   "sections": [
     { "id": "ui",  "name": "Miglioramenti visivi", "short": "UI/UX" },
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-17", "text": "AR-03 in corso: il piano conta i `.locres` del gioco negli indici Unreal e mette dopo il runtime il metodo che troverebbe solo il motore. Sonde degli altri motori da fare." },
     { "date": "2026-12-17", "text": "UI-02 completata: String it parte senza il dialogo «Analisi Predittiva»." },
     { "date": "2026-12-17", "text": "UI-03 completata: la scheda dice come vedere la traduzione nel gioco (Unity statico, GameMaker slot giapponese)." },
     { "date": "2026-12-17", "text": "AR-06 completata: guardia di scrittura nel percorso generico, niente configurazione, script o binari e niente stringhe che sembrano chiavi, comandi o percorsi." },
@@ -351,8 +352,9 @@ footer .led.on{background:var(--success)}
       "id": "AR-03", "sec": "arch", "title": "Il piano sonda la resa di ogni metodo prima di ordinarli",
       "problem": "Il registro dice che il piano «non sonda quante stringhe troverebbe ogni metodo». Su DREAD FLATS `unreal-locres` era primo, ma il pak aveva solo `Engine.locres`: 0 testi del gioco.",
       "solution": "In Rust, `probe_method(game_path, id) -> Probe { extractable, game_owned, est_ms }` per i metodi statici: locres senza quelli di motore e plugin, tabelle Unity, `tl` di Ren'Py, json di GameMaker. `plan_translation` lo chiama con un budget di tempo (circa 3 s in tutto); un metodo con `game_owned = 0` scende in fondo con un `skip_reason` visibile.",
-      "files": ["src-tauri/src/commands/translation_plan.rs", "src-tauri/src/commands/unreal_localization.rs"],
-      "impact": "Alto", "effort": "M", "priority": "P0", "status": "Proposta", "freeze": "dentro"
+      "files": ["src-tauri/src/commands/translation_plan.rs", "src-tauri/src/commands/unreal_iostore.rs", "lib/string-it/plan.ts"],
+      "notes": "Fatto il 2026-12-17 per Unreal: `census_locres` legge solo gli indici (`.utoc`, coda dei `.pak`); con zero `.locres` del gioco `unreal-locres` va dopo il runtime con `skip_reason`, e il ramo Unreal non legge più i pak. Banco del piano su 14 giochi installati in 1–4 s: DREAD FLATS ora parte dal runtime. Niente budget di tempo (servono solo gli indici). Sonde per Ren'Py, GameMaker e gli altri: ancora da fare.",
+      "impact": "Alto", "effort": "M", "priority": "P0", "status": "In corso", "freeze": "dentro"
     },
     {
       "id": "AR-04", "sec": "arch", "title": "Referto della corsa su disco, che sopravvive al ripristino",

@@ -986,7 +986,7 @@ fn walkdir_inner(dir: &Path, max_depth: usize, depth: usize, results: &mut Vec<P
 }
 
 /// Cerca file .locres liberi (non in .pak) — ricerca profonda ricorsiva
-fn find_loose_locres(game_path: &Path) -> Vec<PathBuf> {
+pub(crate) fn find_loose_locres(game_path: &Path) -> Vec<PathBuf> {
     let mut locres = Vec::new();
     
     if let Ok(walker) = walkdir(game_path, 10) {
