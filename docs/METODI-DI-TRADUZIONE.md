@@ -3768,6 +3768,37 @@ Ripristinato dopo (md5 `136afbd2…`).
 allargare l'atlante (spostare gli offset di `data.win`) invece di riusare celle.
 Gli altri motori (Danganronpa) non passano ancora da questo controllo.
 
+### Dove scrive ogni motore, e se il giocatore lo vede (16/12/2026, FN-02)
+
+Giro sul codice dopo la correzione di GameMaker: per ogni patcher, in quale
+lingua finisce l'italiano e cosa deve fare il giocatore per vederlo.
+
+| Motore / metodo | Dove scrive | Il giocatore lo vede | Dove sta |
+|---|---|---|---|
+| GameMaker (`lang/*.json`) | file inglese, originale in `.bak` | subito | `find_json_lang_dir` |
+| GameMaker (`data.win` STRG) | testo originale, sul posto | subito | `patch_data_win` |
+| Unreal (`.locres` in pak mod) | cultura `it` **e** override `en` | subito (anche con Windows non italiano) | `unreal_localization.rs`, «override inglese» |
+| Ren'Py monolingua | `tl/<lingua>/` + `gs_language.rpy` (`config.language`) | subito | `write_language_activator` |
+| Ren'Py con lingue sue | `tl/<lingua>/`, nessun attivatore | dal menu lingue del gioco | stessa funzione: non scavalca la scelta del giocatore |
+| Hendrix (Look Outside) | nuova colonna CSV + `Default Language` | subito (config salvata con `.gsbak`) | `enable_hendrix_localization` |
+| Unity statico (tabelle) | una lingua del gioco, la meno diffusa con la stessa scrittura | dal menu, scegliendo quella lingua (UI-03 lo dice nel referto) | `unity_static::choose_replaced` |
+| Unity XUnity, gs-hook, Godot | a runtime | subito | — |
+| RPG Maker, Visionaire, Tyrano, Wolf, Danganronpa | testo originale, sul posto | subito | i rispettivi patcher |
+
+**Conclusione.** L'italiano irraggiungibile era solo GameMaker (`lang_ja`). Nei
+due casi «dal menu» è una scelta voluta: Unity statico non cancella una lingua
+che il gioco mostra di default, Ren'Py non forza la lingua a chi ha un menu.
+
+**Rischi non misurati.**
+- Ren'Py con lingue sue: se il menu lingue è scritto a mano (pulsanti
+  `Language("french")`) e non elenca `renpy.known_languages()`, la nuova
+  lingua non compare. Scarlet Hollow la mostrava; un gioco con menu fisso non
+  è ancora stato provato.
+- Unity statico: con Windows italiano molti giochi Unity partono dalla lingua
+  di sistema e ricadono sull'inglese. Sostituire l'inglese renderebbe
+  l'italiano visibile subito, ma toglierebbe l'inglese finché non si ripristina.
+  Oggi si sceglie di non farlo.
+
 ## Gabriel Knight 2 (Sierra, DOSBox): String it traduce i file di configurazione (13/12/2026)
 
 **Il fatto.** Motore «Unknown», 904 file, 3,1 GB, 760 filmati. String it
