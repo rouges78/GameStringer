@@ -6390,7 +6390,13 @@
     "showLess": "收起",
     "howToSeeTitle": "如何在游戏中看到",
     "howToSeeSelect": "在游戏的语言菜单中选择“{language}”：现在会显示译文。",
-    "howToSeeSlot": "译文位于游戏的“{language}”语言中。如果游戏有语言选项，请在那里选择；否则游戏会使用 Windows 的语言。"
+    "howToSeeSlot": "译文位于游戏的“{language}”语言中。如果游戏有语言选项，请在那里选择；否则游戏会使用 Windows 的语言。",
+    "verifySteam": "用 Steam 验证",
+    "verifyStarted": "Steam 正在重新检查游戏文件…",
+    "verifyDone": "Steam 已验证文件：{result}。",
+    "verifyFailed": "Steam 验证结束但有问题：{result}。",
+    "verifyFixes": "Steam 修复了 {n} 个文件：",
+    "verifyTimeout": "Steam 未在 15 分钟内完成验证。Steam 是否在运行？请在 Steam 中检查：属性 → 已安装文件。"
   },
   "homeGames": {
     "title": "已安装的游戏",

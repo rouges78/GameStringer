@@ -810,6 +810,141 @@ pub async fn string_it_restore(game_path: String) -> Result<RestoreReport, Strin
         .map_err(|e| e.to_string())
 }
 
+// ── Steam come testimone (IN-03) ─────────────────────────────────────────────
+// Dopo il ripristino, «Verifica con Steam» apre steam://validate/<appid>.
+// Lo StateFlags del manifest resta 4 per tutta la verifica (misurato su Look
+// Outside, 16/12/2026): la fine si legge in logs/content_log.txt.
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SteamAppState {
+    pub app_id: String,
+    pub build_id: Option<String>,
+    pub fully_installed: bool,
+    /// Lingua con cui Steam avvia il gioco (UserConfig.language).
+    pub language: Option<String>,
+    /// Lunghezza di content_log.txt adesso: la verifica si legge da qui in poi.
+    pub log_offset: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SteamValidation {
+    pub started: bool,
+    pub finished: bool,
+    /// Testo di Steam, per esempio «No Error».
+    pub result: Option<String>,
+    /// Righe «Validation: …»: i file che Steam ha corretto.
+    pub fixes: Vec<String>,
+}
+
+/// Valori di un manifest VDF di Steam: chiave in cima o dentro un blocco
+/// (`UserConfig.language`). Basta per appmanifest_*.acf, non è un parser VDF.
+fn acf_values(text: &str) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let mut stack: Vec<String> = Vec::new();
+    let mut pending: Option<String> = None;
+    for line in text.lines() {
+        let t = line.trim();
+        if t == "{" {
+            if let Some(k) = pending.take() { stack.push(k); }
+            continue;
+        }
+        if t == "}" { stack.pop(); continue; }
+        let parts: Vec<&str> = t.split('"').collect();
+        // "key"  "value" -> ["", key, ws, value, ""]
+        match parts.len() {
+            5 => {
+                let mut path = stack.iter().skip(1).cloned().collect::<Vec<_>>();
+                path.push(parts[1].to_string());
+                out.entry(path.join(".")).or_insert_with(|| parts[3].to_string());
+            }
+            3 => pending = Some(parts[1].to_string()),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Il manifest Steam del gioco: `<lib>/steamapps/common/<dir>` ->
+/// `<lib>/steamapps/appmanifest_*.acf` con quell'installdir.
+fn steam_manifest(game_dir: &Path) -> Option<BTreeMap<String, String>> {
+    let common = game_dir.parent()?;
+    if !common.file_name()?.to_str()?.eq_ignore_ascii_case("common") { return None; }
+    let dir_name = game_dir.file_name()?.to_str()?;
+    for entry in fs::read_dir(common.parent()?).ok()?.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !(name.starts_with("appmanifest_") && name.ends_with(".acf")) { continue; }
+        let Ok(text) = fs::read_to_string(entry.path()) else { continue };
+        let v = acf_values(&text);
+        if v.get("installdir").is_some_and(|d| d.eq_ignore_ascii_case(dir_name)) { return Some(v); }
+    }
+    None
+}
+
+fn content_log(manifest: &BTreeMap<String, String>) -> Option<PathBuf> {
+    let launcher = PathBuf::from(manifest.get("LauncherPath")?.replace("\\\\", "\\"));
+    Some(launcher.parent()?.join("logs").join("content_log.txt"))
+}
+
+fn steam_state(game_dir: &Path) -> Option<SteamAppState> {
+    let m = steam_manifest(game_dir)?;
+    let log_offset = content_log(&m).and_then(|p| fs::metadata(p).ok()).map_or(0, |md| md.len());
+    Some(SteamAppState {
+        app_id: m.get("appid")?.clone(),
+        build_id: m.get("buildid").cloned(),
+        fully_installed: m.get("StateFlags").and_then(|f| f.parse::<u32>().ok()) == Some(4),
+        language: m.get("UserConfig.language").cloned(),
+        log_offset,
+    })
+}
+
+/// Legge la verifica di `app_id` nel content_log, dalle righe scritte dopo `from`.
+fn parse_validation(log: &str, app_id: &str) -> SteamValidation {
+    let mut v = SteamValidation::default();
+    let start = format!("Start validating appID {} ", app_id);
+    let finish = format!("AppID {} scheduler finished", app_id);
+    for line in log.lines() {
+        if line.contains(&start) { v = SteamValidation { started: true, ..Default::default() }; continue; }
+        if !v.started || v.finished { continue; }
+        if let Some(i) = line.find("Validation: ") {
+            v.fixes.push(line[i + "Validation: ".len()..].trim().to_string());
+        } else if line.contains(&finish) {
+            v.finished = true;
+            v.result = line.split("(result ").nth(1)
+                .and_then(|r| r.split(',').next())
+                .map(|r| r.trim_end_matches(')').trim().to_string());
+        }
+    }
+    v
+}
+
+fn steam_validation(game_dir: &Path, from: u64) -> Option<SteamValidation> {
+    use std::io::{Read, Seek, SeekFrom};
+    let m = steam_manifest(game_dir)?;
+    let mut f = fs::File::open(content_log(&m)?).ok()?;
+    let len = f.metadata().ok()?.len();
+    f.seek(SeekFrom::Start(from.min(len))).ok()?;
+    let mut buf = Vec::new();
+    f.read_to_end(&mut buf).ok()?;
+    Some(parse_validation(&String::from_utf8_lossy(&buf), m.get("appid")?))
+}
+
+/// Il gioco è di Steam? Con quale appid, build e lingua. `None` se non lo è.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn string_it_steam_state(game_path: String) -> Result<Option<SteamAppState>, String> {
+    let dir = game_dir_checked(&game_path)?;
+    tauri::async_runtime::spawn_blocking(move || steam_state(&dir)).await.map_err(|e| e.to_string())
+}
+
+/// Com'è andata la verifica di Steam iniziata dopo `log_offset`.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn string_it_steam_validation(game_path: String, log_offset: u64) -> Result<Option<SteamValidation>, String> {
+    let dir = game_dir_checked(&game_path)?;
+    tauri::async_runtime::spawn_blocking(move || steam_validation(&dir, log_offset)).await.map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1067,5 +1202,38 @@ mod tests {
         assert_eq!(relative_under("C:\\Games\\My Game2\\a.txt", game), None);
         assert_eq!(strip_backup_timestamp("20260101_100000_Map001.json"), Some("Map001.json"));
         assert_eq!(strip_backup_timestamp("notes.txt"), None);
+    }
+
+    #[test]
+    fn steam_manifest_gives_appid_language_and_install_state() {
+        let tmp = tempfile::tempdir().unwrap();
+        let apps = tmp.path().join("steamapps");
+        let game = apps.join("common").join("Look Outside");
+        fs::create_dir_all(&game).unwrap();
+        write(&apps.join("appmanifest_1.acf"), b"\"AppState\"\n{\n\t\"appid\"\t\t\"1\"\n\t\"installdir\"\t\t\"Other\"\n}\n");
+        write(&apps.join("appmanifest_3373660.acf"), b"\"AppState\"\n{\n\t\"appid\"\t\t\"3373660\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Look Outside\"\n\t\"buildid\"\t\t\"22797627\"\n\t\"InstalledDepots\"\n\t{\n\t\t\"3373661\"\n\t\t{\n\t\t\t\"manifest\"\t\t\"9\"\n\t\t}\n\t}\n\t\"UserConfig\"\n\t{\n\t\t\"language\"\t\t\"english\"\n\t}\n}\n");
+        let s = steam_state(&game).unwrap();
+        assert_eq!(s.app_id, "3373660");
+        assert_eq!(s.build_id.as_deref(), Some("22797627"));
+        assert_eq!(s.language.as_deref(), Some("english"));
+        assert!(s.fully_installed);
+        assert!(steam_state(&tmp.path().join("NotSteam")).is_none());
+    }
+
+    #[test]
+    fn validation_is_read_from_the_content_log() {
+        // Righe vere di content_log.txt (Look Outside, 16/12/2026), più un altro gioco.
+        let log = "[x] Start validating appID 9 on BuildID 1\n\
+[x] AppID 9 scheduler finished : removed from schedule (result No Error, state 0xc)\n\
+[2026-12-16 12:48:56] Start validating appID 3373660 on BuildID 22797627\n\
+[2026-12-16 12:48:57] Validation: truncated unwanted 5548 bytes from file \"debug.log\"  \n\
+[2026-12-16 12:48:59] AppID 3373660 scheduler finished : removed from schedule (result No Error, state 0xc) \n";
+        let v = parse_validation(log, "3373660");
+        assert!(v.started && v.finished);
+        assert_eq!(v.result.as_deref(), Some("No Error"));
+        assert_eq!(v.fixes, vec!["truncated unwanted 5548 bytes from file \"debug.log\"".to_string()]);
+        let running = parse_validation("[x] Start validating appID 3373660 on BuildID 1\n", "3373660");
+        assert!(running.started && !running.finished);
+        assert_eq!(parse_validation("", "3373660"), SteamValidation::default());
     }
 }

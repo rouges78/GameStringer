@@ -6390,7 +6390,13 @@
     "showLess": "Weniger anzeigen",
     "howToSeeTitle": "So siehst du es im Spiel",
     "howToSeeSelect": "Wähle im Sprachmenü des Spiels „{language}“: Dort steht jetzt die Übersetzung.",
-    "howToSeeSlot": "Die Übersetzung steckt in der Spielsprache „{language}“. Hat das Spiel eine Sprachoption, wähle sie dort; sonst übernimmt es die Windows-Sprache."
+    "howToSeeSlot": "Die Übersetzung steckt in der Spielsprache „{language}“. Hat das Spiel eine Sprachoption, wähle sie dort; sonst übernimmt es die Windows-Sprache.",
+    "verifySteam": "Mit Steam prüfen",
+    "verifyStarted": "Steam prüft die Spieldateien erneut…",
+    "verifyDone": "Steam hat die Dateien geprüft: {result}.",
+    "verifyFailed": "Steam hat die Prüfung mit einem Problem beendet: {result}.",
+    "verifyFixes": "Steam hat {n} Dateien repariert:",
+    "verifyTimeout": "Steam hat die Prüfung nicht innerhalb von 15 Minuten beendet. Läuft Steam? Prüfe in Steam: Eigenschaften → Installierte Dateien."
   },
   "homeGames": {
     "title": "Installierte Spiele",

@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, AlertTriangle, XCircle, Info, RotateCcw, Loader2, Eye } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, XCircle, Info, RotateCcw, Loader2, Eye, ShieldCheck } from 'lucide-react';
 
 import { useTranslation } from '@/lib/i18n';
 import type { RunLogEntry, RunLogLevel, RunResult } from '@/lib/string-it/run-log';
-import { probeStringItRestore, restoreStringIt } from '@/lib/string-it/restore';
+import { probeStringItRestore, restoreStringIt, steamAppState, steamValidation } from '@/lib/string-it/restore';
 import { hintLanguage } from '@/lib/string-it/display-hint';
 
 const ICON: Record<RunLogLevel, typeof Info> = {
@@ -24,6 +24,9 @@ const TONE: Record<RunLogLevel, string> = {
 };
 
 const VISIBLE = 6;
+/** Una verifica Steam di un gioco piccolo dura secondi; una grande, minuti. */
+const VERIFY_POLL_MS = 2000;
+const VERIFY_TIMEOUT_MS = 15 * 60 * 1000;
 
 /**
  * Esito dell'ultima corsa di String it e ritorno ai file originali.
@@ -44,6 +47,9 @@ export function StringItResultPanel({
   const [restorable, setRestorable] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  // Dopo un ripristino si offre la verifica di Steam (solo giochi Steam).
+  const [verifyOffer, setVerifyOffer] = useState(false);
+  const [verifying, setVerifying] = useState(false);
 
   // Si ricontrolla a fine corsa e dopo ogni ripristino.
   useEffect(() => {
@@ -66,6 +72,7 @@ export function StringItResultPanel({
       for (const r of report.restored) onEntry({ level: 'success', message: t('stringItResult.restored').replace('{method}', r.method), description: r.detail, at });
       for (const s of report.skipped) onEntry({ level: 'warning', message: t('stringItResult.restoreManual').replace('{method}', s.method), description: s.reason, at });
       for (const e of report.errors) onEntry({ level: 'error', message: t('stringItResult.restoreError').replace('{method}', e.method), description: e.error, at });
+      if (report.restored.length > 0) setVerifyOffer((await steamAppState(gamePath).catch(() => null)) !== null);
       if (report.restored.length + report.skipped.length + report.errors.length === 0) {
         onEntry({ level: 'info', message: t('stringItResult.restoreNothing'), at });
       }
@@ -76,8 +83,40 @@ export function StringItResultPanel({
     }
   };
 
+  // steam://validate fa ricontrollare a Steam i file del gioco; la fine si legge
+  // nel content_log di Steam, perché il manifest non cambia durante la verifica.
+  const handleVerify = async () => {
+    if (!gamePath) return;
+    const state = await steamAppState(gamePath).catch(() => null);
+    if (!state) { setVerifyOffer(false); return; }
+    setVerifying(true);
+    try {
+      const url = `steam://validate/${state.appId}`;
+      try { const { open: shellOpen } = await import('@tauri-apps/plugin-shell'); await shellOpen(url); } catch { window.location.href = url; }
+      onEntry({ level: 'info', message: t('stringItResult.verifyStarted'), at: Date.now() });
+      const deadline = Date.now() + VERIFY_TIMEOUT_MS;
+      while (Date.now() < deadline) {
+        await new Promise(r => setTimeout(r, VERIFY_POLL_MS));
+        const v = await steamValidation(gamePath, state.logOffset).catch(() => null);
+        if (!v?.finished) continue;
+        const ok = v.result === 'No Error';
+        onEntry({
+          level: ok ? 'success' : 'warning',
+          message: (ok ? t('stringItResult.verifyDone') : t('stringItResult.verifyFailed')).replace('{result}', v.result ?? '?'),
+          description: v.fixes.length > 0 ? t('stringItResult.verifyFixes').replace('{n}', String(v.fixes.length)) + ' ' + v.fixes.join(' · ') : undefined,
+          at: Date.now(),
+        });
+        setVerifyOffer(false);
+        return;
+      }
+      onEntry({ level: 'warning', message: t('stringItResult.verifyTimeout'), at: Date.now() });
+    } finally {
+      setVerifying(false);
+    }
+  };
+
   const entries = lastRun?.entries ?? [];
-  if (entries.length === 0 && !restorable) return null;
+  if (entries.length === 0 && !restorable && !verifyOffer) return null;
   const shown = showAll ? entries : entries.slice(-VISIBLE);
 
   return (
@@ -132,6 +171,17 @@ export function StringItResultPanel({
             {showAll ? t('stringItResult.showLess') : t('stringItResult.showAll').replace('{n}', String(entries.length))}
           </button>
         ) : <span />}
+        {verifyOffer && !restorable && (
+          <button
+            type="button"
+            onClick={handleVerify}
+            disabled={verifying || busy}
+            className="inline-flex items-center gap-1 rounded-md border border-noir-700 px-2 py-1 font-semibold text-noir-200 hover:border-noir-500 hover:text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rouge-300"
+          >
+            {verifying ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : <ShieldCheck className="h-3 w-3" aria-hidden="true" />}
+            {t('stringItResult.verifySteam')}
+          </button>
+        )}
         {restorable && (
           <button
             type="button"

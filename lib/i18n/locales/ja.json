@@ -6390,7 +6390,13 @@
     "showLess": "表示を減らす",
     "howToSeeTitle": "ゲーム内で確認する方法",
     "howToSeeSelect": "ゲームの言語メニューで「{language}」を選んでください。翻訳が表示されます。",
-    "howToSeeSlot": "翻訳はゲームの「{language}」言語に入っています。ゲームに言語設定があればそこで選び、なければ Windows の表示言語が使われます。"
+    "howToSeeSlot": "翻訳はゲームの「{language}」言語に入っています。ゲームに言語設定があればそこで選び、なければ Windows の表示言語が使われます。",
+    "verifySteam": "Steamで検証",
+    "verifyStarted": "Steamがゲームファイルを再確認しています…",
+    "verifyDone": "Steamがファイルを検証しました: {result}。",
+    "verifyFailed": "Steamの検証で問題がありました: {result}。",
+    "verifyFixes": "Steamが{n}個のファイルを修正しました:",
+    "verifyTimeout": "Steamが15分以内に検証を終えませんでした。起動していますか？Steamで確認: プロパティ → インストール済みファイル。"
   },
   "homeGames": {
     "title": "インストール済みのゲーム",

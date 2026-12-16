@@ -6390,7 +6390,13 @@
     "showLess": "간단히 보기",
     "howToSeeTitle": "게임에서 확인하는 방법",
     "howToSeeSelect": "게임의 언어 메뉴에서 “{language}”를 선택하세요. 이제 번역이 표시됩니다.",
-    "howToSeeSlot": "번역은 게임의 “{language}” 언어에 들어 있습니다. 게임에 언어 옵션이 있으면 거기서 고르고, 없으면 Windows 언어를 따릅니다."
+    "howToSeeSlot": "번역은 게임의 “{language}” 언어에 들어 있습니다. 게임에 언어 옵션이 있으면 거기서 고르고, 없으면 Windows 언어를 따릅니다.",
+    "verifySteam": "Steam으로 검사",
+    "verifyStarted": "Steam이 게임 파일을 다시 확인하는 중…",
+    "verifyDone": "Steam이 파일을 검사했습니다: {result}.",
+    "verifyFailed": "Steam 검사가 문제와 함께 끝났습니다: {result}.",
+    "verifyFixes": "Steam이 파일 {n}개를 수정했습니다:",
+    "verifyTimeout": "Steam이 15분 안에 검사를 끝내지 않았습니다. 실행 중인가요? Steam에서 확인: 속성 → 설치된 파일."
   },
   "homeGames": {
     "title": "설치된 게임",

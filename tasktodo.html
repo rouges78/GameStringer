@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-17T14:10">
+<meta name="tt-rev" content="2026-12-17T15:00">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,8 +256,8 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-17 14:10",
-  "base": "branch bench-snapshot-threshold · 4f236748",
+  "updated": "2026-12-17 15:00",
+  "base": "branch bench-snapshot-threshold · ca248a29",
   "bench": { "passing": 0, "target": 20, "of": 25, "engines": 0, "enginesTarget": 8, "rows": 16 },
   "sections": [
     { "id": "ui",  "name": "Miglioramenti visivi", "short": "UI/UX" },
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-17", "text": "IN-03 completata: Verifica con Steam dopo il ripristino, esito letto dal content_log di Steam; lingua di avvio letta dal manifest." },
     { "date": "2026-12-17", "text": "FN-01 sul campo con Ollama: fermo visto nel referto, gioco intatto. Corretto l'avviso Operazione fallita che diceva sempre Errore sconosciuto." },
     { "date": "2026-12-17", "text": "FN-01 sul campo, Look Outside: prova passata col traduttore cloud, giro fermato a mano prima di scrivere; il messaggio di fermo resta da vedere con backend Ollama." },
     { "date": "2026-12-17", "text": "FN-01 completata: prova a secco di 20 righe prima di scrivere in cinque flussi file-based; il giro si ferma e dice perché." },
@@ -492,7 +493,8 @@ footer .led.on{background:var(--success)}
       "solution": "Dopo «Ripristina» si offre «Verifica con Steam» (`steam://validate/<appid>`), leggendo `appmanifest_<id>.acf` (`StateFlags`, `buildid`) per sapere quando ha finito. Dallo stesso file, `UserConfig.language` dice quale lingua vedrà il giocatore (serve a UI-03 e FN-02).",
       "why": "Ha senso perché Steam è il giudice finale dell'integrità. Elimina un controllo manuale per ogni gioco del banco. Sblocca il ripristino certificato in un clic.",
       "files": ["src-tauri/src/commands/steam.rs", "src-tauri/src/commands/string_it_restore.rs"],
-      "impact": "Alto", "effort": "S", "priority": "P0", "status": "Proposta", "freeze": "dentro"
+      "impact": "Alto", "effort": "S", "priority": "P0", "notes": "Fatto il 2026-12-16: dopo un ripristino il pannello offre «Verifica con Steam» (`steam://validate`) e legge l'esito in `logs/content_log.txt`, perché `StateFlags` resta 4 per tutta la verifica. `string_it_steam_state` dà appid, buildid e `UserConfig.language` per FN-02. Provato in Rust su Look Outside (No Error, un file di log corretto); il pulsante non è stato premuto nell'app.",
+  "status": "Completata", "freeze": "dentro"
     },
     {
       "id": "IN-04", "sec": "int", "title": "CLI per far girare il banco di notte",

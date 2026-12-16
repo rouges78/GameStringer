@@ -3609,6 +3609,32 @@ correzione non è stata rivista nell'app.
 
 **Cosa NON è provato.** La soglia del 50% è una scelta, non una misura.
 
+### Steam come testimone del ripristino (16/12/2026)
+
+Dopo «Ripristina file originali», su un gioco Steam il pannello offre
+«Verifica con Steam»: apre `steam://validate/<appid>` e aspetta l'esito.
+
+**Misurato su Look Outside.** Durante la verifica `StateFlags` nel
+`appmanifest_*.acf` resta `4` dall'inizio alla fine (solo la data del file
+cambia): non serve a capire quando Steam ha finito. Il segnale giusto è
+`<Steam>/logs/content_log.txt`, che scrive «Start validating appID N on
+BuildID B», una riga «Validation: …» per ogni file corretto e alla fine
+«AppID N scheduler finished : removed from schedule (result No Error, …)».
+La verifica di Look Outside (1,2 GB) è durata 3 s; Steam ha accorciato
+`debug.log`, un file di log del gioco, e nient'altro: il ripristino era pulito.
+
+**Come si legge.** `string_it_steam_state` trova il manifest dalla cartella
+(`steamapps/common/<dir>` → l'`.acf` con quell'`installdir`) e restituisce
+appid, `buildid`, `UserConfig.language` (la lingua in cui Steam avvia il
+gioco: servirà a FN-02) e la lunghezza attuale del content_log. Il pannello
+apre la verifica e legge solo le righe scritte dopo quel punto
+(`string_it_steam_validation`), ogni 2 s, per al massimo 15 minuti. La cartella
+del log si ricava da `LauncherPath` del manifest.
+
+**Non provato.** Il pulsante non è stato premuto nell'app: la lettura è
+provata in Rust sui file veri (verifica sopra). Non visto un esito diverso
+da «No Error», né cosa scrive Steam quando un file è mancante.
+
 ## GameMaker — DELTARUNE demo: String it sceglie il modello sbagliato (13/12/2026)
 
 **Il fatto.** Il percorso rapido GameMaker (`execute_complete_workflow` →

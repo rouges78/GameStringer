@@ -677,6 +677,8 @@ fn main() {
             commands::unity_static::unity_static_restore,
             commands::string_it_restore::string_it_restore,
             commands::string_it_restore::string_it_restore_probe,
+            commands::string_it_restore::string_it_steam_state,
+            commands::string_it_restore::string_it_steam_validation,
             commands::run_report::save_run_report,
             commands::run_report::load_last_run_report,
 

@@ -44,3 +44,31 @@ export function probeStringItRestore(gamePath: string): Promise<StringItRestoreP
 export function restoreStringIt(gamePath: string): Promise<StringItRestoreReport> {
   return invoke<StringItRestoreReport>('string_it_restore', { gamePath });
 }
+
+/** Il gioco visto da Steam (appmanifest_*.acf). */
+export interface SteamAppState {
+  appId: string;
+  buildId: string | null;
+  fullyInstalled: boolean;
+  /** Lingua con cui Steam avvia il gioco (UserConfig.language). */
+  language: string | null;
+  /** Punto del content_log da cui leggere la verifica. */
+  logOffset: number;
+}
+
+export interface SteamValidation {
+  started: boolean;
+  finished: boolean;
+  result: string | null;
+  /** File che Steam ha corretto durante la verifica. */
+  fixes: string[];
+}
+
+/** `null` se il gioco non sta in una libreria Steam. */
+export function steamAppState(gamePath: string): Promise<SteamAppState | null> {
+  return invoke<SteamAppState | null>('string_it_steam_state', { gamePath });
+}
+
+export function steamValidation(gamePath: string, logOffset: number): Promise<SteamValidation | null> {
+  return invoke<SteamValidation | null>('string_it_steam_validation', { gamePath, logOffset });
+}
