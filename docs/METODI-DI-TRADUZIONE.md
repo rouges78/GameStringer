@@ -3631,9 +3631,14 @@ apre la verifica e legge solo le righe scritte dopo quel punto
 (`string_it_steam_validation`), ogni 2 s, per al massimo 15 minuti. La cartella
 del log si ricava da `LauncherPath` del manifest.
 
-**Non provato.** Il pulsante non è stato premuto nell'app: la lettura è
-provata in Rust sui file veri (verifica sopra). Non visto un esito diverso
-da «No Error», né cosa scrive Steam quando un file è mancante.
+**Nell'app (stesso giorno).** Look Outside, build di sviluppo: «Ripristina»
+ha rimesso `save/config.rmmzsave` dal `.gsbak`, è comparso «Verifica con
+Steam», premuto: «Steam sta ricontrollando i file del gioco…» e, 4 s dopo,
+«Steam ha verificato i file: No Error.» (content_log: 14:14:22 → 14:14:26).
+`game_messages.csv` e la ripresa intatti.
+
+**Non provato.** Un esito diverso da «No Error», né cosa scrive Steam quando
+un file è mancante.
 
 ## GameMaker — DELTARUNE demo: String it sceglie il modello sbagliato (13/12/2026)
 
