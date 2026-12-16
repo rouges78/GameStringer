@@ -3817,6 +3817,38 @@ Banco del piano sui 14 giochi installati (1,7 s): nessun cambio, Look Outside
 parte ancora da `hendrix-csv`. Nessun gioco Tyrano o Visionaire installato: il
 caso zero per loro è provato solo dai test.
 
+## DELTARUNE demo (GameMaker): seconda riga del banco che regge (16/12/2026)
+
+Corsa intera con String it, traduttore Ollama locale (`hy-mt1.5` scelto da
+`pick_best_translation_model`). Il percorso GameMaker traduce in lotti da 10 con
+i codici mascherati in `[[n]]`; una riga con codici diversi dall'originale resta
+in inglese (protezione dai blocchi del dialogo, invariata).
+
+- **Prima corsa: 4.318 / 6.121 (70,5%).** Le righe perse erano quasi tutte
+  frasi normali con codici. Prova a mano su 30: il modello perde i segnaposto
+  soprattutto ai bordi (`\E1` del ritratto in testa, `/`, `%`, `/%` in coda) e
+  a volte tutti quelli di un lotto.
+- **Codici ai bordi fuori dal modello** (`gm_placeholder::split_edge_codes`):
+  la loro posizione è certa, si tolgono prima e si rimettono dopo. In coda solo
+  terminatori, pause e `\X`; `&` resta nel corpo.
+- **Secondo giro a fine corsa**, riga per riga: prima col modello principale,
+  poi col secondo installato (`translategemma:12b`). Simulato su 200 righe
+  perse: 79 passano già col lotto, 63 al tentativo singolo, 54 col secondo
+  modello, 4 perse. **Raggruppare per modello conta**: alternarli riga dopo
+  riga costringeva Ollama a ricaricarli e il ritmo è sceso da 146 a 45
+  stringhe al minuto. Seconda corsa: 5.364 (87,6%).
+- **Anche le righe senza risposta o identiche** entrano nel secondo giro:
+  313 frasi senza codici («* Rudinn drew near!») restavano in inglese a blocchi
+  di dieci (risposta del lotto illeggibile) o tornavano uguali e venivano contate
+  come tradotte. Quarta corsa: **5.832 (95,3%)**, 0 righe con codici diversi.
+- **A schermo:** introduzione del capitolo 1, «SEI LI'?», «SIAMO FORSE…».
+- **Ripristino:** identico alla foto con hash (160 file), nessuna esclusione.
+- **Limite:** solo capitolo 1. Il capitolo 2 non ha `lang_en.json` (c'è solo
+  `lang_ja.json`, 13.031 chiavi): l'inglese sta in `data.win`. Anche la
+  schermata di scelta del capitolo resta in inglese.
+- Restano 126 righe con minuscole non tradotte (es. «* Kris.../%», «* No./»)
+  più nomi e sigle che in italiano restano uguali.
+
 ## Look Outside (Hendrix): prima riga del banco che regge (16/12/2026)
 
 Corsa intera con String it, traduttore cloud, ripresa dal checkpoint di corse

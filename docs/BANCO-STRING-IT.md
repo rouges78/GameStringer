@@ -78,7 +78,7 @@ Le righe con data sono quelle documentate in `docs/METODI-DI-TRADUZIONE.md`
 | Resident Evil Requiem | RE Engine | `generic-workflow` | — | — | — | — | — | |
 | Gabriel Knight 2 | sconosciuto | `generic-workflow` | — | — | — | — | — | |
 | The Dig | sconosciuto | `generic-workflow` | — | — | — | — | — | |
-| DELTARUNE (demo) | GameMaker | `generic-workflow` (GameMaker) | 2026-11-16 | 6.242 chiavi scritte | da verificare | — | — | 2 chiavi con un `%` in più (vedi METODI, GameMaker) |
+| DELTARUNE (demo) | GameMaker | `generic-workflow` (GameMaker) | 2026-12-16 | 5.832 / 6.121 | sì, introduzione del capitolo 1 | sì (95%) | sì (identica alla foto con hash) | solo capitolo 1 (`lang_en_ch1.json`): il capitolo 2 ha l'inglese dentro `data.win`, anche la scelta del capitolo resta in inglese. Ollama locale (hy-mt1.5, poi translategemma per i tentativi). Accenti scritti come apostrofo (FN-03), 0 righe con codici diversi dall'originale. Quarta corsa del giorno: 70,5% → 87,6% → 95,3% con le correzioni in METODI |
 
 Mancano giochi per: RPG Maker MV/MZ puro, Tyrano, Wolf RPG, Unity IL2CPP.
 Servono anche giochi che *non* hanno la lingua di destinazione e sono

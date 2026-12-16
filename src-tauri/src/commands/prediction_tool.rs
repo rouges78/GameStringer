@@ -7042,6 +7042,16 @@ async fn execute_workflow_from_prediction(
         let use_ollama = ollama_model.is_some();
         let translation_method = ollama_model.as_ref().map(|m| format!("Ollama ({})", m)).unwrap_or("Google Translate".into());
         t_outputs.push(format!("🤖 {}", translation_method));
+        // Secondo modello per le righe che il primo rende senza un codice.
+        // DELTARUNE (16/12/2026): delle righe che hy-mt perdeva anche da sole,
+        // translategemma ne ha recuperate 54 su 58.
+        let second_model: Option<String> = match &ollama_model {
+            Some(first) => detect_second_ollama_model(&client, &ollama_base, first).await,
+            None => None,
+        };
+        let mut gm_recovered = 0u64;
+        // Righe da ritentare a fine giro: (indice, originale, testa, corpo mascherato, codici, coda).
+        let mut gm_retry: Vec<(usize, String, String, String, Vec<String>, String)> = Vec::new();
 
         let mut translations: std::collections::HashMap<usize, String> = std::collections::HashMap::new();
         let mut translated_count = 0u64;
@@ -7070,8 +7080,13 @@ async fn execute_workflow_from_prediction(
             // «LO ACCETTI?». Riparare dopo significherebbe indovinare dove
             // andava un codice; mascherare prima toglie la possibilità di
             // sbagliare. Vedi commands/gm_placeholder.rs.
+            // I codici ai bordi (ritratto in testa, fine messaggio in coda)
+            // non passano dal modello: la loro posizione è certa e si
+            // rimettono dopo. Vedi `split_edge_codes`.
+            let edges: Vec<(String, String, String)> =
+                originals.iter().map(|s| super::gm_placeholder::split_edge_codes(s)).collect();
             let masked: Vec<(String, Vec<String>)> =
-                originals.iter().map(|s| super::gm_placeholder::mask_gm_codes(s)).collect();
+                edges.iter().map(|(_, body, _)| super::gm_placeholder::mask_gm_codes(body)).collect();
 
             if use_ollama && !ollama_failed {
                 let numbered: String = masked.iter().enumerate()
@@ -7123,16 +7138,33 @@ async fn execute_workflow_from_prediction(
             // tradotta è un fastidio, mentre una stringa senza il suo
             // terminatore è un soft-lock — il gioco si pianta e l'utente non
             // sa perché. Erano 179 sulla run del 15/08.
-            for (j, result) in results.iter_mut().enumerate() {
-                if let Some(t) = result.take() {
-                    let restored = super::gm_placeholder::unmask_gm_codes(&t, &masked[j].1);
-                    if super::gm_placeholder::codes_preserved(originals[j], &restored) {
-                        *result = Some(restored);
-                    } else {
-                        gm_codes_lost += 1;
-                        // niente Some(): la stringa resta com'era nel gioco
+            let rebuild = |j: usize, t: &str| -> String {
+                let (pre, _, post) = &edges[j];
+                format!("{}{}{}", pre, super::gm_placeholder::unmask_gm_codes(t.trim(), &masked[j].1), post)
+            };
+            for j in 0..results.len() {
+                let t = results[j].take();
+                // Solo codici e punteggiatura: niente da tradurre, né da ritentare.
+                if !edges[j].1.chars().any(|c| c.is_alphabetic()) {
+                    continue;
+                }
+                // Nessuna risposta (lotto illeggibile, Google muto) o la riga
+                // tornata identica: DELTARUNE (16/12/2026), 313 righe senza
+                // codici restavano in inglese così, a blocchi di dieci.
+                if let Some(t) = t {
+                    let restored = rebuild(j, &t);
+                    if restored != originals[j] && super::gm_placeholder::codes_preserved(originals[j], &restored) {
+                        results[j] = Some(restored);
+                        continue;
                     }
                 }
+                // Prima di arrendersi si ritenta a fine giro, riga per riga.
+                // Non qui: alternare due modelli riga dopo riga costringe
+                // Ollama a ricaricarli ogni volta (DELTARUNE, 16/12/2026:
+                // da 146 a 45 stringhe al minuto).
+                let (pre, _, post) = &edges[j];
+                gm_retry.push((batch_indices[j], originals[j].to_string(), pre.clone(),
+                    masked[j].0.clone(), masked[j].1.clone(), post.clone()));
             }
 
             for (j, &idx) in batch_indices.iter().enumerate() {
@@ -7142,7 +7174,42 @@ async fn execute_workflow_from_prediction(
                 }
             }
         }
+        // Secondo giro: le righe che il lotto ha reso senza un codice, una alla
+        // volta, prima col modello principale e poi col secondo. Da sola il
+        // modello rispetta i segnaposto molto più spesso che in un lotto da dieci.
+        if use_ollama && !ollama_failed {
+            for m in ollama_model.iter().chain(second_model.iter()) {
+                if gm_retry.is_empty() {
+                    break;
+                }
+                emit_progress!("gm_translate_batch", 6, format!("🔁 GameMaker: ritento {} stringhe con {}...", gm_retry.len(), m), 84);
+                let mut still = Vec::new();
+                for (idx, orig, pre, body, codes, post) in gm_retry.drain(..) {
+                    let ok = match ollama_translate_one(&client, &ollama_base, m, &body, lang_name).await {
+                        Some(t) => {
+                            let r = format!("{}{}{}", pre, super::gm_placeholder::unmask_gm_codes(t.trim(), &codes), post);
+                            (r != orig && super::gm_placeholder::codes_preserved(&orig, &r)).then_some(r)
+                        }
+                        None => None,
+                    };
+                    match ok {
+                        Some(r) => {
+                            translations.insert(gm_str_vec[idx].index, r);
+                            translated_count += 1;
+                            gm_recovered += 1;
+                        }
+                        None => still.push((idx, orig, pre, body, codes, post)),
+                    }
+                }
+                gm_retry = still;
+            }
+        }
+        // niente traduzione: queste stringhe restano com'erano nel gioco
+        gm_codes_lost += gm_retry.len() as u64;
         t_outputs.push(format!("✅ Tradotte: {}/{}", translated_count, gm_str_vec.len()));
+        if gm_recovered > 0 {
+            t_outputs.push(format!("🔁 {} stringhe recuperate ritraducendole una per una dopo che il lotto aveva perso un codice.", gm_recovered));
+        }
         if gm_truncated_batches > 0 {
             t_outputs.push(format!(
                 "⚠️ {} lotti con risposta incompleta dal modello (recuperati dal fallback): se il numero è alto conviene un modello con più contesto.",
@@ -7152,7 +7219,7 @@ async fn execute_workflow_from_prediction(
         if gm_codes_lost > 0 {
             // Detto all'utente, non solo loggato: è una scelta che lo riguarda.
             t_outputs.push(format!(
-                "🛡️ {} stringhe lasciate in originale: la traduzione aveva perso o aggiunto codici di controllo del gioco (a capo, pause, fine messaggio). Tradurle così avrebbe potuto bloccare i dialoghi. Un modello più grande di solito li rispetta meglio.",
+                "🛡️ {} stringhe lasciate in originale: anche ritentate una per una, la traduzione mancava, era identica o aveva perso codici di controllo del gioco (a capo, pause, fine messaggio). Tradurle così avrebbe potuto bloccare i dialoghi.",
                 gm_codes_lost
             ));
         }
@@ -9410,6 +9477,41 @@ async fn detect_ollama_model(client: &reqwest::Client, base: &str) -> Option<Str
         return None;
     }
     Some(super::offline_translation::pick_best_translation_model(&models))
+}
+
+/// Il modello di traduzione da usare dopo `first`: stesso ordine di
+/// preferenza, escluso il primo. `None` se non ce n'è un altro.
+async fn detect_second_ollama_model(client: &reqwest::Client, base: &str, first: &str) -> Option<String> {
+    let resp = client.get(format!("{}/api/tags", base))
+        .timeout(std::time::Duration::from_secs(3))
+        .send().await.ok()?;
+    let json: serde_json::Value = resp.json().await.ok()?;
+    let others: Vec<String> = json.get("models")?.as_array()?.iter()
+        .filter_map(|m| m.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()))
+        .filter(|n| n != first && !n.starts_with("llava"))
+        .collect();
+    if others.is_empty() {
+        return None;
+    }
+    Some(super::offline_translation::pick_best_translation_model(&others))
+}
+
+/// Una sola riga (già mascherata) a Ollama, con lo stesso prompt del lotto.
+async fn ollama_translate_one(client: &reqwest::Client, base: &str, model: &str, masked: &str, lang_name: &str) -> Option<String> {
+    let body = serde_json::json!({
+        "model": model,
+        "prompt": format!("Translate each numbered line to {}. Keep the same numbering. Copy any [[0]], [[1]] markers EXACTLY as they appear, do not translate or remove them. Output ONLY the numbered translations:\n\n1. {}", lang_name, masked),
+        "stream": false, "options": { "temperature": 0.2, "num_predict": ((masked.len() / 4) * 3).clamp(256, 2048) }
+    });
+    let resp = client.post(format!("{}/api/generate", base)).json(&body).send().await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let json: serde_json::Value = resp.json().await.ok()?;
+    let text = json.get("response")?.as_str()?;
+    let mut one = [None];
+    parse_numbered_translations(text, &mut one, 1);
+    one[0].take()
 }
 
 /// Parse numbered translation responses (e.g. "1. testo\n2. testo")
