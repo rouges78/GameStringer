@@ -36,7 +36,7 @@ import { translateWithFallback, translateWithFallbackBatched, getChainFailureSin
 import { runUnityStaticTranslation } from '@/lib/string-it/unity-static';
 import { runXUnityAiTranslation } from '@/lib/string-it/xunity-ai';
 import { ENGINE_PAGE_ROUTES, engineMatches, hasDirectRoute } from '@/lib/string-it/route';
-import { appendEntry, linkAction, loadRunResult, recordingToast, saveRunResult, type RunResult } from '@/lib/string-it/run-log';
+import { appendEntry, linkAction, loadLatestRunResult, loadRunResult, recordingToast, saveRunResult, type RunResult } from '@/lib/string-it/run-log';
 import { StringItResultPanel } from '@/components/game-detail/string-it-result-panel';
 import { projectService } from '@/lib/services/translation-projects';
 import { gamePathKey } from '@/lib/game-path';
@@ -321,7 +321,17 @@ export default function GameDetailPage() {
   const [pendingStringIt, setPendingStringIt] = useState(false);
   // Esito dell'ultima corsa di String it (pannello persistente sotto il bottone).
   const [lastRun, setLastRun] = useState<RunResult | null>(null);
-  useEffect(() => { setLastRun(gameId ? loadRunResult(gameId) : null); }, [gameId]);
+  useEffect(() => {
+    setLastRun(gameId ? loadRunResult(gameId) : null);
+    if (!gameId) return;
+    let alive = true;
+    // Il referto su disco sopravvive al ripristino e ai dati del browser cancellati.
+    // Si applica solo se nel frattempo non è partita una corsa più recente.
+    loadLatestRunResult(gameId).then(run => {
+      if (alive && run) setLastRun(prev => (prev && prev.startedAt > run.startedAt ? prev : run));
+    });
+    return () => { alive = false; };
+  }, [gameId]);
   const [highlightStringIt, setHighlightStringIt] = useState(false);
   const firstGameHandledRef = useRef(false);
 

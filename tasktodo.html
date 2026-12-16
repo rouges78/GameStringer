@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
+<meta name="tt-rev" content="2026-12-17T08:45">
+<title>GameStringer · Plancia R&amp;D</title>
+<style>
+:root{
+  --bg:#0f0f10; --card:#161618; --pop:#1d1d20; --accent:#232327; --border:#2a2a2f; --border-strong:#3a3a40;
+  --fg:#f2f2f2; --muted:#9b9ba3; --dim:#6e6e77;
+  --rouge:#ff3b4a; --rouge-400:#ff6b76; --rouge-900:#881622;
+  --success:#5fd68c; --warning:#ff9a42; --info:#5ab8c4; --gold:#ffd34e;
+  --radius:8px;
+  --sans:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui,sans-serif;
+  --mono:"Cascadia Mono","Cascadia Code",Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 var(--sans);display:grid;grid-template-rows:auto 1fr 28px;overflow:hidden}
+button,select,input,textarea{font:inherit;color:inherit}
+code{font-family:var(--mono);font-size:12px;background:var(--accent);border:1px solid var(--border);border-radius:4px;padding:0 4px;color:#e4e4e7;word-break:break-word}
+:focus-visible{outline:2px solid var(--rouge);outline-offset:2px}
+
+/* Header */
+header{display:flex;align-items:center;gap:16px;padding:10px 18px;border-bottom:1px solid var(--border);background:var(--bg)}
+.mark{width:34px;height:34px;border-radius:var(--radius);display:grid;place-items:center;font:700 13px var(--mono);
+  background:rgba(255,59,74,.16);box-shadow:inset 0 0 0 1px rgba(255,59,74,.42),inset 0 1px 0 rgba(255,255,255,.08)}
+.htitle h1{margin:0;font-size:16px;font-weight:600;letter-spacing:.01em}
+.htitle p{margin:0;font:11px var(--mono);color:var(--muted)}
+.hspace{flex:1}
+.btn{white-space:nowrap;border:0;border-radius:var(--radius);padding:6px 12px;cursor:pointer;background:var(--accent);box-shadow:inset 0 0 0 1px var(--border);font-size:13px}
+.btn:hover{box-shadow:inset 0 0 0 1px var(--border-strong);background:#2a2a2f}
+.btn.red{background:rgba(255,59,74,.16);box-shadow:inset 0 0 0 1px rgba(255,59,74,.42),inset 0 1px 0 rgba(255,255,255,.08);backdrop-filter:blur(10px) saturate(140%)}
+.btn.red:hover{background:rgba(255,59,74,.26);box-shadow:inset 0 0 0 1px rgba(255,59,74,.62)}
+.switch{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);cursor:pointer;user-select:none}
+.switch input{display:none}
+.switch .track{width:30px;height:16px;border-radius:99px;background:var(--accent);box-shadow:inset 0 0 0 1px var(--border-strong);position:relative;transition:background .15s}
+.switch .track::after{content:"";position:absolute;top:3px;left:3px;width:10px;height:10px;border-radius:50%;background:var(--muted);transition:transform .15s,background .15s}
+.switch input:checked + .track{background:rgba(95,214,140,.18)}
+.switch input:checked + .track::after{transform:translateX(14px);background:var(--success)}
+
+/* Shell */
+.shell{display:grid;grid-template-columns:248px 1fr;min-height:0}
+nav{border-right:1px solid var(--border);background:var(--card);padding:14px 10px;overflow:auto}
+.navlabel{font:600 10px var(--mono);letter-spacing:.12em;color:var(--dim);text-transform:uppercase;padding:6px 12px}
+.navitem{position:relative;display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:none;border-radius:6px;padding:7px 12px 7px 24px;cursor:pointer;color:var(--muted)}
+.navitem:hover{background:var(--accent);color:var(--fg)}
+.navitem.active{background:var(--accent);color:var(--fg)}
+.navitem.active::before{content:"▶";position:absolute;left:9px;font-size:9px;color:var(--gold)}
+.navitem .n{margin-left:auto;font:11px var(--mono);color:var(--dim)}
+.navitem .n b{color:var(--success);font-weight:500}
+.navnote{margin:16px 6px 0;padding:10px;border:1px dashed var(--border-strong);border-radius:var(--radius);font-size:12px;color:var(--muted)}
+.navnote strong{color:var(--fg)}
+main{overflow:auto;padding:18px 22px 40px}
+
+/* KPI */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 2fr;gap:10px;margin-bottom:14px}
+.kpi{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px}
+.kpi .l{font:10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.kpi .v{font:600 22px var(--mono);margin-top:2px}
+.kpi .s{font-size:12px;color:var(--muted)}
+.hp{display:grid;grid-template-columns:repeat(20,1fr);gap:3px;margin:8px 0 4px}
+.hp i{height:10px;border-radius:2px;background:var(--accent);box-shadow:inset 0 0 0 1px var(--border)}
+.hp i.on{background:var(--success);box-shadow:none}
+.hp i.mid{background:var(--warning);box-shadow:none}
+.hp i.goal{outline:1px solid var(--gold);outline-offset:1px}
+
+/* Toolbar */
+.toolbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:10px}
+.search{flex:1 1 280px;display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:0 10px}
+.search input{flex:1;border:0;background:none;outline:none;padding:8px 0}
+kbd{font:10px var(--mono);border:1px solid var(--border-strong);border-bottom-width:2px;border-radius:3px;padding:0 4px;background:var(--accent);color:var(--fg)}
+.fgroup{display:flex;align-items:center;gap:4px}
+.fgroup .gl{font:10px var(--mono);color:var(--dim);text-transform:uppercase;letter-spacing:.08em;margin-right:2px}
+.chip{border:0;border-radius:99px;padding:3px 10px;font-size:12px;cursor:pointer;background:var(--card);box-shadow:inset 0 0 0 1px var(--border);color:var(--muted)}
+.chip:hover{color:var(--fg)}
+.chip.on{color:var(--fg);background:rgba(255,59,74,.14);box-shadow:inset 0 0 0 1px rgba(255,59,74,.5)}
+.seg{display:flex;border-radius:var(--radius);overflow:hidden;box-shadow:inset 0 0 0 1px var(--border)}
+.seg button{border:0;background:none;padding:5px 10px;font-size:12px;color:var(--muted);cursor:pointer}
+.seg button.on{background:var(--accent);color:var(--fg)}
+.resultline{font:12px var(--mono);color:var(--muted);margin:4px 0 12px}
+
+/* Cards */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;display:flex;flex-direction:column;gap:8px;transition:border-color .12s}
+.card:hover{border-color:var(--border-strong)}
+.card.done{opacity:.72}
+.card.done .ttl{text-decoration:line-through;text-decoration-color:var(--dim)}
+.card.sig{grid-column:1/-1;border-color:rgba(255,211,78,.35)}
+.card.flash{animation:flash 1.2s ease-out}
+@keyframes flash{from{border-color:var(--gold)}to{border-color:var(--border)}}
+.ctop{display:flex;align-items:center;gap:8px;font:11px var(--mono);color:var(--dim)}
+.ctop .id{color:var(--muted)}
+.ctop .sp{flex:1}
+.tag{font:10px var(--mono);padding:1px 6px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--border-strong);color:var(--muted);white-space:nowrap}
+.tag.p0{color:var(--rouge-400);box-shadow:inset 0 0 0 1px rgba(255,59,74,.5)}
+.tag.p1{color:var(--warning);box-shadow:inset 0 0 0 1px rgba(255,154,66,.4)}
+.tag.loc{color:var(--gold);box-shadow:inset 0 0 0 1px rgba(255,211,78,.45)}
+.tag.fz{color:var(--info);box-shadow:inset 0 0 0 1px rgba(90,184,196,.4)}
+.ttl{margin:0;font-size:15px;font-weight:600;line-height:1.3}
+.blk{font-size:13px;color:#d8d8dc}
+.blk .k{display:block;font:10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin-bottom:1px}
+.blk p{margin:0}
+.blk ol{margin:2px 0 0;padding-left:20px}
+.blk ol li{margin:2px 0}
+.sigcols{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px}
+.files{display:flex;flex-wrap:wrap;gap:4px}
+.files code{font-size:11px;color:var(--muted)}
+.cfoot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--border);padding-top:8px;margin-top:auto}
+.meter{display:flex;align-items:center;gap:6px;font:11px var(--mono);color:var(--muted)}
+.meter .imp{color:var(--fg)}
+.meter .imp.r{color:var(--gold)}
+.meter .imp.a{color:var(--rouge-400)}
+.dots{display:inline-flex;gap:2px}
+.dots i{width:6px;height:10px;border-radius:1px;background:var(--accent);box-shadow:inset 0 0 0 1px var(--border-strong)}
+.dots i.on{background:var(--muted);box-shadow:none}
+.cfoot .sp{flex:1}
+.stsel{appearance:none;border:0;border-radius:6px;padding:3px 24px 3px 20px;font-size:12px;cursor:pointer;background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%239b9ba3'/%3E%3C/svg%3E") no-repeat right 8px center;box-shadow:inset 0 0 0 1px var(--border)}
+.stwrap{position:relative;display:inline-flex}
+.stwrap::before{content:"";position:absolute;left:8px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--dot,#6e6e77);pointer-events:none}
+.chk{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);cursor:pointer}
+.chk input{accent-color:var(--success)}
+.notebtn{border:0;background:none;color:var(--muted);font-size:12px;cursor:pointer;padding:2px 4px;border-radius:4px}
+.notebtn:hover{color:var(--fg);background:var(--accent)}
+.notes{display:none;flex-direction:column;gap:4px}
+.notes.open{display:flex}
+.notes textarea{width:100%;min-height:58px;resize:vertical;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 8px;font-size:13px}
+.notes .hint{font:10px var(--mono);color:var(--dim)}
+.notepreview{font-size:12px;color:var(--gold);border-left:2px solid rgba(255,211,78,.5);padding-left:8px;white-space:pre-wrap}
+
+/* Hex table */
+.hex{width:100%;border-collapse:collapse;font:12px var(--mono)}
+.hex th{position:sticky;top:-18px;background:var(--bg);text-align:left;font-weight:500;color:var(--dim);text-transform:uppercase;font-size:10px;letter-spacing:.08em;padding:6px 8px;border-bottom:1px solid var(--border-strong)}
+.hex td{padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+.hex tr:hover td{background:var(--card)}
+.hex td.t{font-family:var(--sans);font-size:13px;cursor:pointer}
+.hex td.t:hover{color:var(--rouge-400)}
+.hex .stdot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:6px;vertical-align:1px}
+
+/* Changelog + empty */
+.log{margin-top:22px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius)}
+.log h2{margin:0;padding:8px 12px;font:600 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--dim);border-bottom:1px solid var(--border)}
+.log ul{list-style:none;margin:0;padding:6px 0}
+.log li{display:grid;grid-template-columns:110px 1fr;gap:10px;padding:4px 12px;font-size:13px}
+.log li time{font:12px var(--mono);color:var(--muted)}
+.empty{padding:40px;text-align:center;color:var(--muted);border:1px dashed var(--border-strong);border-radius:var(--radius)}
+
+/* Status line */
+footer{display:flex;align-items:stretch;border-top:1px solid var(--border);background:var(--card);font:11px var(--mono);color:var(--muted)}
+footer span{display:flex;align-items:center;gap:6px;padding:0 12px;border-right:1px solid var(--border)}
+footer .r{margin-left:auto;border-left:1px solid var(--border);border-right:0}
+footer .led{width:6px;height:6px;background:var(--dim)}
+footer .led.on{background:var(--success)}
+
+/* Modal (JRPG dialog box) */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:20px;z-index:10}
+.modal.open{display:flex}
+.box{width:min(760px,100%);background:var(--pop);border:1px solid var(--border-strong);border-radius:var(--radius);box-shadow:0 0 0 4px var(--bg),0 0 0 5px var(--border-strong);padding:16px}
+.box h3{margin:0 0 4px;font-size:15px}
+.box p{margin:0 0 10px;color:var(--muted);font-size:13px}
+.box textarea{width:100%;height:300px;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px;font:12px/1.5 var(--mono);resize:vertical}
+.box .row{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+.toast{position:fixed;right:18px;bottom:42px;background:var(--pop);border:1px solid var(--border-strong);border-left:3px solid var(--success);border-radius:6px;padding:8px 12px;font-size:13px;opacity:0;transform:translateY(6px);transition:all .18s;pointer-events:none;z-index:11}
+.toast.show{opacity:1;transform:none}
+
+@media (max-width:980px){
+  .shell{grid-template-columns:1fr}
+  nav{display:flex;gap:4px;overflow-x:auto;padding:8px;border-right:0;border-bottom:1px solid var(--border)}
+  .navlabel,.navnote{display:none}
+  .navitem{width:auto;white-space:nowrap}
+  .kpis{grid-template-columns:repeat(2,1fr)}
+  .grid{grid-template-columns:1fr}
+  .sigcols{grid-template-columns:1fr}
+  body{overflow:auto}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="mark" aria-hidden="true">GS</div>
+  <div class="htitle">
+    <h1>Plancia R&amp;D · GameStringer</h1>
+    <p id="meta">—</p>
+  </div>
+  <div class="hspace"></div>
+  <label class="switch" title="Ricarica il file quando cambia su disco">
+    <input type="checkbox" id="autoref"><span class="track"></span>Auto-refresh
+  </label>
+  <button class="btn" id="btnDiff" title="Le modifiche fatte qui, in un testo da incollare in chat">Diff per chat</button>
+  <button class="btn" id="btnJson">Esporta JSON</button>
+  <button class="btn" id="btnReset" title="Cancella stati e note salvati in questo browser">Reimposta</button>
+</header>
+
+<div class="shell">
+  <nav aria-label="Sezioni">
+    <div class="navlabel">Sezioni</div>
+    <div id="navlist"></div>
+    <div class="navnote">
+      <strong>Congelamento larghezza</strong> attivo dal 2026-11-12: ogni scheda dice se resta dentro il flusso <em>String it</em> o se servirebbe lo sblocco del proprietario.
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="kpis" id="kpis"></section>
+
+    <div class="toolbar">
+      <label class="search">
+        <span aria-hidden="true" style="color:var(--dim)">⌕</span>
+        <input id="q" type="search" placeholder="Cerca in titoli, problemi, soluzioni, file…" autocomplete="off">
+        <kbd>Ctrl K</kbd>
+      </label>
+      <div class="seg" role="group" aria-label="Vista">
+        <button data-view="cards" class="on">Schede</button>
+        <button data-view="table">Tabella Hex</button>
+      </div>
+    </div>
+    <div class="toolbar" id="filters"></div>
+    <div class="resultline" id="resultline"></div>
+
+    <div id="list"></div>
+
+    <section class="log">
+      <h2>Mini-changelog della plancia</h2>
+      <ul id="changelog"></ul>
+    </section>
+  </main>
+</div>
+
+<footer>
+  <span id="slCount">—</span>
+  <span id="slLocal">—</span>
+  <span><i class="led" id="slLed"></i><b id="slRefresh" style="font-weight:400">auto-refresh: spento</b></span>
+  <span class="r"><kbd>Ctrl K</kbd> cerca · <kbd>Esc</kbd> azzera</span>
+</footer>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <div class="box">
+    <h3 id="mTitle">Diff per chat</h3>
+    <p id="mSub">Incolla questo testo in chat: l'agente riallinea tasktodo.html su disco.</p>
+    <textarea id="mText" readonly></textarea>
+    <div class="row">
+      <button class="btn" id="mClose">Chiudi</button>
+      <button class="btn red" id="mCopy">Copia</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<!--
+  DATA: the single source of truth. The agent edits this block on disk,
+  bumps meta[tt-rev] and adds a changelog line. Text supports `code`.
+-->
+<script type="application/json" id="tt-data">
+{
+  "updated": "2026-12-17 08:45",
+  "base": "branch bench-snapshot-threshold · c842b421",
+  "bench": { "passing": 0, "target": 20, "of": 25, "engines": 0, "enginesTarget": 8, "rows": 16 },
+  "sections": [
+    { "id": "ui",  "name": "Miglioramenti visivi", "short": "UI/UX" },
+    { "id": "arch","name": "Struttura e architettura", "short": "Architettura" },
+    { "id": "feat","name": "Funzionalità inedite", "short": "Funzionalità" },
+    { "id": "int", "name": "Connessioni e integrazioni", "short": "Integrazioni" },
+    { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
+  ],
+  "changelog": [
+    { "date": "2026-12-17", "text": "AR-04 completata: il referto di String it va su disco in `%LOCALAPPDATA%\\GameStringer\\runs\\` e sopravvive al ripristino. Prova sull'app ancora da fare." },
+    { "date": "2026-12-16", "text": "Creata la plancia: 35 schede in 5 sezioni, dallo studio di `translation_plan.rs`, `game-detail-client.tsx`, `lib/string-it/` e dei giri del banco. 4 schede già completate dai commit recenti." }
+  ],
+  "items": [
+    {
+      "id": "UI-01", "sec": "ui", "title": "Barra della soglia «regge» nel pannello della corsa",
+      "problem": "Il pannello della corsa (`lib/string-it/run-log.ts`) conserva frasi, non numeri: «2.946 scritte su 6.121» su DELTARUNE era solo il testo di un toast, e la soglia del 95% non si vede da nessuna parte.",
+      "solution": "Aggiungere a `RunResult` un campo `counts { extracted, written, unchanged, byCause }` (cause: risposta incompleta, `gm_codes_lost`, scartate perché rotte, troppo lunghe). Sotto il pulsante, barra a 20 tacche in stile Save Slot con la tacca d'oro al 95% e le cause come segmenti colorati. I rami GameMaker e Unreal (scarti di 6d30071a) hanno già i conteggi: basta passarli.",
+      "files": ["lib/string-it/run-log.ts", "components/game-detail-client.tsx"],
+      "impact": "Alto", "effort": "M", "priority": "P0", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "UI-02", "sec": "ui", "title": "Un clic vero: via il dialogo «Analisi Predittiva» da String it",
+      "problem": "Su DELTARUNE, prima di partire, il pulsante apre «Analisi Predittiva — analisi scaduta (662h fa)» e chiede di scegliere. È un clic in più dentro il clic unico.",
+      "solution": "Quando l'avvio viene dal pulsante String it, un'analisi scaduta si rifà in silenzio, oppure si usa direttamente il piano Rust, che ha già i fatti. Il dialogo resta solo negli strumenti avanzati della scheda.",
+      "files": ["components/game-detail-client.tsx", "src-tauri/src/commands/prediction_tool.rs"],
+      "impact": "Alto", "effort": "S", "priority": "P0", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "UI-03", "sec": "ui", "title": "Ultimo passo della corsa: «Come vederlo nel gioco»",
+      "problem": "Lost Host Demo scrive l'italiano al posto di una delle 14 lingue; DELTARUNE lo legge solo se gira in giapponese (`os_get_language`). L'utente apre il gioco, vede l'inglese e conclude che non ha funzionato.",
+      "solution": "Aggiungere a `TranslationPlan` un `display_hint` (`select-language` con la lingua sostituita, `os-locale`, `automatic`, `overlay`). `unity_static.rs` restituisce già quale lingua ha sostituito. La corsa finisce con un riquadro di dialogo stile JRPG: «Nel menu Opzioni scegli Nederlands: ora mostra l'italiano». Testi nelle chiavi i18n.",
+      "files": ["src-tauri/src/commands/translation_plan.rs", "src-tauri/src/commands/unity_static.rs", "lib/string-it/plan.ts"],
+      "impact": "Alto", "effort": "S", "priority": "P0", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "UI-04", "sec": "ui", "title": "La presenza della lingua dichiara sempre la sua fonte",
+      "problem": "Per Lost Host Demo la scheda «Da tradurre» della sidebar diceva «Manca italiano» mentre i file del gioco avevano 14 lingue: due fonti (`steam-languages.ts` dallo store, `detect_languages_from_files`) che non si parlano.",
+      "solution": "Una sola funzione, `resolveLanguagePresence(store, files, plan.unity_loc_languages)`, usata dalla scheda della sidebar e dall'avviso `langPresentGate`. Il badge mostra due LED Hex: «store: no · file: sì (14)».",
+      "files": ["lib/steam-languages.ts", "src-tauri/src/commands/game_lang_scan.rs", "components/layout/main-layout.tsx"],
+      "impact": "Medio", "effort": "S", "priority": "P1", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "UI-05", "sec": "ui", "title": "Anteprima prima/dopo in tabella Hex, senza aprire il gioco",
+      "problem": "Difetti come l'eco del prompt o i segnaposto inventati (77 righe su DREAD FLATS) si scoprono solo dopo, a mano. Dopo la corsa l'utente non vede cosa è stato scritto.",
+      "solution": "Il referto della corsa conserva un campione di circa 30 coppie: alcune a caso, le 10 più lunghe e tutte quelle con segnaposto. Tabella Hex con colonne chiave, originale, tradotto e Δ lunghezza; chip rossi se il conteggio di `{0}` `%s` `\\n` cambia (`placeholder-guard.ts`), glifo □ se manca nel font (`font-coverage.ts`).",
+      "files": ["lib/ai/placeholder-guard.ts", "lib/font-coverage.ts", "lib/string-it/run-log.ts"],
+      "impact": "Alto", "effort": "M", "priority": "P1", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "UI-06", "sec": "ui", "title": "Il tasto di emergenza si vede quando c'è qualcosa sopra il gioco",
+      "problem": "Ctrl+Alt+Q esiste (6f0d161d) ma non compare da nessuna parte, mentre `global_hotkeys.rs` elencava scorciatoie mai registrate (Ctrl+Alt+O non ha mai fatto nulla).",
+      "solution": "Con l'overlay OCR o gs-hook attivi, la barra di stato mostra il chip «● sopra il gioco · Ctrl Alt Q ferma» con lo stile `kbd` già in uso. Dall'elenco delle scorciatoie si tolgono quelle senza `RegisterHotKey`.",
+      "files": ["components/layout/status-line.tsx", "src-tauri/src/commands/global_hotkeys.rs"],
+      "impact": "Medio", "effort": "S", "priority": "P1", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "UI-07", "sec": "ui", "title": "Stima della durata prima di partire",
+      "problem": "DELTARUNE: 132,8 minuti senza preavviso, a ~40 stringhe al minuto con il modello sbagliato. Galley House con `gemma4:e4b` andava a ~350/min.",
+      "solution": "Prima dell'avvio: «≈6.121 stringhe · hy-mt 7B · ~350/min misurati → ~18 min», dalla velocità storica per modello (`benchmark-store.ts`, `provider-quality-tracker.ts`). Sopra i 60 minuti propone il profilo più rapido.",
+      "files": ["lib/translation/benchmark-store.ts", "lib/translation/provider-quality-tracker.ts"],
+      "impact": "Medio", "effort": "S", "priority": "P1", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "UI-08", "sec": "ui", "title": "Il titolo del gioco non si traduce nell'OCR",
+      "problem": "Sul logo di DREAD FLATS l'OCR leggeva «F LATS» e lo traduceva («Dorso dei bicipiti»).",
+      "solution": "`isGameTitleText` salta i testi le cui lettere, spazi tolti, sono un pezzo del nome del gioco (almeno 4 lettere). Commit 7f7a19bd.",
+      "files": ["app/ocr-translator"],
+      "impact": "Medio", "effort": "S", "priority": "P1", "status": "Completata", "freeze": "dentro"
+    },
+
+    {
+      "id": "AR-01", "sec": "arch", "title": "Registro di esecutori per MethodId: fine dei rami if",
+      "problem": "`components/game-detail-client.tsx` ha 4.918 righe e 68 `useState`, con sei stati di backend quasi uguali (`renpyBackend`, `dr1Backend`, `visBackendChoice`, `tyBackendChoice`, `hxBackendChoice`, `rpgBackendChoice`). Il registro dei metodi lo dice: portare un metodo nel piano richiede ancora un ramo scritto a mano.",
+      "solution": "Creare `lib/string-it/executors/` con `interface MethodExecutor { id: MethodId; run(ctx): Promise<MethodOutcome> }`, dove l'esito è `written | nothing | blocked | error` più i conteggi. Un ciclo su `runnableMethods(plan)` sostituisce la cascata di `startAutoTranslate`, con lo stato in un solo `useReducer` (`useStringItRun`). Si sposta un ramo alla volta, cominciando da Hendrix (il più piccolo), con un test Vitest per ogni esecutore.",
+      "files": ["components/game-detail-client.tsx", "lib/string-it/plan.ts"],
+      "impact": "Alto", "effort": "L", "priority": "P0", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "AR-02", "sec": "arch", "title": "Un solo riconoscitore di motore: la rotta la decide Rust",
+      "problem": "Le stesse regole stanno sia in `native_methods` (`translation_plan.rs`) sia in `MATCHERS` ed `ENGINE_PAGE_ROUTES` (`lib/string-it/route.ts`), compresi i casi delicati (wolf+rpg, la regex di CRI). Basta una divergenza perché il piano e il ramo eseguito non coincidano.",
+      "solution": "Il frontend legge solo `plan.methods[i].id` e `route`; `MATCHERS` e `hasDirectRoute` si cancellano e `pageRouteFor` diventa una ricerca nel piano. Un test di parità sulle righe di `src-tauri/bench/string-it-plan.tsv`.",
+      "files": ["lib/string-it/route.ts", "src-tauri/src/commands/translation_plan.rs", "src-tauri/bench/string-it-plan.tsv"],
+      "impact": "Medio", "effort": "S", "priority": "P1", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "AR-03", "sec": "arch", "title": "Il piano sonda la resa di ogni metodo prima di ordinarli",
+      "problem": "Il registro dice che il piano «non sonda quante stringhe troverebbe ogni metodo». Su DREAD FLATS `unreal-locres` era primo, ma il pak aveva solo `Engine.locres`: 0 testi del gioco.",
+      "solution": "In Rust, `probe_method(game_path, id) -> Probe { extractable, game_owned, est_ms }` per i metodi statici: locres senza quelli di motore e plugin, tabelle Unity, `tl` di Ren'Py, json di GameMaker. `plan_translation` lo chiama con un budget di tempo (circa 3 s in tutto); un metodo con `game_owned = 0` scende in fondo con un `skip_reason` visibile.",
+      "files": ["src-tauri/src/commands/translation_plan.rs", "src-tauri/src/commands/unreal_localization.rs"],
+      "impact": "Alto", "effort": "M", "priority": "P0", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "AR-04", "sec": "arch", "title": "Referto della corsa su disco, che sopravvive al ripristino",
+      "problem": "Il registro della corsa vive in `localStorage` (`gs.stringit.lastRun.*`, al massimo 40 righe). Su DELTARUNE il conteggio per causa è stato cancellato dal ripristino prima che qualcuno lo leggesse.",
+      "solution": "Un comando Rust `save_run_report` scrive `%LOCALAPPDATA%\\GameStringer\\runs\\<gioco>\\<ISO>.json` (accanto alle sessioni spostate da 920d3317) con piano, modello, conteggi per causa, durate e hash della foto. `string_it_restore.rs` non lo tocca mai; il pannello legge l'ultimo.",
+      "files": ["src-tauri/src/commands/run_report.rs", "lib/string-it/run-log.ts", "components/game-detail-client.tsx"],
+      "notes": "Fatto il 2026-12-17: `save_run_report` / `load_last_run_report` in `run_report.rs` (scrittura atomica, ultimi 20 per gioco, chiave ripulita); ogni `saveRunResult` scrive anche su disco e la scheda legge il referto più recente. Test: 3 Rust, 3 Vitest. Non ancora provato nell'app su una corsa vera. Il referto oggi contiene solo le righe del pannello: piano, modello e conteggi per causa arrivano con UI-01.",
+      "impact": "Alto", "effort": "S", "priority": "P0", "status": "Completata", "freeze": "dentro"
+    },
+    {
+      "id": "AR-05", "sec": "arch", "title": "Riprendere la corsa da dove si è fermata",
+      "problem": "Le corse lunghe si fermano a metà (DELTARUNE al 48%, causa non letta nei log), e ripartire ritraduce tutto da capo.",
+      "solution": "Estendere a tutti i metodi statici il checkpoint di Visionaire con il testo sorgente: `translation_session.json` indicizzato per hash del sorgente. Alla ripartenza si traduce solo ciò che manca, e la memoria di traduzione (`add_translations_batch`) si riempie ogni 100 stringhe.",
+      "files": ["src-tauri/src/commands/translation_memory.rs", "src-tauri/src/commands/visionaire_patcher.rs"],
+      "impact": "Alto", "effort": "M", "priority": "P1", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "AR-06", "sec": "arch", "title": "Una guardia di scrittura comune a tutti i patcher",
+      "problem": "Su Gabriel Knight 2 il percorso generico ha tradotto `.cfg`, `.ini` e il comando di avvio (`-c exit` → `-c uscita`). La correzione copre solo il ramo «motore sconosciuto» di `prediction_tool.rs`.",
+      "solution": "In Rust, `write_guard::allowed(path, kind)` chiamata da ogni scrittore prima di scrivere: estensioni vietate (`.ini .cfg .conf .bat .cmd .reg .exe .dll`) e scarto per riga di ciò che somiglia a un comando o a una chiave (`chiave = valore`, `-flag`). Test con una cartella di prova che riproduce GK2.",
+      "files": ["src-tauri/src/commands/prediction_tool.rs", "src-tauri/src/commands/path_guard.rs"],
+      "impact": "Alto", "effort": "S", "priority": "P0", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "AR-07", "sec": "arch", "title": "Velocità misurata in corsa, modello cambiato se serve",
+      "problem": "`qwen3.5:35b` girava a 40 stringhe al minuto con 14 GB su 23,7 in VRAM. Ora il selettore lo evita (cbde10bb), ma nessuno si accorge di un modello lento durante la corsa.",
+      "solution": "Dopo le prime 50 stringhe si misura la velocità. Se è sotto le 120/min ed esiste un modello più piccolo che sta tutto in VRAM (`/api/ps` di Ollama, `vram-manager.ts`), si cambia e lo si scrive nel referto.",
+      "files": ["lib/vram-manager.ts", "src-tauri/src/commands/offline_translation.rs"],
+      "impact": "Medio", "effort": "M", "priority": "P1", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "AR-08", "sec": "arch", "title": "Una riga del banco generata da ogni corsa",
+      "problem": "Le righe di `docs/BANCO-STRING-IT.md` si scrivono a mano, ma le colonne «Completo» e «Ripristino» derivano da numeri che abbiamo già.",
+      "solution": "`node scripts/bench-snapshot.js row <gioco> --report run.json --before prima.json` stampa la riga Markdown (≥95% → Completo, `--expect-clean` → Ripristino). `bench:status` conta i giochi che reggono e i motori distinti, contro 20/25 e 8.",
+      "files": ["scripts/bench-snapshot.js", "docs/BANCO-STRING-IT.md"],
+      "impact": "Medio", "effort": "S", "priority": "P1", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "AR-09", "sec": "arch", "title": "Un solo selettore del modello Ollama nei percorsi rapidi",
+      "problem": "`detect_ollama_model` cercava i prefissi `qwen3:`, `mistral`… e su DELTARUNE ha preso un 35B a metà in VRAM.",
+      "solution": "Ora chiama `pick_best_translation_model` (hy-mt > translategemma > gemma4 > …; mai llava). Commit cbde10bb. Resta da misurare la velocità con un giro reale.",
+      "files": ["src-tauri/src/commands/prediction_tool.rs", "src-tauri/src/commands/offline_translation.rs"],
+      "impact": "Alto", "effort": "S", "priority": "P0", "status": "Completata", "freeze": "dentro"
+    },
+    {
+      "id": "AR-10", "sec": "arch", "title": "Niente `.ini`/`.cfg` sul percorso generico con motore sconosciuto",
+      "problem": "Gabriel Knight 2: il 75% «scritto» era fatto di file di configurazione.",
+      "solution": "Il ramo `_` di `scan_extensions` non prende più `.ini`/`.cfg`. Commit b6714ebb. AR-06 estende la guardia a tutti i patcher.",
+      "files": ["src-tauri/src/commands/prediction_tool.rs"],
+      "impact": "Alto", "effort": "S", "priority": "P0", "status": "Completata", "freeze": "dentro"
+    },
+
+    {
+      "id": "FN-01", "sec": "feat", "title": "Prova a secco con preventivo, prima di toccare un file",
+      "problem": "Oggi si scopre che un metodo non va solo dopo aver scritto: DREAD FLATS ha scritto 0 testi del gioco, GK2 ha scritto la configurazione.",
+      "solution": "Prima fase di String it: estrazione, sonda (AR-03) e traduzione di prova di 20 stringhe, poi il verdetto «Unreal .locres · 0 testi del gioco → salto al runtime» prima di scrivere. `components/dry-run-scanner.tsx` esiste già: va agganciato al piano, non lasciato in una pagina a parte.",
+      "files": ["components/dry-run-scanner.tsx", "lib/string-it/plan.ts"],
+      "impact": "Alto", "effort": "M", "priority": "P0", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "FN-02", "sec": "feat", "title": "Slot di lingua raggiungibile: scrivere dove il giocatore guarda",
+      "problem": "Molti giochi non offrono la lingua o la prendono dal sistema. Lost Host sostituisce una delle 14; DELTARUNE scrive in `lang_ja` ma mostra l'inglese, perché nessun menu porta al giapponese.",
+      "solution": "Per ogni motore il piano elenca gli slot che il giocatore può davvero raggiungere (`unity_loc_languages`, `lang_*.json` di GameMaker con `os_get_language`, menu lingue di Ren'Py, culture dei `.locres`) e li ordina: lingua mostrata di default, poi selezionabile dal menu, poi quella che dipende dal sistema. L'italiano va nello slot più raggiungibile, con backup; UI-03 dice all'utente come vederlo.",
+      "files": ["src-tauri/src/commands/translation_plan.rs", "src-tauri/src/commands/gamemaker_patcher.rs", "src-tauri/src/commands/unity_static.rs"],
+      "impact": "Rivoluzionario", "effort": "M", "priority": "P0", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "FN-03", "sec": "feat", "title": "I glifi entrano nel piano, non dopo",
+      "problem": "Il font di Danganronpa non ha è/ì/ò/ù; su DELTARUNE `fnt_ja_main` non ha lettere accentate (ADR-005). La scheda «Glifi GameMaker» esiste, ma il piano non la usa.",
+      "solution": "Un passo `font-coverage` prima di scrivere: confronto fra l'alfabeto della lingua di destinazione e i glifi del font (`font-coverage.ts`). Se manca qualcosa: iniezione dove sappiamo farla (`gm_glyph_inject.rs`, `gm_glyph_raster.rs`), altrimenti una sostituzione dichiarata nel referto (è → e').",
+      "files": ["lib/font-coverage.ts", "src-tauri/src/commands/gm_glyph_inject.rs", "lib/gm-glyph-inject.ts"],
+      "impact": "Alto", "effort": "M", "priority": "P0", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "FN-04", "sec": "feat", "title": "Budget di lunghezza per ogni stringa",
+      "problem": "Testo che esce dai riquadri (Scarlet Hollow, Danganronpa); Visionaire scarta le frasi più lunghe dell'originale e le lascia in inglese.",
+      "solution": "Budget per stringa = lunghezza originale × fattore del motore (Visionaire 1,0 rigido, Ren'Py 1,3 morbido, Danganronpa dalla larghezza del riquadro con le metriche del font). `prompt-builder.ts` passa `max_chars`; se si sfora, una richiesta di riformulazione «abbrevia»; se si sfora ancora, la stringa conta in `byCause.too_long`.",
+      "files": ["lib/translation/prompt-builder.ts", "src-tauri/src/commands/visionaire_patcher.rs", "src-tauri/src/commands/danganronpa_patcher.rs"],
+      "impact": "Alto", "effort": "M", "priority": "P1", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "FN-05", "sec": "feat", "title": "Memoria di motore: i menu si traducono una volta sola",
+      "problem": "Ogni gioco ritraduce «Continue / Load / Options / Quit» e le stringhe di interfaccia del motore; la memoria di traduzione è divisa solo per coppia di lingue.",
+      "solution": "Uno spazio `engine:<nome>` in `translation_memory.rs`, riempito dalle corse riuscite e consultato prima dell'AI. Meno costo, terminologia coerente fra giochi dello stesso motore.",
+      "files": ["src-tauri/src/commands/translation_memory.rs", "lib/translation-memory.ts"],
+      "impact": "Medio", "effort": "S", "priority": "P2", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "FN-06", "sec": "feat", "title": "Riapplicare dopo un aggiornamento del gioco",
+      "problem": "Un aggiornamento di Steam sovrascrive i file patchati, e `game_update_tracker.rs` vive separato da String it.",
+      "solution": "Al refresh della libreria, se il `buildid` cambia per un gioco con un referto (AR-04), la scheda mostra «Aggiornato: la traduzione è stata sovrascritta — Riapplica». La nuova corsa usa prima la memoria, quindi si pagano solo le stringhe nuove.",
+      "files": ["src-tauri/src/commands/game_update_tracker.rs", "components/game-detail-client.tsx"],
+      "impact": "Alto", "effort": "M", "priority": "P1", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "FN-07", "sec": "feat", "title": "Verifica a schermo assistita",
+      "problem": "La colonna «A schermo» del banco richiede una persona; Lost Host è rimasto «non guardato» e senza quella colonna nessun gioco regge.",
+      "solution": "«Avvia e verifica»: lancio (`launcher.rs`), attesa della finestra, cattura con `PrintWindow` (già usata per i giochi DPI-unaware), OCR di Windows nella lingua di destinazione, conteggio delle righe nella lingua giusta («menu: 7/9 righe in italiano»). Lo screenshot finisce nel referto; la persona conferma con un clic.",
+      "files": ["src-tauri/src/commands/screen_capture.rs", "src-tauri/src/ocr_translator", "src-tauri/src/commands/launcher.rs"],
+      "impact": "Rivoluzionario", "effort": "M", "priority": "P1", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "FN-08", "sec": "feat", "title": "Godot: italiano dal `.translation` dentro il `.pck`, con ripristino",
+      "problem": "The Incident at Galley House: String it mandava alla pagina Godot.",
+      "solution": "Ora traduce i `.translation` e ripristina il `.pck`, con letture limitate alla dimensione reale del file. Commit 0dee1570, 614ae8c4, 0141fbad.",
+      "files": ["src-tauri/src/commands/godot_patcher.rs", "lib/godot-translate.ts"],
+      "impact": "Alto", "effort": "M", "priority": "P0", "status": "Completata", "freeze": "dentro"
+    },
+
+    {
+      "id": "IN-01", "sec": "int", "title": "Playnite come fonte della libreria di tutti gli store",
+      "problem": "L'obiettivo è «tutti i giochi di ogni store», e l'app mantiene da sola più di dieci integrazioni (`steam.rs`, `epic.rs`, `gog.rs`, `itchio.rs`, `amazon.rs`, `battlenet.rs`, `origin.rs`, `ubisoft.rs`, `rockstar.rs`, `xbox.rs`, `extra_stores.rs`).",
+      "solution": "Importare in sola lettura i giochi installati, con `InstallDirectory`, dalla libreria di Playnite, che aggrega già Steam, Epic, GOG, itch, Xbox, EA, Ubisoft, Battle.net, Amazon ed emulatori. Una piccola estensione di Playnite esporta un JSON e aggiunge la voce «String it» al menu del gioco, che apre IN-02.",
+      "why": "Ha senso perché la copertura degli store diventa un problema già risolto da altri. Elimina login, chiavi API e parser diversi per ogni store. Sblocca il flusso «menu di Playnite → String it» per chi gestisce lì la propria libreria.",
+      "files": ["src-tauri/src/commands/extra_stores.rs", "src-tauri/src/commands/library.rs"],
+      "impact": "Alto", "effort": "M", "priority": "P1", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "IN-02", "sec": "int", "title": "Deep link `gamestringer://string-it`",
+      "problem": "Oggi i link servono solo all'interno dell'app (`/ocr-translator?game=…&autostart=1`). Da Steam, Playnite o Esplora file bisogna aprire l'app, cercare il gioco e scegliere la lingua.",
+      "solution": "`tauri-plugin-deep-link` più l'istanza singola; `gamestringer://string-it?path=…&lang=it` apre la scheda del gioco con il pulsante evidenziato (`highlightStringIt` esiste). Non scrive mai senza una conferma: un link non autorizza scritture.",
+      "why": "Ha senso perché ogni lanciatore sa aprire un URL. Elimina tre passaggi di ricerca. Sblocca le scorciatoie per singolo gioco e la CLI (IN-04).",
+      "files": ["src-tauri/Cargo.toml", "src-tauri/src/lib.rs", "components/game-detail-client.tsx"],
+      "impact": "Medio", "effort": "S", "priority": "P1", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "IN-03", "sec": "int", "title": "Steam come testimone del ripristino e della lingua",
+      "problem": "La soglia «Ripristino» chiede «Steam verifica file», da fare a mano; e l'app non sa in quale lingua Steam avvierà il gioco.",
+      "solution": "Dopo «Ripristina» si offre «Verifica con Steam» (`steam://validate/<appid>`), leggendo `appmanifest_<id>.acf` (`StateFlags`, `buildid`) per sapere quando ha finito. Dallo stesso file, `UserConfig.language` dice quale lingua vedrà il giocatore (serve a UI-03 e FN-02).",
+      "why": "Ha senso perché Steam è il giudice finale dell'integrità. Elimina un controllo manuale per ogni gioco del banco. Sblocca il ripristino certificato in un clic.",
+      "files": ["src-tauri/src/commands/steam.rs", "src-tauri/src/commands/string_it_restore.rs"],
+      "impact": "Alto", "effort": "S", "priority": "P0", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "IN-04", "sec": "int", "title": "CLI per far girare il banco di notte",
+      "problem": "Ogni giro del banco sono clic a mano: 25 giochi × foto, pulsante, diff, ripristino, controllo.",
+      "solution": "`GameStringer.exe --string-it <cartella> --lang it --profile Gratis --report out.json [--dry-run]` apre l'app ridotta a icona e passa dallo stesso deep link con `autorun=1`: l'esecuzione resta quella del frontend (AR-01). Un ciclo PowerShell fa foto → corsa → diff → ripristino → `--expect-clean`, e AR-08 scrive le righe.",
+      "why": "Ha senso perché il numero da mostrare al proprietario (20/25, 8 motori) richiede molte corse. Elimina ore di clic. Sblocca la regressione notturna del pulsante.",
+      "files": ["src-tauri/src/main.rs", "scripts/bench-snapshot.js"],
+      "impact": "Alto", "effort": "M", "priority": "P1", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "IN-05", "sec": "int", "title": "Ollama `/api/ps` e `keep_alive`: la VRAM torna al gioco",
+      "problem": "Su DELTARUNE il modello era per 14 GB su 23,7 in VRAM, e subito dopo la corsa si lancia il gioco, che ha bisogno di quella stessa VRAM.",
+      "solution": "Leggere `/api/ps` (`size_vram` contro `size`): un modello caricato solo in parte è lento e va evitato. `keep_alive` resta acceso per tutta la corsa, poi `keep_alive: 0` alla fine, prima di «Avvia e verifica» (FN-07).",
+      "why": "Ha senso perché Ollama espone già queste API in locale. Elimina i ricaricamenti fra un lotto e l'altro e i giochi che scattano dopo la traduzione. Sblocca il passaggio traduci → gioca senza riavviare niente.",
+      "files": ["lib/ollama-manager.ts", "src-tauri/src/commands/ollama_manager.rs"],
+      "impact": "Medio", "effort": "S", "priority": "P1", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "IN-06", "sec": "int", "title": "Riconoscere DOSBox e ScummVM come involucri",
+      "problem": "Gabriel Knight 2 e The Dig risultano «sconosciuto» e finiscono nel `generic-workflow`, che ha tradotto la configurazione di DOSBox.",
+      "solution": "`engine_detector.rs` riconosce l'involucro (`dosbox.exe` più `.conf`, `scummvm.exe`); il piano salta la scansione generica e va dritto all'OCR sulla finestra dell'emulatore. `scummvm --detect` sulla cartella restituisce l'id del gioco (es. `sci:gk2`), utile a un futuro metodo SCI.",
+      "why": "Ha senso perché i classici sono metà del pubblico dei traduttori amatoriali. Elimina i danni ai file di avvio. Sblocca un percorso onesto (OCR) invece di un falso 75%.",
+      "files": ["src-tauri/src/engine_detector.rs", "src-tauri/src/commands/translation_plan.rs"],
+      "impact": "Alto", "effort": "S", "priority": "P1", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "IN-07", "sec": "int", "title": "Revisione umana in Poedit, poi riscrittura con lo stesso metodo",
+      "problem": "Chi vuole correggere a mano le righe di una corsa oggi non ha un formato di andata e ritorno legato al metodo che le ha scritte.",
+      "solution": "Esportare le stringhe della corsa come `.po` con `msgctxt = file:chiave` (`po_export.rs` esiste); dopo la revisione in Poedit o OmegaT, il reimport riscrive tramite lo stesso esecutore (AR-01) e aggiorna la memoria.",
+      "why": "Ha senso perché il PO è lo standard dei traduttori. Elimina copia e incolla fra strumenti. Sblocca la collaborazione con traduttori umani senza aggiungere pagine.",
+      "files": ["src-tauri/src/commands/po_export.rs", "lib/po-export.ts"],
+      "impact": "Medio", "effort": "M", "priority": "P2", "status": "Proposta", "freeze": "dentro"
+    },
+
+    {
+      "id": "SG-01", "sec": "sig", "title": "Tracciante: il gioco stesso dice dove sta il suo testo",
+      "problem": "Ogni strumento oggi indovina il metodo dal motore. DREAD FLATS ha «tradotto» 33.702 stringhe, tutte del motore e nessuna del gioco; il registro ricorda più volte che «il bundle si carica» non vuol dire «testo visto».",
+      "concept": "Prima di tradurre, String it marca ogni stringa candidata con un codice corto e unico (es. `QX7K`) in tutte le fonti possibili, avvia il gioco, legge lo schermo e vede quali codici compaiono. Il gioco stesso indica quale file e quale chiave mostra: la scelta del metodo diventa una misura di 30 secondi, non una supposizione.",
+      "steps": [
+        "Il piano raccoglie le fonti candidate: ogni `.locres`, `lang_*.json`, tabella Unity, `tl` di Ren'Py, archivio Visionaire.",
+        "«Traccia» scrive i codici al posto del testo, rispettando la lunghezza in byte e con backup `.gs_bak`.",
+        "Avvio del gioco, attesa della finestra, cattura del menu con `PrintWindow`; F9 per aggiungere altre schermate.",
+        "L'OCR riconosce i codici e li mappa a `file:chiave`; ripristino immediato con controllo degli hash.",
+        "Il piano si riordina: vince il metodo i cui codici si sono visti; nessun codice a schermo vuol dire runtime/OCR subito, senza tradurre niente.",
+        "La mappa dei codici dice anche quale slot di lingua è attivo (FN-02) e firma la colonna «A schermo»."
+      ],
+      "userImpact": "Niente più corse da due ore che traducono il testo sbagliato. Il risultato «A schermo» è provato per costruzione, non dichiarato. L'utente vede in 30 secondi una mappa «questo menu viene da questo file».",
+      "arch": "Un comando Rust `trace_markers(plan)` riusa gli scrittori di ogni metodo in «modalità marcatore»: lo scrittore riceve una funzione di trasformazione invece della mappa delle traduzioni (serve AR-01). Alfabeto dei codici: maiuscole e cifre ASCII, presenti in ogni font; prefisso raro `QX` per isolarli nell'OCR; base 36 su 2–3 caratteri, che entrano nel budget in byte delle stringhe corte. OCR: il riconoscitore di Windows già in `ocr_translator`. Ripristino: `string_it_restore.rs` più `bench-snapshot --expect-clean`.",
+      "whyNew": "Trasforma la scelta del metodo da euristica a esperimento. Risolve alla radice la classe di errori del banco (motore giusto, file sbagliato) e rende la soglia «regge» misurabile in automatico.",
+      "files": ["src-tauri/src/commands/translation_plan.rs", "src-tauri/src/commands/screen_capture.rs", "src-tauri/src/ocr_translator", "src-tauri/src/commands/string_it_restore.rs"],
+      "impact": "Rivoluzionario", "effort": "L", "priority": "P0", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "SG-02", "sec": "sig", "title": "Cristallizza: giocando, la traduzione a runtime diventa una patch",
+      "problem": "Oggi la cascata nativo → runtime → OCR è fatta di vicoli ciechi: se si finisce sull'OCR, ogni avvio ricomincia da zero e il gioco dipende per sempre dall'overlay.",
+      "concept": "Mentre si gioca con gs-hook o con l'OCR, ogni riga vista a schermo viene tradotta dal vivo e cercata nei file del gioco. Quelle trovate vengono «cristallizzate» in una patch statica con ripristino. Più si gioca, meno il gioco ha bisogno dell'aggancio: all'avvio successivo le righe già viste sono nei file.",
+      "steps": [
+        "Si gioca con il runtime o l'OCR, come oggi.",
+        "Il ponte di traduzione registra ogni riga: sorgente, traduzione, istante e ritaglio dello schermo.",
+        "In sottofondo un indice dei testi estratti dal gioco cerca la riga sorgente nei file.",
+        "All'uscita dal gioco: «147 righe viste, 121 trovate nei file — Cristallizza?». Scrittura statica, con ripristino.",
+        "All'avvio successivo l'aggancio serve solo per le righe mancanti; la scheda mostra la percentuale cristallizzata.",
+        "Ctrl+Alt+E segna una riga sbagliata: la correzione va in memoria e nella cristallizzazione successiva."
+      ],
+      "userImpact": "Il giocatore non deve scegliere fra «traduzione completa ma fragile» e «patch statica ma parziale»: ottiene la seconda giocando con la prima. Dopo una partita, il gioco funziona tradotto anche offline e senza overlay.",
+      "arch": "`translation-bridge-drain.ts` persiste già le traduzioni del runtime; si aggiunge un archivio `seen_lines` nella cartella dei referti (AR-04). Il matcher Rust costruisce un indice Aho-Corasick sui testi sorgente estratti dai metodi esistenti (`unity_strings::find_strings`, `.locres`, json), una volta per gioco. La scrittura passa dal registro degli esecutori (AR-01) in modalità «mappa parziale»; le stringhe nell'eseguibile seguono la regola del Binary Patcher (solo lunghezze in byte identiche).",
+      "whyNew": "Unisce i tre livelli della cascata invece di usarli come ripieghi. Il contesto visto a schermo migliora la traduzione, e l'OCR smette di essere un vicolo cieco.",
+      "files": ["lib/translation-bridge-drain.ts", "src-tauri/src/translation_bridge", "src-tauri/src/commands/unity_strings.rs", "src-tauri/src/commands/translation_memory.rs"],
+      "impact": "Rivoluzionario", "effort": "L", "priority": "P1", "status": "Proposta", "freeze": "dentro"
+    }
+  ]
+}
+</script>
+
+<script>
+(function () {
+  'use strict';
+  const DATA = JSON.parse(document.getElementById('tt-data').textContent);
+  const REV = document.querySelector('meta[name="tt-rev"]').content;
+  const STORE_KEY = 'gs.tasktodo.v1';
+  const STATUSES = ['Proposta', 'Approvata', 'In corso', 'Completata'];
+  const STATUS_COLOR = { 'Proposta': '#6e6e77', 'Approvata': '#5ab8c4', 'In corso': '#ff9a42', 'Completata': '#5fd68c' };
+  const IMPACTS = ['Rivoluzionario', 'Alto', 'Medio'];
+  const EFFORTS = ['S', 'M', 'L'];
+  const PRIORITIES = ['P0', 'P1', 'P2'];
+  const secById = Object.fromEntries(DATA.sections.map(s => [s.id, s]));
+  const $ = id => document.getElementById(id);
+
+  // ---------- persisted state ----------
+  function loadState() {
+    try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { return {}; }
+  }
+  const saved = loadState();
+  const state = {
+    overrides: saved.overrides || {},  // id -> { status?, notes? }
+    autoRefresh: !!saved.autoRefresh,
+    view: saved.view || 'cards',
+    sec: 'all',
+    q: '',
+    f: { priority: new Set(), impact: new Set(), effort: new Set(), status: new Set() }
+  };
+  // Drop overrides the file has caught up with (the agent realigned the disk copy).
+  for (const it of DATA.items) {
+    const o = state.overrides[it.id];
+    if (!o) continue;
+    if (o.status === it.status) delete o.status;
+    if (o.notes !== undefined && o.notes === (it.notes || '')) delete o.notes;
+    if (!Object.keys(o).length) delete state.overrides[it.id];
+  }
+  function persist() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({ overrides: state.overrides, autoRefresh: state.autoRefresh, view: state.view }));
+    } catch { /* storage full or disabled: state stays in memory */ }
+  }
+
+  const statusOf = it => (state.overrides[it.id] && state.overrides[it.id].status) || it.status;
+  const notesOf = it => {
+    const o = state.overrides[it.id];
+    return o && o.notes !== undefined ? o.notes : (it.notes || '');
+  };
+  const isLocal = it => !!state.overrides[it.id];
+  function setOverride(it, key, value) {
+    const o = state.overrides[it.id] || {};
+    const base = key === 'status' ? it.status : (it.notes || '');
+    if (value === base) delete o[key]; else o[key] = value;
+    if (Object.keys(o).length) state.overrides[it.id] = o; else delete state.overrides[it.id];
+    persist();
+  }
+
+  // ---------- text helpers ----------
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // `code` spans; everything else escaped.
+  const fmt = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
+  const haystack = it => [it.id, it.title, it.problem, it.solution, it.why, it.concept, it.userImpact, it.arch, it.whyNew,
+    (it.steps || []).join(' '), (it.files || []).join(' '), notesOf(it), secById[it.sec].name].join(' ').toLowerCase();
+
+  // ---------- filtering ----------
+  function matches(it, ignoreSec) {
+    if (!ignoreSec && state.sec !== 'all' && it.sec !== state.sec) return false;
+    const f = state.f;
+    if (f.priority.size && !f.priority.has(it.priority)) return false;
+    if (f.impact.size && !f.impact.has(it.impact)) return false;
+    if (f.effort.size && !f.effort.has(it.effort)) return false;
+    if (f.status.size && !f.status.has(statusOf(it))) return false;
+    if (state.q) {
+      const h = haystack(it);
+      if (!state.q.split(/\s+/).every(w => h.includes(w))) return false;
+    }
+    return true;
+  }
+
+  // ---------- render: nav ----------
+  function renderNav() {
+    const all = DATA.items;
+    const entry = (id, label, items) => {
+      const done = items.filter(i => statusOf(i) === 'Completata').length;
+      return `<button class="navitem${state.sec === id ? ' active' : ''}" data-sec="${id}">${esc(label)}<span class="n"><b>${done}</b>/${items.length}</span></button>`;
+    };
+    $('navlist').innerHTML = entry('all', 'Tutte le schede', all) +
+      DATA.sections.map(s => entry(s.id, s.name, all.filter(i => i.sec === s.id))).join('');
+  }
+
+  // ---------- render: KPI ----------
+  function hpBar(ratio, goalAt) {
+    const n = 20, lit = Math.round(ratio * n), goal = goalAt ? Math.round(goalAt * n) - 1 : -1;
+    let h = '';
+    for (let i = 0; i < n; i++) h += `<i class="${i < lit ? 'on' : ''}${i === goal ? ' goal' : ''}"></i>`;
+    return `<div class="hp" aria-hidden="true">${h}</div>`;
+  }
+  function renderKpis() {
+    const items = DATA.items;
+    const by = s => items.filter(i => statusOf(i) === s).length;
+    const done = by('Completata'), total = items.length;
+    const b = DATA.bench;
+    $('kpis').innerHTML = `
+      <div class="kpi"><div class="l">Schede</div><div class="v">${total}</div><div class="s">${DATA.sections.length} sezioni</div></div>
+      <div class="kpi"><div class="l">Approvate</div><div class="v" style="color:var(--info)">${by('Approvata')}</div><div class="s">in attesa di lavoro</div></div>
+      <div class="kpi"><div class="l">In corso</div><div class="v" style="color:var(--warning)">${by('In corso')}</div><div class="s">aperte adesso</div></div>
+      <div class="kpi"><div class="l">Completate</div><div class="v" style="color:var(--success)">${done}</div><div class="s">${Math.round(done / total * 100)}% della plancia</div></div>
+      <div class="kpi"><div class="l">Avanzamento plancia · banco String it</div>
+        ${hpBar(done / total)}
+        <div class="s">Banco: <b style="color:var(--fg)">${b.passing}/${b.of}</b> giochi reggono (servono ${b.target}) · motori ${b.engines}/${b.enginesTarget} · ${b.rows} righe in <code>BANCO-STRING-IT.md</code></div>
+      </div>`;
+  }
+
+  // ---------- render: filters ----------
+  function renderFilters() {
+    const grp = (key, label, values) =>
+      `<div class="fgroup"><span class="gl">${label}</span>${values.map(v =>
+        `<button class="chip${state.f[key].has(v) ? ' on' : ''}" data-f="${key}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>`;
+    $('filters').innerHTML = grp('priority', 'Priorità', PRIORITIES) + grp('impact', 'Impatto', IMPACTS) +
+      grp('effort', 'Sforzo', EFFORTS) + grp('status', 'Stato', STATUSES);
+  }
+
+  // ---------- render: cards ----------
+  const effortDots = e => `<span class="dots" title="Sforzo ${e}">${EFFORTS.map((x, i) => `<i class="${i <= EFFORTS.indexOf(e) ? 'on' : ''}"></i>`).join('')}</span>`;
+  const impClass = i => i === 'Rivoluzionario' ? 'r' : i === 'Alto' ? 'a' : '';
+  function statusSelect(it) {
+    const st = statusOf(it);
+    return `<span class="stwrap" style="--dot:${STATUS_COLOR[st]}"><select class="stsel" data-act="status" data-id="${it.id}" aria-label="Stato di ${esc(it.id)}">
+      ${STATUSES.map(s => `<option${s === st ? ' selected' : ''}>${s}</option>`).join('')}</select></span>`;
+  }
+  function blk(k, html) { return html ? `<div class="blk"><span class="k">${k}</span>${html}</div>` : ''; }
+  function card(it) {
+    const st = statusOf(it), notes = notesOf(it), sig = it.sec === 'sig';
+    const body = sig
+      ? `${blk('Problema', `<p>${fmt(it.problem)}</p>`)}
+         ${blk('Concept', `<p>${fmt(it.concept)}</p>`)}
+         <div class="sigcols">
+           ${blk('Meccanica passo per passo', `<ol>${it.steps.map(s => `<li>${fmt(s)}</li>`).join('')}</ol>`)}
+           <div style="display:flex;flex-direction:column;gap:8px">
+             ${blk('Impatto sull\'utente', `<p>${fmt(it.userImpact)}</p>`)}
+             ${blk('Perché cambia le regole', `<p>${fmt(it.whyNew)}</p>`)}
+           </div>
+         </div>
+         ${blk('Architettura tecnica', `<p>${fmt(it.arch)}</p>`)}`
+      : `${blk('Problema / opportunità', `<p>${fmt(it.problem)}</p>`)}
+         ${blk('Soluzione tecnica', `<p>${fmt(it.solution)}</p>`)}
+         ${it.why ? blk('Perché · attrito eliminato · workflow sbloccato', `<p>${fmt(it.why)}</p>`) : ''}`;
+    return `<article class="card${sig ? ' sig' : ''}${st === 'Completata' ? ' done' : ''}" id="c-${it.id}">
+      <div class="ctop"><span class="id">${it.id}</span><span>${esc(secById[it.sec].short)}</span>
+        <span class="sp"></span>
+        ${isLocal(it) ? '<span class="tag loc" title="Modificata in questo browser: non ancora sul file">locale</span>' : ''}
+        <span class="tag fz" title="Rispetta il congelamento della larghezza">${it.freeze === 'dentro' ? 'dentro String it' : 'serve sblocco'}</span>
+        <span class="tag ${it.priority.toLowerCase()}">${it.priority}</span></div>
+      <h3 class="ttl">${fmt(it.title)}</h3>
+      ${body}
+      ${it.files && it.files.length ? `<div class="files">${it.files.map(f => `<code>${esc(f)}</code>`).join('')}</div>` : ''}
+      ${notes ? `<div class="notepreview">${esc(notes)}</div>` : ''}
+      <div class="notes" id="n-${it.id}">
+        <textarea data-act="notes" data-id="${it.id}" placeholder="Nota rapida: decisione, misura, link…">${esc(notes)}</textarea>
+        <span class="hint">Salvata in questo browser · esce in «Diff per chat»</span>
+      </div>
+      <div class="cfoot">
+        <span class="meter">Impatto <span class="imp ${impClass(it.impact)}">${it.impact}</span></span>
+        <span class="meter">Sforzo ${effortDots(it.effort)} ${it.effort}</span>
+        <span class="sp"></span>
+        <button class="notebtn" data-act="togglenote" data-id="${it.id}">✎ Nota</button>
+        <label class="chk"><input type="checkbox" data-act="done" data-id="${it.id}"${st === 'Completata' ? ' checked' : ''}>fatto</label>
+        ${statusSelect(it)}
+      </div>
+    </article>`;
+  }
+
+  function renderTable(items) {
+    return `<table class="hex"><thead><tr><th>ID</th><th>Sezione</th><th>Titolo</th><th>Prior.</th><th>Impatto</th><th>Sforzo</th><th>Stato</th></tr></thead><tbody>
+      ${items.map(it => {
+        const st = statusOf(it);
+        return `<tr><td>${it.id}${isLocal(it) ? ' <span class="tag loc">loc</span>' : ''}</td><td>${esc(secById[it.sec].short)}</td>
+          <td class="t" data-act="goto" data-id="${it.id}">${fmt(it.title)}</td><td>${it.priority}</td><td>${it.impact}</td><td>${it.effort}</td>
+          <td><span class="stdot" style="background:${STATUS_COLOR[st]}"></span>${st}</td></tr>`;
+      }).join('')}</tbody></table>`;
+  }
+
+  function renderList() {
+    const items = DATA.items.filter(it => matches(it));
+    const list = $('list');
+    if (!items.length) {
+      list.innerHTML = '<div class="empty">Nessuna scheda con questi filtri. <kbd>Esc</kbd> per azzerare.</div>';
+    } else if (state.view === 'table') {
+      list.innerHTML = renderTable(items);
+    } else {
+      list.innerHTML = `<div class="grid">${items.map(card).join('')}</div>`;
+    }
+    const active = Object.values(state.f).reduce((n, s) => n + s.size, 0) + (state.q ? 1 : 0) + (state.sec !== 'all' ? 1 : 0);
+    $('resultline').textContent = `${items.length} di ${DATA.items.length} schede` + (active ? ` · ${active} filtri attivi` : '');
+    $('slCount').textContent = `${items.length}/${DATA.items.length} visibili`;
+  }
+
+  function renderChangelog() {
+    $('changelog').innerHTML = DATA.changelog.slice().reverse().map(c =>
+      `<li><time>${esc(c.date)}</time><span>${fmt(c.text)}</span></li>`).join('');
+  }
+  function renderMeta() {
+    $('meta').textContent = `aggiornata ${DATA.updated} · ${DATA.base} · rev ${REV}`;
+    const n = Object.keys(state.overrides).length;
+    $('slLocal').textContent = n ? `${n} modifiche locali da riallineare` : 'nessuna modifica locale';
+  }
+
+  function renderAll() { renderNav(); renderKpis(); renderFilters(); renderList(); renderMeta(); }
+  function refreshCounters() { renderNav(); renderKpis(); renderMeta(); }
+
+  // ---------- events ----------
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-sec],[data-f],[data-view],[data-act]');
+    if (!t) return;
+    if (t.dataset.sec) { state.sec = t.dataset.sec; renderNav(); renderList(); $('main').scrollTop = 0; return; }
+    if (t.dataset.f) {
+      const s = state.f[t.dataset.f], v = t.dataset.v;
+      s.has(v) ? s.delete(v) : s.add(v);
+      renderFilters(); renderList(); return;
+    }
+    if (t.dataset.view) {
+      state.view = t.dataset.view; persist();
+      document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === state.view));
+      renderList(); return;
+    }
+    const it = DATA.items.find(i => i.id === t.dataset.id);
+    if (t.dataset.act === 'togglenote') {
+      const n = $('n-' + it.id); n.classList.toggle('open');
+      if (n.classList.contains('open')) n.querySelector('textarea').focus();
+    }
+    if (t.dataset.act === 'goto') {
+      state.view = 'cards'; persist();
+      document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === 'cards'));
+      renderList();
+      const c = $('c-' + it.id);
+      if (c) { c.scrollIntoView({ block: 'center' }); c.classList.add('flash'); }
+    }
+  });
+  document.addEventListener('change', e => {
+    const t = e.target, it = DATA.items.find(i => i.id === t.dataset.id);
+    if (!it) return;
+    if (t.dataset.act === 'status') setOverride(it, 'status', t.value);
+    if (t.dataset.act === 'done') {
+      // Unchecking a card that is done in the file reopens it as «In corso».
+      const back = it.status === 'Completata' ? 'In corso' : it.status;
+      setOverride(it, 'status', t.checked ? 'Completata' : back);
+    }
+    const y = $('main').scrollTop;
+    renderList(); refreshCounters(); $('main').scrollTop = y;
+    toast(`${it.id}: ${statusOf(it)}`);
+  });
+  let noteTimer;
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (t.id === 'q') { state.q = t.value.trim().toLowerCase(); renderList(); return; }
+    if (t.dataset.act === 'notes') {
+      const it = DATA.items.find(i => i.id === t.dataset.id);
+      clearTimeout(noteTimer);
+      noteTimer = setTimeout(() => { setOverride(it, 'notes', t.value.trim()); refreshCounters(); }, 350);
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('q').focus(); $('q').select(); }
+    if (e.key === 'Escape') {
+      if ($('modal').classList.contains('open')) { closeModal(); return; }
+      state.q = ''; $('q').value = ''; state.sec = 'all';
+      Object.values(state.f).forEach(s => s.clear());
+      renderAll();
+    }
+  });
+
+  // ---------- export ----------
+  function diffText() {
+    const lines = [];
+    for (const it of DATA.items) {
+      const o = state.overrides[it.id];
+      if (!o) continue;
+      const parts = [];
+      if (o.status) parts.push(`stato: ${it.status} → ${o.status}`);
+      if (o.notes !== undefined) parts.push(`nota: ${o.notes ? '«' + o.notes.replace(/\n/g, ' / ') + '»' : '(cancellata)'}`);
+      lines.push(`- [${it.id}] ${it.title.replace(/`/g, '')} — ${parts.join('; ')}`);
+    }
+    if (!lines.length) return '';
+    return `Riallinea tasktodo.html (rev ${REV}) con queste modifiche fatte nella plancia:\n${lines.join('\n')}\n\n` +
+      `Aggiorna stato/note delle schede, la barra di avanzamento, il timestamp e una riga nel mini-changelog.`;
+  }
+  function openModal(title, sub, text) {
+    $('mTitle').textContent = title; $('mSub').textContent = sub; $('mText').value = text;
+    $('modal').classList.add('open'); $('mCopy').focus();
+  }
+  function closeModal() { $('modal').classList.remove('open'); }
+  async function copy(text) {
+    try { await navigator.clipboard.writeText(text); return true; }
+    catch {
+      const ta = $('mText'); ta.focus(); ta.select();
+      try { return document.execCommand('copy'); } catch { return false; }
+    }
+  }
+  $('btnDiff').onclick = () => {
+    const d = diffText();
+    if (!d) { toast('Nessuna modifica locale: il file è già allineato'); return; }
+    openModal('Diff per chat', "Incolla questo testo in chat: l'agente riallinea tasktodo.html su disco.", d);
+  };
+  $('btnJson').onclick = () => {
+    const out = {
+      exported: new Date().toISOString(), rev: REV,
+      items: DATA.items.map(it => ({ id: it.id, title: it.title, section: it.sec, priority: it.priority, impact: it.impact,
+        effort: it.effort, status: statusOf(it), fileStatus: it.status, notes: notesOf(it) || undefined }))
+    };
+    const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `tasktodo-stato-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  $('btnReset').onclick = () => {
+    const n = Object.keys(state.overrides).length;
+    if (!n) { toast('Niente da reimpostare'); return; }
+    if (!confirm(`Cancellare ${n} modifiche locali (stati e note)? Il file su disco non cambia.`)) return;
+    state.overrides = {}; persist(); renderAll(); toast('Modifiche locali cancellate');
+  };
+  $('mClose').onclick = closeModal;
+  $('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+  $('mCopy').onclick = async () => { toast(await copy($('mText').value) ? 'Copiato negli appunti' : 'Copia non riuscita: seleziona e copia a mano'); };
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+  }
+
+  // ---------- auto-refresh ----------
+  // Over http(s) the page fetches itself and reloads only when tt-rev changes.
+  // On file:// fetch is blocked, so it reloads on a timer, never while typing.
+  const SCROLL_KEY = 'gs.tasktodo.scroll';
+  let refreshTimer = null;
+  const viaFetch = location.protocol.startsWith('http');
+  const busy = () => {
+    const a = document.activeElement;
+    return $('modal').classList.contains('open') || (a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && a.type === 'search' && a.value)));
+  };
+  const session = {
+    get(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { sessionStorage.setItem(k, v); } catch { /* storage disabled */ } },
+    del(k) { try { sessionStorage.removeItem(k); } catch { /* storage disabled */ } }
+  };
+  function reload() { session.set(SCROLL_KEY, String($('main').scrollTop)); location.reload(); }
+  async function tick() {
+    if (busy() || document.hidden) return;
+    if (!viaFetch) { reload(); return; }
+    try {
+      const html = await (await fetch(location.href, { cache: 'no-store' })).text();
+      const m = html.match(/name="tt-rev" content="([^"]+)"/);
+      if (m && m[1] !== REV) reload();
+    } catch { /* offline or blocked: try again next tick */ }
+  }
+  function setAutoRefresh(on) {
+    state.autoRefresh = on; persist();
+    clearInterval(refreshTimer); refreshTimer = null;
+    if (on) refreshTimer = setInterval(tick, viaFetch ? 5000 : 30000);
+    $('slLed').classList.toggle('on', on);
+    $('slRefresh').textContent = on
+      ? (viaFetch ? 'auto-refresh: confronta la rev ogni 5 s' : 'auto-refresh: ricarica ogni 30 s (file://)')
+      : 'auto-refresh: spento';
+  }
+  $('autoref').checked = state.autoRefresh;
+  $('autoref').addEventListener('change', e => setAutoRefresh(e.target.checked));
+
+  // ---------- boot ----------
+  document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === state.view));
+  renderAll(); renderChangelog(); setAutoRefresh(state.autoRefresh);
+  const y = session.get(SCROLL_KEY);
+  if (y) { $('main').scrollTop = +y; session.del(SCROLL_KEY); }
+})();
+</script>
+</body>
+</html>

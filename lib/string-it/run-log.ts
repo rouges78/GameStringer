@@ -4,6 +4,12 @@
 // secondi e non dicono più cosa è stato tradotto, cosa no e come tornare
 // indietro. Qui ogni messaggio della corsa viene anche registrato, e la scheda
 // del gioco lo mostra in un pannello che resta.
+//
+// Il pannello vive in localStorage, ma ogni salvataggio va anche su disco
+// (`run_report.rs`, %LOCALAPPDATA%/GameStringer/runs/): «Ripristina» non lo
+// tocca e il referto resta leggibile anche fuori dall'app.
+
+import { invoke, isTauri } from '@/lib/tauri-api';
 
 export type RunLogLevel = 'success' | 'error' | 'info' | 'warning';
 
@@ -41,6 +47,28 @@ export function saveRunResult(gameKey: string, result: RunResult): void {
   } catch {
     // localStorage pieno o non disponibile: il pannello resta solo in memoria.
   }
+  if (isTauri()) {
+    invoke('save_run_report', { gameKey, report: result }).catch(() => {
+      // Disco non scrivibile: resta la copia in localStorage.
+    });
+  }
+}
+
+/**
+ * L'ultima corsa: il referto su disco se è almeno recente quanto la copia in
+ * localStorage (che può mancare, es. dati del browser cancellati), altrimenti
+ * la copia locale.
+ */
+export async function loadLatestRunResult(gameKey: string): Promise<RunResult | null> {
+  const local = loadRunResult(gameKey);
+  if (!isTauri()) return local;
+  try {
+    const disk = await invoke<RunResult | null>('load_last_run_report', { gameKey });
+    if (disk && Array.isArray(disk.entries) && (!local || disk.startedAt >= local.startedAt)) return disk;
+  } catch {
+    // Comando non disponibile o file illeggibile: vale la copia locale.
+  }
+  return local;
 }
 
 export function appendEntry(result: RunResult, entry: RunLogEntry): RunResult {

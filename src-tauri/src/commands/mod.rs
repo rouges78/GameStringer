@@ -141,6 +141,7 @@ pub mod rss_proxy;
 // Pianificatore di String it: ordina i metodi di traduzione per un gioco
 pub mod translation_plan;
 pub mod string_it_restore;
+pub mod run_report;
 // Lettore ad accesso casuale dei bundle UnityFS (data.unity3d)
 pub mod unity_fs;
 // Stringhe dentro gli oggetti dei file serializzati Unity (scene comprese)
