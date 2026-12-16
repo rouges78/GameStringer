@@ -6373,7 +6373,10 @@
       "runtime-hook": "Enganche en ejecución",
       "ocr-overlay": "OCR en pantalla"
     },
-    "skippedNoGameLocres": "Omitido: el juego no tiene .locres propios, solo del motor y de plugins"
+    "skippedNoGameLocres": "Omitido: el juego no tiene .locres propios, solo del motor y de plugins",
+    "skippedNoRpySources": "Omitido: solo hay scripts compilados (.rpyc), ningún .rpy del que extraer",
+    "skippedNoDataWin": "Omitido: no hay data.win, los datos están dentro del ejecutable",
+    "skippedNoText": "Omitido: el método no encontraría texto del juego"
   },
   "stringItResult": {
     "title": "Última ejecución de String it",

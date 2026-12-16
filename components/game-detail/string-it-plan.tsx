@@ -11,6 +11,13 @@ const SOURCE_KEY = {
   none: 'stringItPlan.sourceNone',
 } as const;
 
+/** Perché la sonda del piano ha escluso un metodo (`skip_reason` dal Rust). */
+const SKIP_KEY: Record<string, string> = {
+  'no-game-locres': 'stringItPlan.skippedNoGameLocres',
+  'no-rpy-sources': 'stringItPlan.skippedNoRpySources',
+  'no-data-win': 'stringItPlan.skippedNoDataWin',
+};
+
 /**
  * Il piano di String it sotto il pulsante: quali metodi verranno provati e in
  * che ordine, quali sono saltati per l'anti-cheat, e da dove sappiamo il motore.
@@ -25,8 +32,8 @@ export function StringItPlan({ plan }: { plan: TranslationPlan }) {
         {plan.methods.map((method, index) => {
           const blocked = method.blocked_by && plan.anti_cheat
             ? t('stringItPlan.blocked').replace('{name}', plan.anti_cheat)
-            : method.skip_reason === 'no-game-locres'
-              ? t('stringItPlan.skippedNoGameLocres')
+            : method.skip_reason
+              ? t(SKIP_KEY[method.skip_reason] ?? 'stringItPlan.skippedNoText')
               : null;
           return (
             <li

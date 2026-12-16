@@ -95,6 +95,23 @@ pub struct Facts {
     /// `.locres` del GIOCO (non di motore o plugin) contati negli indici.
     /// `None` = non si sa (non Unreal, o un contenitore illeggibile).
     pub unreal_game_locres: Option<usize>,
+    /// Copioni `.rpy` di Ren'Py, sciolti in `game/` o elencati negli `.rpa`.
+    /// `None` = non Ren'Py, o un archivio illeggibile.
+    pub renpy_sources: Option<usize>,
+    /// GameMaker: c'è un `data.win` (o `game.unx`/`game.ios`) da leggere?
+    /// `None` = non GameMaker.
+    pub gm_data_file: Option<bool>,
+}
+
+/// Il metodo `id` non troverebbe testo: va dopo il runtime, prima dell'OCR, e
+/// non si prova. Così il primo metodo eseguito è uno che ha qualcosa da fare.
+fn demote(methods: &mut Vec<PlannedMethod>, id: &str, reason: &'static str) {
+    if let Some(i) = methods.iter().position(|m| m.id == id) {
+        let mut m = methods.remove(i);
+        m.skip_reason = Some(reason);
+        let before_ocr = methods.len() - 1;
+        methods.insert(before_ocr, m);
+    }
 }
 
 fn method(id: &'static str, kind: MethodKind, automatic: bool) -> PlannedMethod {
@@ -191,16 +208,19 @@ pub fn build_plan(engine: &str, source: EngineSource, facts: &Facts) -> Translat
     methods.push(method("runtime-hook", MethodKind::Runtime, true));
     methods.push(method("ocr-overlay", MethodKind::Ocr, false));
 
-    // La sonda ha contato zero `.locres` del gioco: il metodo tradurrebbe solo
-    // il motore (DREAD FLATS, 10/12/2026). Va in fondo, prima dell'OCR, e non
-    // si prova; così il primo metodo eseguito è il runtime.
+    // Le sonde hanno visto che il metodo nativo non troverebbe testo.
+    // Unreal: solo `.locres` di motore e plugin (DREAD FLATS, 10/12/2026).
     if facts.unreal_game_locres == Some(0) {
-        if let Some(i) = methods.iter().position(|m| m.id == "unreal-locres") {
-            let mut m = methods.remove(i);
-            m.skip_reason = Some("no-game-locres");
-            let before_ocr = methods.len() - 1;
-            methods.insert(before_ocr, m);
-        }
+        demote(&mut methods, "unreal-locres", "no-game-locres");
+    }
+    // Ren'Py: solo `.rpyc` compilati, niente copioni da cui estrarre.
+    if facts.renpy_sources == Some(0) {
+        demote(&mut methods, "renpy-tl", "no-rpy-sources");
+    }
+    // GameMaker senza `data.win`: il percorso GameMaker del workflow parte da
+    // lì (es. «single runtime executable», con i dati dentro l'exe).
+    if facts.gm_data_file == Some(false) {
+        demote(&mut methods, "generic-workflow", "no-data-win");
     }
 
     // Con un anti-cheat non si inietta nulla nel processo: rischio di ban.
@@ -257,7 +277,54 @@ fn probe(dir: &Path, engine: &str) -> Facts {
     } else {
         None
     };
-    Facts { anti_cheat, rpgmaker: rpgmaker_flavor(dir), unity_loc_tables: tables.len(), unity_loc_languages, unreal_game_locres }
+    let lower = engine.to_lowercase();
+    let renpy_sources = (lower.contains("renpy") || lower.contains("ren'py")).then(|| renpy_source_count(dir)).flatten();
+    let gm_data_file = (lower.contains("gamemaker") || lower.contains("game maker"))
+        .then(|| super::gamemaker_patcher::find_data_win(&dir.to_string_lossy()).is_some());
+    Facts {
+        anti_cheat,
+        rpgmaker: rpgmaker_flavor(dir),
+        unity_loc_tables: tables.len(),
+        unity_loc_languages,
+        unreal_game_locres,
+        renpy_sources,
+        gm_data_file,
+    }
+}
+
+/// I copioni `.rpy` che `renpy-tl` può leggere: sciolti sotto `game/` (non le
+/// traduzioni in `tl/`, non i nostri `gs_*`) più quelli elencati negli indici
+/// di `game/*.rpa`. Senza copioni l'estrazione non ha nulla, anche se i
+/// `.rpyc` ci sono. `None` se un archivio non si legge e non s'è trovato nulla.
+fn renpy_source_count(dir: &Path) -> Option<usize> {
+    let game = dir.join("game");
+    let is_rpy = |name: &str| name.to_lowercase().ends_with(".rpy");
+    let mut count = walkdir::WalkDir::new(&game)
+        .max_depth(12)
+        .into_iter()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().is_file())
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy();
+            is_rpy(&name) && !name.starts_with("gs_")
+                && !e.path().strip_prefix(&game).map_or(false, |rel| rel.starts_with("tl"))
+        })
+        .count();
+    let mut unreadable = 0;
+    for entry in std::fs::read_dir(&game).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if !path.extension().map_or(false, |x| x.eq_ignore_ascii_case("rpa")) {
+            continue;
+        }
+        match super::rpa_extractor::rpa_names(&path) {
+            Ok(names) => count += names.iter().filter(|n| is_rpy(n)).count(),
+            Err(e) => {
+                log::warn!("sonda Ren'Py: {} illeggibile: {}", path.display(), e);
+                unreadable += 1;
+            }
+        }
+    }
+    (unreadable == 0 || count > 0).then_some(count)
 }
 
 /// Piano di traduzione per un gioco installato.
@@ -384,6 +451,42 @@ mod tests {
             assert_eq!(ids(&plan), vec!["unreal-locres", "runtime-hook", "ocr-overlay"]);
             assert!(plan.methods.iter().all(|m| m.skip_reason.is_none()));
         }
+    }
+
+    #[test]
+    fn renpy_without_scripts_and_gamemaker_without_data_win_go_after_runtime() {
+        let renpy = Facts { renpy_sources: Some(0), ..Facts::default() };
+        let plan = build_plan("Ren'Py", EngineSource::Files, &renpy);
+        assert_eq!(ids(&plan), vec!["runtime-hook", "renpy-tl", "ocr-overlay"]);
+        assert_eq!(plan.methods[1].skip_reason, Some("no-rpy-sources"));
+
+        let gm = Facts { gm_data_file: Some(false), ..Facts::default() };
+        let plan = build_plan("GameMaker", EngineSource::Files, &gm);
+        assert_eq!(ids(&plan), vec!["runtime-hook", "generic-workflow", "ocr-overlay"]);
+        assert_eq!(plan.methods[1].skip_reason, Some("no-data-win"));
+
+        // Con i copioni o il data.win, nessun cambio.
+        let plan = build_plan("Ren'Py", EngineSource::Files, &Facts { renpy_sources: Some(3), ..Facts::default() });
+        assert_eq!(ids(&plan)[0], "renpy-tl");
+        let plan = build_plan("GameMaker", EngineSource::Files, &Facts { gm_data_file: Some(true), ..Facts::default() });
+        assert_eq!(ids(&plan)[0], "generic-workflow");
+    }
+
+    #[test]
+    fn renpy_source_count_reads_loose_scripts_but_not_translations() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let game = tmp.path().join("game");
+        std::fs::create_dir_all(game.join("tl/italian")).unwrap();
+        std::fs::write(game.join("script.rpyc"), b"x").unwrap();
+        std::fs::write(game.join("tl/italian/script.rpy"), b"x").unwrap();
+        std::fs::write(game.join("gs_language.rpy"), b"x").unwrap();
+        assert_eq!(renpy_source_count(tmp.path()), Some(0), "solo .rpyc, traduzioni e file nostri");
+        std::fs::write(game.join("script.rpy"), b"x").unwrap();
+        assert_eq!(renpy_source_count(tmp.path()), Some(1));
+        std::fs::write(game.join("archive.rpa"), b"non un rpa").unwrap();
+        assert_eq!(renpy_source_count(tmp.path()), Some(1), "un archivio rotto non toglie quel che s'è visto");
+        std::fs::remove_file(game.join("script.rpy")).unwrap();
+        assert_eq!(renpy_source_count(tmp.path()), None, "archivio illeggibile e niente copioni: non si sa");
     }
 
     #[test]

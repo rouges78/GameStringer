@@ -6373,7 +6373,10 @@
       "runtime-hook": "Перехват во время работы",
       "ocr-overlay": "Экранный OCR"
     },
-    "skippedNoGameLocres": "Пропущено: у игры нет своих .locres, только движка и плагинов"
+    "skippedNoGameLocres": "Пропущено: у игры нет своих .locres, только движка и плагинов",
+    "skippedNoRpySources": "Пропущено: только скомпилированные скрипты (.rpyc), нет .rpy для извлечения",
+    "skippedNoDataWin": "Пропущено: нет data.win, данные внутри исполняемого файла",
+    "skippedNoText": "Пропущено: метод не нашёл бы текст игры"
   },
   "stringItResult": {
     "title": "Последний запуск String it",

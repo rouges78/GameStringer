@@ -6373,7 +6373,10 @@
       "runtime-hook": "Runtime hook",
       "ocr-overlay": "On-screen OCR"
     },
-    "skippedNoGameLocres": "Skipped: the game has no .locres of its own, only engine and plugin ones"
+    "skippedNoGameLocres": "Skipped: the game has no .locres of its own, only engine and plugin ones",
+    "skippedNoRpySources": "Skipped: only compiled scripts (.rpyc), no .rpy to extract from",
+    "skippedNoDataWin": "Skipped: no data.win, the data is inside the executable",
+    "skippedNoText": "Skipped: the method would find no game text"
   },
   "stringItResult": {
     "title": "Last String it run",

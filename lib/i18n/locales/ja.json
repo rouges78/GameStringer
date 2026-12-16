@@ -6373,7 +6373,10 @@
       "runtime-hook": "ランタイムフック",
       "ocr-overlay": "画面OCR"
     },
-    "skippedNoGameLocres": "スキップ：ゲーム独自の .locres がなく、エンジンとプラグインのものだけです"
+    "skippedNoGameLocres": "スキップ：ゲーム独自の .locres がなく、エンジンとプラグインのものだけです",
+    "skippedNoRpySources": "スキップ：コンパイル済みスクリプト（.rpyc）のみで、抽出できる .rpy がありません",
+    "skippedNoDataWin": "スキップ：data.win がなく、データは実行ファイル内にあります",
+    "skippedNoText": "スキップ：この方法ではゲームのテキストが見つかりません"
   },
   "stringItResult": {
     "title": "前回の String it",

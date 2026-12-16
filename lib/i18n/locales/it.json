@@ -6373,7 +6373,10 @@
       "runtime-hook": "Aggancio a runtime",
       "ocr-overlay": "OCR a schermo"
     },
-    "skippedNoGameLocres": "Saltato: il gioco non ha .locres suoi, solo di motore e plugin"
+    "skippedNoGameLocres": "Saltato: il gioco non ha .locres suoi, solo di motore e plugin",
+    "skippedNoRpySources": "Saltato: ci sono solo copioni compilati (.rpyc), nessun .rpy da cui estrarre",
+    "skippedNoDataWin": "Saltato: manca il data.win, i dati sono dentro l'eseguibile",
+    "skippedNoText": "Saltato: il metodo non troverebbe testo del gioco"
   },
   "stringItResult": {
     "title": "Ultima corsa di String it",

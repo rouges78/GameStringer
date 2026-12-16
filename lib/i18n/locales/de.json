@@ -6373,7 +6373,10 @@
       "runtime-hook": "Laufzeit-Hook",
       "ocr-overlay": "Bildschirm-OCR"
     },
-    "skippedNoGameLocres": "Übersprungen: Das Spiel hat keine eigenen .locres, nur von Engine und Plugins"
+    "skippedNoGameLocres": "Übersprungen: Das Spiel hat keine eigenen .locres, nur von Engine und Plugins",
+    "skippedNoRpySources": "Übersprungen: nur kompilierte Skripte (.rpyc), keine .rpy zum Extrahieren",
+    "skippedNoDataWin": "Übersprungen: keine data.win, die Daten stecken in der ausführbaren Datei",
+    "skippedNoText": "Übersprungen: Die Methode fände keinen Spieltext"
   },
   "stringItResult": {
     "title": "Letzter String-it-Lauf",

@@ -3507,7 +3507,22 @@ con i pak scritti da `create_pak_v4`.
 
 **Cosa si perde.** Con zero `.locres` del gioco non si prova più per primo il
 ripiego sui `.uasset` di localizzazione dentro l'estrazione: su When Sirens
-apriva 3.566 asset audio. Ren'Py, GameMaker e gli altri motori non hanno
+apriva 3.566 asset audio.
+
+**Ren'Py e GameMaker (17/12/2026).** Stessa regola, due sonde in più:
+- Ren'Py conta i copioni `.rpy` sciolti sotto `game/` (non `tl/`, non i nostri
+  `gs_*`) più quelli elencati negli indici di `game/*.rpa` (`rpa_names`, solo
+  header e indice). Zero copioni, cioè solo `.rpyc`: `renpy-tl` va dopo il
+  runtime con `no-rpy-sources`. Scarlet Hollow (D:): 199 copioni negli `.rpa`,
+  34 ms.
+- GameMaker: se non c'è `data.win`/`game.unx`/`game.ios` (dati dentro l'exe),
+  il percorso GameMaker del workflow non ha da dove partire: `generic-workflow`
+  va dopo il runtime con `no-data-win`. DELTARUNE demo (D:) ha il suo `data.win`.
+
+Né l'uno né l'altro caso «zero» è stato visto su un gioco installato: i due
+zeri misurati erano cartelle rimaste dopo una disinstallazione
+(`E:/…/ScarletHollow` con solo i nostri file, `C:/…/DELTARUNEdemo` con solo
+`data.win.bak`). Le altre famiglie (Visionaire, Tyrano, Hendrix…) non hanno
 ancora una sonda.
 
 ## Unreal — Townfall e When Sirens Fall Silent Playtest: l'italiano c'era già (13/12/2026)

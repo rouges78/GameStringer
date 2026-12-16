@@ -6373,7 +6373,10 @@
       "runtime-hook": "Hak w czasie działania",
       "ocr-overlay": "OCR ekranu"
     },
-    "skippedNoGameLocres": "Pominięto: gra nie ma własnych plików .locres, tylko silnika i wtyczek"
+    "skippedNoGameLocres": "Pominięto: gra nie ma własnych plików .locres, tylko silnika i wtyczek",
+    "skippedNoRpySources": "Pominięto: tylko skompilowane skrypty (.rpyc), brak .rpy do wyodrębnienia",
+    "skippedNoDataWin": "Pominięto: brak data.win, dane są w pliku wykonywalnym",
+    "skippedNoText": "Pominięto: metoda nie znalazłaby tekstu gry"
   },
   "stringItResult": {
     "title": "Ostatnie uruchomienie String it",

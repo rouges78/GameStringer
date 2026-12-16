@@ -324,16 +324,14 @@ pub struct RpaExtractResult {
 /// versione faceva `fs::read` dell'INTERO archivio — la stessa trappola del
 /// pak di Arcadia. Ora si legge con SEEK: header dai primi byte, indice dalla
 /// coda, e ogni entry selezionata con una read mirata.
-#[tauri::command]
-pub async fn extract_renpy_rpa(
-    rpa_path: String,
-    output_path: String,
-    extensions: Option<Vec<String>>,
-) -> Result<RpaExtractResult, String> {
+/// Apre un `.rpa` e ne legge solo l'header e l'indice (in coda, piccolo anche
+/// su archivi da GB). Condivisa da `extract_renpy_rpa` e dalla sonda del piano
+/// (`rpa_names`), così il formato si legge in un punto solo.
+fn read_rpa_index(rpa_path: &Path) -> Result<(fs::File, u64, Vec<RpaEntry>), String> {
     use std::io::{Read as _, Seek, SeekFrom};
 
-    let mut file = fs::File::open(Path::new(&rpa_path))
-        .map_err(|e| format!("Errore apertura {}: {}", rpa_path, e))?;
+    let mut file = fs::File::open(rpa_path)
+        .map_err(|e| format!("Errore apertura {}: {}", rpa_path.display(), e))?;
     let file_len = file.metadata().map_err(|e| e.to_string())?.len();
 
     // Header: prima riga ASCII terminata da \n, nei primi 64 byte.
@@ -384,6 +382,23 @@ pub async fn extract_renpy_rpa(
         .map_err(|e| format!("Indice RPA: decompressione zlib fallita: {}", e))?;
     let index = PickleReader::new(&pickled).parse()?;
     let entries = parse_rpa_index(index, key)?;
+    Ok((file, file_len, entries))
+}
+
+/// I nomi dei file dentro un `.rpa`, senza leggerne il contenuto.
+pub(crate) fn rpa_names(rpa_path: &Path) -> Result<Vec<String>, String> {
+    read_rpa_index(rpa_path).map(|(_, _, entries)| entries.into_iter().map(|e| e.name).collect())
+}
+
+#[tauri::command]
+pub async fn extract_renpy_rpa(
+    rpa_path: String,
+    output_path: String,
+    extensions: Option<Vec<String>>,
+) -> Result<RpaExtractResult, String> {
+    use std::io::{Read as _, Seek, SeekFrom};
+
+    let (mut file, file_len, entries) = read_rpa_index(Path::new(&rpa_path))?;
 
     // Filtro estensioni (minuscole, senza punto).
     let ext_filter: Option<Vec<String>> = extensions
@@ -530,6 +545,16 @@ mod tests {
         let patched = format!("RPA-3.0 {:016x} {:08x}\n", index_offset, key);
         body[..patched.len()].copy_from_slice(patched.as_bytes());
         body
+    }
+
+    #[test]
+    fn rpa_names_lists_entries_without_reading_them() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let rpa = tmp.path().join("scripts.rpa");
+        fs::write(&rpa, build_rpa3(&[("script.rpy", b"label start:"), ("script.rpyc", b"x")], 0x42)).unwrap();
+        let mut names = rpa_names(&rpa).unwrap();
+        names.sort();
+        assert_eq!(names, vec!["script.rpy", "script.rpyc"]);
     }
 
     #[test]

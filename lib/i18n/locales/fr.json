@@ -6373,7 +6373,10 @@
       "runtime-hook": "Accrochage à l'exécution",
       "ocr-overlay": "OCR à l'écran"
     },
-    "skippedNoGameLocres": "Ignoré : le jeu n'a pas de .locres à lui, seulement ceux du moteur et des plugins"
+    "skippedNoGameLocres": "Ignoré : le jeu n'a pas de .locres à lui, seulement ceux du moteur et des plugins",
+    "skippedNoRpySources": "Ignoré : seulement des scripts compilés (.rpyc), aucun .rpy à extraire",
+    "skippedNoDataWin": "Ignoré : pas de data.win, les données sont dans l'exécutable",
+    "skippedNoText": "Ignoré : la méthode ne trouverait aucun texte du jeu"
   },
   "stringItResult": {
     "title": "Dernier passage de String it",

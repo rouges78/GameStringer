@@ -2470,6 +2470,14 @@ export default function GameDetailPage() {
     {
       const engR = currentEngine().toLowerCase();
       if (engineMatches(engR, 'renpy')) {
+        // La sonda del piano non ha trovato copioni .rpy (solo .rpyc
+        // compilati): l'estrazione non avrebbe nulla. Si va al runtime.
+        if (findMethod(translationPlanRef.current, 'renpy-tl')?.skip_reason) {
+          runToast.info(t('stringItPlan.skippedNoRpySources'));
+          setAutoTranslateBusy(false); autoTranslateRunningRef.current = false;
+          void tryRuntimeFallback('failure', {}, 'engine-unsupported');
+          return;
+        }
         const tgt = (targetLang || language || 'it').toLowerCase();
         const t0 = Date.now();
         // Esperienza "hero": stati chiari nel pannello stepper (non solo toast).
@@ -3346,6 +3354,15 @@ export default function GameDetailPage() {
           return;
         }
       } catch { /* detect fallito → prosegui col workflow file-based normale */ }
+    }
+
+    // GameMaker senza data.win (dati dentro l'exe): il percorso GameMaker del
+    // workflow parte da quel file, quindi la sonda del piano lo esclude.
+    if (findMethod(translationPlanRef.current, 'generic-workflow')?.skip_reason) {
+      runToast.info(t('stringItPlan.skippedNoDataWin'));
+      setAutoTranslateBusy(false); autoTranslateRunningRef.current = false;
+      void tryRuntimeFallback('failure', {}, 'engine-unsupported');
+      return;
     }
 
     setAutoTranslateActive(true);
