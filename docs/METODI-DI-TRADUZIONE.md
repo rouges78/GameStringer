@@ -3626,6 +3626,16 @@ scansione non prende più `.ini`/`.cfg` (`prediction_tool.rs`, ramo `_` di
 passa; non rifatto il giro su GK2. Resta `INSTALL.TXT` (testo dell'installatore
 DOS, `.txt`): innocuo per l'avvio ma non è testo del gioco.
 
+**Guardia sulla scrittura (17/12/2026).** La correzione sopra agiva sulla
+scansione e solo per i motori sconosciuti: Unreal e GameMaker scansionano
+ancora `.ini`, Godot `.cfg`. Ora lo stadio 6 del percorso generico chiede a
+`write_guard.rs` prima di scrivere: niente file di configurazione, script o
+binari (`.ini .cfg .conf .bat .exe …`, `steam_appid.txt`), e niente
+sostituzione di stringhe che sembrano `chiave = valore`, opzioni (`-c`,
+`--fullscreen`, `/NOSOUND`) o percorsi. I file e le stringhe saltati si
+contano nell'esito dello stadio. Test con le righe di GK2; giro reale non
+rifatto.
+
 ## Unreal — DREAD FLATS: String it non scrive nulla e passa all'OCR (13/12/2026)
 
 String it su DREAD FLATS (Unreal, senza italiano: banco valido) ha trovato

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-17T08:45">
+<meta name="tt-rev" content="2026-12-17T09:30">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,8 +256,8 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-17 08:45",
-  "base": "branch bench-snapshot-threshold · c842b421",
+  "updated": "2026-12-17 09:30",
+  "base": "branch bench-snapshot-threshold · b19cfb50",
   "bench": { "passing": 0, "target": 20, "of": 25, "engines": 0, "enginesTarget": 8, "rows": 16 },
   "sections": [
     { "id": "ui",  "name": "Miglioramenti visivi", "short": "UI/UX" },
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-17", "text": "AR-06 completata: guardia di scrittura nel percorso generico, niente configurazione, script o binari e niente stringhe che sembrano chiavi, comandi o percorsi." },
     { "date": "2026-12-17", "text": "AR-04 completata: il referto di String it va su disco in `%LOCALAPPDATA%\\GameStringer\\runs\\` e sopravvive al ripristino. Prova sull'app ancora da fare." },
     { "date": "2026-12-16", "text": "Creata la plancia: 35 schede in 5 sezioni, dallo studio di `translation_plan.rs`, `game-detail-client.tsx`, `lib/string-it/` e dei giri del banco. 4 schede già completate dai commit recenti." }
   ],
@@ -368,8 +369,9 @@ footer .led.on{background:var(--success)}
       "id": "AR-06", "sec": "arch", "title": "Una guardia di scrittura comune a tutti i patcher",
       "problem": "Su Gabriel Knight 2 il percorso generico ha tradotto `.cfg`, `.ini` e il comando di avvio (`-c exit` → `-c uscita`). La correzione copre solo il ramo «motore sconosciuto» di `prediction_tool.rs`.",
       "solution": "In Rust, `write_guard::allowed(path, kind)` chiamata da ogni scrittore prima di scrivere: estensioni vietate (`.ini .cfg .conf .bat .cmd .reg .exe .dll`) e scarto per riga di ciò che somiglia a un comando o a una chiave (`chiave = valore`, `-flag`). Test con una cartella di prova che riproduce GK2.",
-      "files": ["src-tauri/src/commands/prediction_tool.rs", "src-tauri/src/commands/path_guard.rs"],
-      "impact": "Alto", "effort": "S", "priority": "P0", "status": "Proposta", "freeze": "dentro"
+      "files": ["src-tauri/src/commands/write_guard.rs", "src-tauri/src/commands/prediction_tool.rs"],
+      "notes": "Fatto il 2026-12-17: `write_guard.rs` (`check_text_target`, `looks_like_code`) agganciato allo stadio 6 del percorso generico, l'unica scrittura nel gioco di quel percorso; vale per ogni motore, quindi anche per gli `.ini` di Unreal/GameMaker e i `.cfg` di Godot. 3 test Rust con le righe di GK2. Gli scrittori dei motori dedicati (Hendrix, Ren'Py, GameMaker…) non lo usano ancora: scrivono formati scelti apposta. Giro reale su GK2 non rifatto.",
+      "impact": "Alto", "effort": "S", "priority": "P0", "status": "Completata", "freeze": "dentro"
     },
     {
       "id": "AR-07", "sec": "arch", "title": "Velocità misurata in corsa, modello cambiato se serve",

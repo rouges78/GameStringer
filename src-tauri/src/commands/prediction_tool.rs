@@ -8290,7 +8290,16 @@ async fn execute_workflow_from_prediction(
 
     if translated_count > 0 {
         // For text-based files, we can do direct injection by replacing original content
+        let mut guarded_files = 0u32;
+        let mut guarded_strings = 0u32;
         for (file_path, _strings) in extracted_strings.iter().take(50) {
+            // Configurazione, script e binari non si scrivono mai (write_guard.rs).
+            if let Err(reason) = crate::commands::write_guard::check_text_target(file_path) {
+                let label = file_path.strip_prefix(game_path).unwrap_or(file_path);
+                stage6_outputs.push(format!("⛔ Non scritto {}: {}", label.display(), reason));
+                guarded_files += 1;
+                continue;
+            }
             match std::fs::read_to_string(file_path) {
                 Ok(mut content) => {
                     let mut modified = false;
@@ -8313,7 +8322,9 @@ async fn execute_workflow_from_prediction(
                                             entry.get("original").and_then(|o| o.as_str()),
                                             entry.get("translated").and_then(|t| t.as_str()),
                                         ) {
-                                            if orig != trans && !trans.is_empty() {
+                                            if crate::commands::write_guard::looks_like_code(orig) {
+                                                guarded_strings += 1;
+                                            } else if orig != trans && !trans.is_empty() {
                                                 // Only replace exact string occurrences (safe injection)
                                                 if content.contains(orig) {
                                                     content = content.replacen(orig, trans, 1);
@@ -8340,6 +8351,12 @@ async fn execute_workflow_from_prediction(
         }
         
         stage6_outputs.push(format!("💉 Injected translations into {} files", injected_count));
+        if guarded_files > 0 || guarded_strings > 0 {
+            stage6_outputs.push(format!(
+                "⛔ Lasciati com'erano: {} file di configurazione, {} stringhe che sembrano chiavi, comandi o percorsi",
+                guarded_files, guarded_strings
+            ));
+        }
 
         // NIENTE deliverable qui: lo stage 7 può ancora ripristinare dal backup
         // i file risultati invalidi, azzerando le scritture. Registrarlo adesso

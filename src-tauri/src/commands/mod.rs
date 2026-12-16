@@ -142,6 +142,7 @@ pub mod rss_proxy;
 pub mod translation_plan;
 pub mod string_it_restore;
 pub mod run_report;
+pub mod write_guard;
 // Lettore ad accesso casuale dei bundle UnityFS (data.unity3d)
 pub mod unity_fs;
 // Stringhe dentro gli oggetti dei file serializzati Unity (scene comprese)
