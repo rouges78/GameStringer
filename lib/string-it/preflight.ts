@@ -92,15 +92,24 @@ export function judgePreflight(
 /**
  * Traduce il campione con la stessa funzione del giro vero e lo giudica.
  * Lancia `PreflightError` se non va; altrimenti restituisce le coppie
- * originale→tradotto accettate, da tenere come già fatte.
+ * originale→tradotto accettate delle righe ancora da fare, da tenere come fatte.
+ *
+ * `done` sono le righe già tradotte da una corsa precedente (checkpoint). In
+ * una ripresa le righe rimaste sono quelle che il traduttore ha già mancato:
+ * nomi propri che restano uguali, righe piene di codici. Un campione preso
+ * solo da lì boccia un traduttore che funziona (Look Outside, 16/12/2026:
+ * 1.629 righe rimaste su 21.081, 1 tradotta su 20, corsa fermata). La prova
+ * deve dire se il traduttore va, quindi pesca da tutte le righe del gioco.
  */
 export async function runPreflight(
   pending: string[],
   translate: (texts: string[]) => Promise<(string | null | undefined)[]>,
   accept: PreflightAccept,
+  done: string[] = [],
   n: number = PREFLIGHT_SIZE,
 ): Promise<{ verdict: PreflightVerdict; translated: Map<string, string> }> {
-  const sample = pickPreflightSample(Array.from(new Set(pending)), n);
+  const todo = new Set(pending);
+  const sample = pickPreflightSample(Array.from(new Set([...pending, ...done])), n);
   let outs: (string | null | undefined)[] = [];
   let error: string | undefined;
   try {
@@ -114,7 +123,7 @@ export async function runPreflight(
   sample.forEach((src, i) => {
     const out = (outs[i] ?? '').trim();
     const kept = isFailure(out) ? null : accept(src, out);
-    if (kept !== null) translated.set(src, kept);
+    if (kept !== null && todo.has(src)) translated.set(src, kept);
   });
   return { verdict, translated };
 }

@@ -137,6 +137,7 @@ export async function runTyranoTranslation(opts: {
     all.filter(s => translations[s.id] === undefined).map(s => s.original),
     (texts) => translateChunk(texts, src, tgt, backend, model),
     accept,
+    all.filter(s => translations[s.id] !== undefined).map(s => s.original),
   );
   for (const s of all) {
     const t = translations[s.id] === undefined ? prova.translated.get(s.original) : undefined;

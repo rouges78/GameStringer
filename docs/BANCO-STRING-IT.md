@@ -73,7 +73,7 @@ Le righe con data sono quelle documentate in `docs/METODI-DI-TRADUZIONE.md`
 | Scarlet Hollow | Ren'Py | `renpy-tl` | 2026-11-13 | batch di prova da 200 | sì, menu | no | — | testo che esce dai box; il modello traduceva identificatori |
 | Danganronpa Trigger Happy Havoc | Spike Chunsoft | `danganronpa-wad` | 2026-11-13 | 192 / 47.999 | sì, prologo | no | — | font senza è/ì/ò/ù (sostituzione); testo fuori dal box |
 | Foolish Mortals | Visionaire Studio | `visionaire-vis` | — | — | — | — | — | noto: le frasi più lunghe dell'originale vengono scartate |
-| Look Outside | Hendrix Localization | `hendrix-csv` | — | — | — | — | — | |
+| Look Outside | Hendrix Localization | `hendrix-csv` | 2026-12-16 | 20.280 / 21.081 | sì, menu del titolo e scelta della modalità | sì (96%) | sì (identica alla foto con hash) | esclusi dal confronto: game_messages.csv.gsprogress_it.json (checkpoint, già presente prima), debug.log (lo scrive il gioco). Cloud, ripresa dal checkpoint di corse precedenti: tre pressioni di String it, l'ultima ha chiuso. Resta in inglese ciò che il gioco legge fuori dal CSV: «Quit Game», descrizioni delle modalità (`data/Items.json`) |
 | The Incident at Galley House | Godot | `runtime-hook` | — | — | — | — | — | String it oggi manda alla pagina Godot |
 | Resident Evil Requiem | RE Engine | `generic-workflow` | — | — | — | — | — | |
 | Gabriel Knight 2 | sconosciuto | `generic-workflow` | — | — | — | — | — | |

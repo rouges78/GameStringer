@@ -3817,6 +3817,43 @@ Banco del piano sui 14 giochi installati (1,7 s): nessun cambio, Look Outside
 parte ancora da `hendrix-csv`. Nessun gioco Tyrano o Visionaire installato: il
 caso zero per loro è provato solo dai test.
 
+## Look Outside (Hendrix): prima riga del banco che regge (16/12/2026)
+
+Corsa intera con String it, traduttore cloud, ripresa dal checkpoint di corse
+precedenti (21.081 frasi uniche, 19.452 già tradotte).
+
+- **Prova a secco bocciava un traduttore buono.** In ripresa le 20 righe di
+  prova venivano solo dalle 1.629 rimaste: nomi («Ernest», «Audrey»),
+  esclamazioni («No», «Oh!»), righe piene di codici. Il traduttore le
+  restituiva uguali, risultato «unchanged, 1/20», corsa fermata. Ora
+  `runPreflight` pesca da tutte le righe del gioco (fatte comprese) e tiene come
+  tradotte solo quelle ancora da fare. Vale per Hendrix, RPG Maker,
+  Danganronpa, Tyrano, Visionaire.
+- **Le graffe `{Kitchen Knife}` sono termini del gioco.** «Find
+  \C[03]{Kitchen Knife}\C[0].» tornava come «Trova \C[03]{Coltello da
+  cucina}\C[0].», scartata perché la graffa è un codice. 533 righe rimaste
+  avevano graffe. `acceptOfflineTranslation` ora rimette le graffe
+  dell'originale, nello stesso ordine, quando sono tante quante; poi ricontrolla
+  i codici. Da 19.736 (93,6%) a 20.280 (96,2%).
+- **I conteggi di Hendrix erano sbagliati.** Il toast diceva 21.588/21.081:
+  `applied` conta le righe del CSV (24.013 con i doppioni), `total` le frasi
+  uniche. Ora il rapporto è frasi tradotte / frasi uniche. Danganronpa, Hendrix
+  e Godot non passavano da `setAutoTranslateResult` e il referto restava senza
+  conteggi: ora chiamano `recordRunCounts`.
+- **A schermo:** menu del titolo («Gioco Nuovo», «Prosegui», «Opzioni») e
+  scelta della modalità («Modalità Esploratore», «Modalità sopravvivenza») in
+  italiano con gli accenti. Restano in inglese «Quit Game» e le descrizioni
+  delle modalità: il gioco le legge da `data/Items.json`, non dal CSV, anche se
+  il CSV le contiene tradotte. Non si entra in partita per la prova: la
+  modalità Esploratore salva da sola.
+- **Ripristino:** «Ripristina file originali», poi
+  `bench-snapshot.js diff --hash --expect-clean --ignore
+  "game_messages.csv.gsprogress_it.json,debug.log"`: identica alla foto (4.282
+  file). Il checkpoint era già nella cartella prima della corsa.
+- **Restano 801 righe vuote:** nomi ed esclamazioni che in italiano restano
+  uguali (il filtro scarta tutto ciò che torna identico, perché un tempo il
+  cloud guasto restituiva l'inglese) e frasi con codici che il traduttore sposta.
+
 ## Gabriel Knight 2 (Sierra, DOSBox): String it traduce i file di configurazione (13/12/2026)
 
 **Il fatto.** Motore «Unknown», 904 file, 3,1 GB, 760 filmati. String it

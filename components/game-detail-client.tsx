@@ -2333,20 +2333,22 @@ export default function GameDetailPage() {
     });
   };
 
-  // Ogni ramo di String it chiude con setAutoTranslateResult: da lì i numeri
-  // passano al referto, che li mostra contro la soglia del 95% (UI-01).
-  useEffect(() => {
-    const r = autoTranslateResult;
-    if (!r || r.verification?.runtimeOnly) return;
-    const extracted = r.verification?.stringsTotal ?? r.stringsTotal;
-    const written = r.verification?.stringsWritten ?? r.stringsTranslated;
+  // I numeri della corsa vanno nel referto, che li mostra contro la soglia del
+  // 95% (UI-01). Quasi tutti i rami chiudono con setAutoTranslateResult;
+  // Danganronpa, Hendrix e Godot no, e chiamano recordRunCounts da sé.
+  const recordRunCounts = (extracted: number, written: number) => {
     if (!(extracted > 0)) return;
     setLastRun(prev => {
-      if (!prev) return prev;
-      const next = { ...prev, counts: { extracted, written } };
+      const next = { ...(prev ?? { startedAt: Date.now(), entries: [] }), counts: { extracted, written } };
       if (gameId) saveRunResult(gameId, next);
       return next;
     });
+  };
+  useEffect(() => {
+    const r = autoTranslateResult;
+    if (!r || r.verification?.runtimeOnly) return;
+    recordRunCounts(r.verification?.stringsTotal ?? r.stringsTotal, r.verification?.stringsWritten ?? r.stringsTranslated);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoTranslateResult, gameId]);
 
   const startAutoTranslate = async () => {
@@ -2424,6 +2426,7 @@ export default function GameDetailPage() {
             },
           });
           await dTracker.done(r.totalTranslated, r.total);
+          recordRunCounts(r.total, r.totalTranslated);
           const detail = r.rebuild
             ? `${r.totalTranslated}/${r.total} · ${r.rebuild.wads_rebuilt.join(', ')} · ${r.rebuild.strings_written} nel WAD · verifica ${r.rebuild.verified_sample}/${r.rebuild.verified_sample_total}`
             : `${r.totalTranslated}/${r.total}`;
@@ -2480,8 +2483,9 @@ export default function GameDetailPage() {
               else if (p.phase === 'enable') runToast.loading(t('gameDetail.loadingHendrixEnable'), { id: toastId });
             },
           });
-          await hTracker.done(r.applied, r.total);
-          runToast.success(`Tradotto: ${r.applied}/${r.total} stringhe in ${tgtName[tgt] || tgt}. Rilancia il gioco.`, { id: toastId });
+          await hTracker.done(r.translated, r.total);
+          recordRunCounts(r.total, r.translated);
+          runToast.success(`Tradotto: ${r.translated}/${r.total} stringhe in ${tgtName[tgt] || tgt}. Rilancia il gioco.`, { id: toastId });
         } catch (e) {
           await hTracker.fail(e);
           runToast.error(t('gameDetail.errHendrix'), { id: toastId, description: runErrorText(e) });
@@ -3205,6 +3209,7 @@ export default function GameDetailPage() {
             },
           });
           await gTracker.done(r.applied, r.total);
+          recordRunCounts(r.total, r.applied);
           runToast.success(`Tradotto: ${r.applied}/${r.total} stringhe. Rilancia il gioco.`, { id: gToastId });
           setAutoTranslateBusy(false);
           setAutoTranslateProgress('');

@@ -25,6 +25,17 @@ describe('bench-snapshot row', () => {
   });
 });
 
+describe('bench-snapshot ignore', () => {
+  it('i file esclusi non contano nel confronto e finiscono in Note', () => {
+    const before = { 'a.csv': { size: 1, sha1: 'x' }, 'cp.json': { size: 1, sha1: 'x' } };
+    const after = { 'a.csv': { size: 1, sha1: 'x' }, 'cp.json': { size: 2, sha1: 'y' }, 'debug.log': { size: 1 } };
+    const d = bench.compare(before, after, true, ['cp.json', 'debug.log']);
+    expect(d).toEqual({ added: [], removed: [], changed: [] });
+    const row = bench.benchRow({ game: 'G', report: { startedAt: 0 }, diff: d, ignored: ['cp.json'] });
+    expect(row.endsWith('| sì (identica alla foto con hash) | esclusi dal confronto: cp.json |')).toBe(true);
+  });
+});
+
 describe('bench-snapshot status', () => {
   const md = [
     '| Gioco | Motore | Metodo | Data | Testi tradotti / scritti | A schermo | Completo | Ripristino | Note |',

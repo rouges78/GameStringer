@@ -46,8 +46,23 @@ export function acceptOfflineTranslation(orig: string, out: string): string | nu
   if (!out || out.startsWith('[ERRORE]')) return null;
   if (hasStrayEscapes(orig, out)) return null;
   if (codeKey(out) === codeKey(orig)) return out;
+  const braced = restoreBraces(orig, out);
+  if (codeKey(braced) === codeKey(orig)) return braced;
   const fixed = autoFixPlaceholders(orig, out);
   return codeKey(fixed) === codeKey(orig) ? fixed : null;
+}
+
+// Look Outside (16/12/2026): «Find \C[03]{Kitchen Knife}\C[0].» tornava come
+// «Trova \C[03]{Coltello da cucina}\C[0].». Le graffe sono un termine che il
+// gioco risolve da sé e devono restare come sono: la frase intorno è buona,
+// quindi si rimettono le graffe dell'originale, nello stesso ordine, se sono
+// tante quante. 120 raccolte di oggetti restavano in inglese per questo.
+function restoreBraces(orig: string, out: string): string {
+  const BRACE = /\{[^}]*\}/g;
+  const keep = orig.match(BRACE) ?? [];
+  if (keep.length === 0 || (out.match(BRACE) ?? []).length !== keep.length) return out;
+  let i = 0;
+  return out.replace(BRACE, () => keep[i++]);
 }
 
 // Look Outside (13/12/2026): «\C[10]Cursed Mode» tornò come «\[\\C[10]\]», che passa il
@@ -92,7 +107,7 @@ export async function runHendrixTranslation(opts: {
   chunkSize?: number;
   backend?: TranslationBackend;
   onProgress?: (p: HendrixProgress) => void;
-}): Promise<{ applied: number; total: number }> {
+}): Promise<{ applied: number; translated: number; total: number }> {
   const tgt = (opts.targetLang || 'it').toLowerCase();
   const name = opts.targetName || 'Italiano';
   const model = opts.model || lsGet('gs_hendrix_model') || 'gemma4:e4b';
@@ -166,6 +181,7 @@ export async function runHendrixTranslation(opts: {
   const prova = await runPreflight(
     rows.filter(r => !translations[r.original] && !isAssetFileName(r.original)).map(r => r.original),
     translateSlice, accept,
+    rows.filter(r => translations[r.original]).map(r => r.original),
   );
   for (const [o, t] of prova.translated) translations[o] = t;
 
@@ -234,5 +250,7 @@ export async function runHendrixTranslation(opts: {
     gamePath: opts.gamePath, symbol: tgt, name, setDefault: true,
   });
   report({ phase: 'done', done, total });
-  return { applied: applied.applied, total };
+  // `applied` conta le RIGHE del CSV (24.013 su Look Outside, con i doppioni);
+  // `total` le frasi uniche (21.081). Il confronto giusto è `translated`/`total`.
+  return { applied: applied.applied, translated: Object.keys(translations).length, total };
 }

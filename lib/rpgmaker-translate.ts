@@ -140,7 +140,9 @@ export async function runRpgmakerTranslation(opts: {
   const accept = (orig: string, out: string) => (out !== orig && codeKey(out) === codeKey(orig) ? out : null);
 
   // -- Prova a secco: 20 righe prima di tutto il resto (e prima di scrivere) --
-  const prova = await runPreflight(originals.filter(o => !byOriginal[o]), translateSlice, accept);
+  const prova = await runPreflight(
+    originals.filter(o => !byOriginal[o]), translateSlice, accept, originals.filter(o => byOriginal[o]),
+  );
   for (const [o, t] of prova.translated) byOriginal[o] = t;
   const pending = originals.filter(o => !byOriginal[o]);
 

@@ -66,4 +66,10 @@ describe('acceptOfflineTranslation', () => {
     const r = acceptOfflineTranslation('\\N[1] found \\I[7]', '\\I[7] trovato da \\N[1]');
     expect(r).toBe('\\I[7] trovato da \\N[1]');
   });
+
+  it('rimette le graffe originali quando il traduttore traduce il termine dentro', () => {
+    expect(acceptOfflineTranslation('Find \\C[03]{Kitchen Knife}\\C[0].', 'Trova \\C[03]{Coltello da cucina}\\C[0].'))
+      .toBe('Trova \\C[03]{Kitchen Knife}\\C[0].');
+    expect(acceptOfflineTranslation('Find {A} and {B}.', 'Trova {X}.')).toBeNull();
+  });
 });

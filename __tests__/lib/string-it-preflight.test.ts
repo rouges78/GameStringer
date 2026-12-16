@@ -45,4 +45,16 @@ describe('prova a secco', () => {
     const { translated } = await runPreflight(['a', 'b', 'a'], async (t) => t.map(x => x.toUpperCase()), any);
     expect([...translated]).toEqual([['a', 'A'], ['b', 'B']]);
   });
+
+  it('in una ripresa pesca anche dalle righe già fatte e tiene solo quelle da fare', async () => {
+    // Rimaste: solo nomi che il traduttore lascia uguali. Fatte: frasi vere.
+    const pending = ['Goblin', 'Xaria', 'Laurent'];
+    const done = Array.from({ length: 57 }, (_, i) => `sentence ${i}`);
+    const translate = async (texts: string[]) => texts.map(t => (t.startsWith('sentence') ? `frase ${t.slice(9)}` : t));
+    const accept = (src: string, out: string) => (out !== src ? out : null);
+    await expect(runPreflight(pending, translate, accept)).rejects.toThrow();
+    const ok = await runPreflight(pending, translate, accept, done);
+    expect(ok.verdict.ok).toBe(true);
+    expect([...ok.translated.keys()].every(k => pending.includes(k))).toBe(true);
+  });
 });

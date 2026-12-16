@@ -173,7 +173,10 @@ export async function runDanganronpaTranslation(opts: {
   };
 
   // Prova a secco: 20 righe prima di tutto il resto, e prima di ricostruire il WAD.
-  const prova = await runPreflight(rows.filter(r => !r.translated).map(r => r.original), translateSlice, accept);
+  const prova = await runPreflight(
+    rows.filter(r => !r.translated).map(r => r.original), translateSlice, accept,
+    rows.filter(r => r.translated).map(r => r.original),
+  );
   for (const r of rows) {
     const t = !r.translated ? prova.translated.get(r.original) : undefined;
     if (t) { r.translated = t; translatedNow++; translatedTotal++; }

@@ -260,6 +260,7 @@ export async function runVisionaireTranslation(opts: {
     all.filter(daFare).map(s => s.text),
     (texts) => translateChunk(texts, tgt, backend, model),
     accept,
+    all.filter(s => s.text && s.text.trim() && translations[s.index] !== undefined).map(s => s.text),
   );
   for (const s of all) {
     const t = daFare(s) ? prova.translated.get(s.text) : undefined;

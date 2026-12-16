@@ -18,7 +18,7 @@
  *
  *   node scripts/bench-snapshot.js row <game> --report <run.json>
  *        [--engine E] [--method M] [--screen "menu, prologo"]
- *        [--dir <gameDir> --before <snapshot.json>] [--note "..."]
+ *        [--dir <gameDir> --before <snapshot.json>] [--ignore a,b] [--note "..."]
  *   node scripts/bench-snapshot.js status [docs/BANCO-STRING-IT.md]
  *
  * row     prints the Markdown row for docs/BANCO-STRING-IT.md from a String it
@@ -26,6 +26,9 @@
  *         "Completo" comes from report.counts against the 95% threshold,
  *         "Ripristino" from comparing --dir with --before (hashes). "A schermo"
  *         is only what a person saw, so it comes from --screen or stays "—".
+ *         --ignore (also on diff) leaves out exact relative paths that are
+ *         not the game's, such as String it's resume checkpoint or the game's
+ *         own debug.log; row writes them in Note, so the exception is visible.
  * status  counts the rows that hold up (all three columns "sì") and the
  *         distinct engines among them, against 20 of 25 games and 8 engines.
  */
@@ -66,14 +69,16 @@ function takeSnapshot(dir, withHash) {
   return { dir, hashed: withHash, taken: new Date().toISOString(), files };
 }
 
-function compare(before, after, useHash) {
+function compare(before, after, useHash, ignore = []) {
   const added = [], removed = [], changed = [];
+  const skip = new Set(ignore);
   for (const [p, rec] of Object.entries(after)) {
+    if (skip.has(p)) continue;
     const old = before[p];
     if (!old) added.push(p);
     else if (old.size !== rec.size || (useHash && old.sha1 !== rec.sha1)) changed.push(p);
   }
-  for (const p of Object.keys(before)) if (!after[p]) removed.push(p);
+  for (const p of Object.keys(before)) if (!after[p] && !skip.has(p)) removed.push(p);
   return { added, removed, changed };
 }
 
@@ -107,14 +112,15 @@ function cell(text) {
 }
 
 /** The Markdown row for the bench table. */
-function benchRow({ game, report, engine, method, screen, diff, note }) {
+function benchRow({ game, report, engine, method, screen, diff, note, ignored = [] }) {
   const date = report && report.startedAt ? new Date(report.startedAt).toISOString().slice(0, 10) : '—';
   const counts = report && report.counts;
   // Separatore delle migliaia a mano: toLocaleString dipende dall'ICU di Node.
   const n = (x) => String(x).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   const texts = counts ? `${n(counts.written)} / ${n(counts.extracted)}` : '—';
   const cells = [game, engine || '—', method ? `\`${method}\`` : '—', date, texts, screen || '—',
-    completeCell(counts), restoreCell(diff), note || ''];
+    completeCell(counts), restoreCell(diff),
+    [note, ignored.length ? `esclusi dal confronto: ${ignored.join(', ')}` : ''].filter(Boolean).join('; ')];
   return `| ${cells.map(cell).join(' | ')} |`;
 }
 
@@ -148,6 +154,10 @@ function benchStatus(rows) {
   };
 }
 
+function ignoreList(args) {
+  return (opt(args, 'ignore') || '').split(',').map((p) => p.trim()).filter(Boolean);
+}
+
 function rowCommand(args) {
   const game = args[0];
   const reportFile = opt(args, 'report');
@@ -162,11 +172,12 @@ function rowCommand(args) {
   if (dir && beforeFile) {
     const before = JSON.parse(fs.readFileSync(beforeFile, 'utf8'));
     if (!before.hashed) console.error('warning: snapshot has no hashes, comparing sizes only');
-    diff = compare(before.files, takeSnapshot(dir, before.hashed).files, before.hashed);
+    diff = compare(before.files, takeSnapshot(dir, before.hashed).files, before.hashed, ignoreList(args));
   }
   console.log(benchRow({
     game, report, diff,
     engine: opt(args, 'engine'), method: opt(args, 'method'), screen: opt(args, 'screen'), note: opt(args, 'note'),
+    ignored: diff ? ignoreList(args) : [],
   }));
 }
 
@@ -199,7 +210,9 @@ function main() {
   const useHash = withHash && before.hashed;
   if (withHash && !before.hashed) console.error('warning: snapshot has no hashes, comparing sizes only');
   const after = takeSnapshot(dir, useHash);
-  const d = compare(before.files, after.files, useHash);
+  const ignored = ignoreList(flags);
+  if (ignored.length) console.log(`ignored: ${ignored.join(', ')}`);
+  const d = compare(before.files, after.files, useHash, ignored);
   const show = (label, list) => {
     console.log(`${label}: ${list.length}`);
     list.slice(0, 40).forEach((p) => console.log(`  ${p}`));
