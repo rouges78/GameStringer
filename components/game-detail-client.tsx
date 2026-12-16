@@ -35,7 +35,7 @@ import { clientLogger } from '@/lib/client-logger';
 import { translateWithFallback, translateWithFallbackBatched, getChainFailureSince } from '@/lib/ai/ai-translate-direct';
 import { runUnityStaticTranslation } from '@/lib/string-it/unity-static';
 import { runXUnityAiTranslation } from '@/lib/string-it/xunity-ai';
-import { ENGINE_PAGE_ROUTES, engineMatches, hasDirectRoute } from '@/lib/string-it/route';
+import { ENGINE_PAGE_ROUTES, engineMatches } from '@/lib/string-it/route';
 import type { DisplayHint } from '@/lib/string-it/display-hint';
 import { appendEntry, linkAction, loadLatestRunResult, loadRunResult, recordingToast, saveRunResult, type RunResult } from '@/lib/string-it/run-log';
 import { StringItResultPanel } from '@/components/game-detail/string-it-result-panel';
@@ -613,12 +613,6 @@ export default function GameDetailPage() {
   const [isUntrackingGame, setIsUntrackingGame] = useState(false);
   
   // P.T. confirmation dialog
-  const [ptConfirmDialog, setPtConfirmDialog] = useState<{
-    open: boolean;
-    expired: boolean;
-    ageHours: number;
-    ptUrl: string;
-  }>({ open: false, expired: false, ageHours: 0, ptUrl: '' });
   
   // Ref guards per StrictMode — traccia quale gameId è stato caricato
   const gameDataLoadedRef = useRef<string | null>(null);
@@ -2082,9 +2076,7 @@ export default function GameDetailPage() {
     }
   };
 
-  // ═══ STRING IT! — smart entry point con gate P.T. ═══
-  // Se il gioco non è stato ancora analizzato da P.T. (o la cache è scaduta),
-  // chiediamo all'utente se vuole eseguire prima l'analisi. Altrimenti parte diretto.
+  // ═══ STRING IT! — entry point: controlli di copia legale, publisher e lingua, poi parte ═══
   const handleStringIt = async () => {
     if (!game?.installPath) {
       toast.error(t('common.percorsoDiInstallazioneNonDisponibile'));
@@ -2132,42 +2124,12 @@ export default function GameDetailPage() {
       langPresentAckRef.current = false;
     }
 
-    // Motori con percorso DIRETTO (branch dedicato in startAutoTranslate: hero
-    // file-based o instradamento esplicito). Il gate P.T. serve solo al workflow
-    // generico (execute_complete_workflow) → per questi niente dialog, si parte.
-    {
-      const engDirect = currentEngine().toLowerCase();
-      if (hasDirectRoute(engDirect) || ENGINE_PAGE_ROUTES.some(r => r.match(engDirect))) {
-        startAutoTranslate();
-        return;
-      }
-    }
-
-    try {
-      const info = await invoke<{ cached: boolean; expired: boolean; age_minutes: number; difficulty_score: number | null }>(
-        'has_cached_prediction',
-        { installPath: game.installPath, gameTitle: game.title || game.name || '' }
-      );
-
-      if (info.cached && !info.expired) {
-        // Già analizzato di recente → parti diretto
-        startAutoTranslate();
-        return;
-      }
-
-      // Nessuna cache valida → mostra dialog conferma
-      const ptUrl = `/prediction-tool?name=${encodeURIComponent(game.title || game.name || '')}&installDir=${encodeURIComponent(game.installPath)}&engine=${encodeURIComponent(engineInfo?.engine || '')}&headerImage=${encodeURIComponent(game.headerImage || game.coverImage || '')}`;
-      setPtConfirmDialog({
-        open: true,
-        expired: info.expired,
-        ageHours: Math.floor(info.age_minutes / 60),
-        ptUrl,
-      });
-    } catch (e: unknown) {
-      clientLogger.warn('[StringIt] cache check failed:', String(e));
-      // Fallback: parti diretto se il check fallisce
-      startAutoTranslate();
-    }
+    // Nessun dialogo «Analisi Predittiva» qui: il workflow generico
+    // (`execute_complete_workflow`) rifà comunque l'analisi come primo passo,
+    // e un clic in più dentro il clic unico (DELTARUNE, 13/12/2026: «analisi
+    // scaduta (662h fa)») non cambiava il risultato. La pagina P.T. resta
+    // raggiungibile dalla scheda del gioco.
+    startAutoTranslate();
   };
   // Sempre l'ultima versione (stato aggiornato) per l'avvio da ?stringit=1.
   stringItRef.current = handleStringIt;
@@ -4775,63 +4737,6 @@ export default function GameDetailPage() {
       )}
       
       {/* P.T. Confirmation Dialog */}
-      {ptConfirmDialog.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="bg-noir-900 border border-noir-700/50 rounded-2xl shadow-2xl max-w-md w-full mx-4 overflow-hidden"
-          >
-            {/* Header */}
-            <div className="bg-gradient-to-r from-amber-500/20 to-orange-500/20 border-b border-amber-500/20 p-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-500/20 flex items-center justify-center">
-                  <Brain className="w-5 h-5 text-amber-400" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-white">{t('gameDetail.predictiveAnalysis')}</h3>
-                  <p className="text-xs text-amber-200/70">{t('gameDetail.predictionTool')}</p>
-                </div>
-              </div>
-            </div>
-            
-            {/* Content */}
-            <div className="p-5">
-              <p className="text-sm text-noir-300 mb-4">
-                {ptConfirmDialog.expired
-                  ? `L'analisi precedente è scaduta (${ptConfirmDialog.ageHours}h fa). Rianalizzare migliora le stime di tempo e qualità.`
-                  : 'Eseguire prima P.T. permette di scegliere la chain LLM migliore e stimare tempi/costi con precisione.'}
-              </p>
-              
-              <div className="bg-noir-800/50 rounded-xl p-3 mb-4 border border-noir-700/30">
-                <p className="text-xs text-noir-400">
-                  <span className="text-amber-400 font-semibold">{t('gameDetail.recommended')}</span> {t('gameDetail.ptDesc')}</p>
-              </div>
-            </div>
-            
-            {/* Actions */}
-            <div className="flex gap-3 p-4 pt-0">
-              <button
-                onClick={() => {
-                  setPtConfirmDialog({ ...ptConfirmDialog, open: false });
-                  startAutoTranslate();
-                }}
-                className="flex-1 h-10 rounded-xl text-sm font-medium bg-noir-800 hover:bg-noir-700 text-noir-300 border border-noir-600/50 transition-all"
-              >
-                {t('gameDetail.translateAnyway')}</button>
-              <button
-                onClick={() => {
-                  setPtConfirmDialog({ ...ptConfirmDialog, open: false });
-                  router.push(ptConfirmDialog.ptUrl);
-                }}
-                className="flex-1 h-10 rounded-xl text-sm font-bold bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white shadow-lg shadow-amber-500/25 transition-all"
-              >
-                {t('gameDetail.runPtFirst')}</button>
-            </div>
-          </motion.div>
-        </div>
-      )}
-
       {/* Avviso: il gioco ha già la lingua di destinazione */}
       {langPresentGateOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">

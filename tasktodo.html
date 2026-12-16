@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-17T10:15">
+<meta name="tt-rev" content="2026-12-17T11:05">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,8 +256,8 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-17 10:15",
-  "base": "branch bench-snapshot-threshold · 54a95791",
+  "updated": "2026-12-17 11:05",
+  "base": "branch bench-snapshot-threshold · fbafe80d",
   "bench": { "passing": 0, "target": 20, "of": 25, "engines": 0, "enginesTarget": 8, "rows": 16 },
   "sections": [
     { "id": "ui",  "name": "Miglioramenti visivi", "short": "UI/UX" },
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-17", "text": "UI-02 completata: String it parte senza il dialogo «Analisi Predittiva»." },
     { "date": "2026-12-17", "text": "UI-03 completata: la scheda dice come vedere la traduzione nel gioco (Unity statico, GameMaker slot giapponese)." },
     { "date": "2026-12-17", "text": "AR-06 completata: guardia di scrittura nel percorso generico, niente configurazione, script o binari e niente stringhe che sembrano chiavi, comandi o percorsi." },
     { "date": "2026-12-17", "text": "AR-04 completata: il referto di String it va su disco in `%LOCALAPPDATA%\\GameStringer\\runs\\` e sopravvive al ripristino. Prova sull'app ancora da fare." },
@@ -285,7 +286,8 @@ footer .led.on{background:var(--success)}
       "problem": "Su DELTARUNE, prima di partire, il pulsante apre «Analisi Predittiva — analisi scaduta (662h fa)» e chiede di scegliere. È un clic in più dentro il clic unico.",
       "solution": "Quando l'avvio viene dal pulsante String it, un'analisi scaduta si rifà in silenzio, oppure si usa direttamente il piano Rust, che ha già i fatti. Il dialogo resta solo negli strumenti avanzati della scheda.",
       "files": ["components/game-detail-client.tsx", "src-tauri/src/commands/prediction_tool.rs"],
-      "impact": "Alto", "effort": "S", "priority": "P0", "status": "Proposta", "freeze": "dentro"
+      "notes": "Fatto il 2026-12-17: il dialogo è stato tolto del tutto, non spostato. `execute_complete_workflow` rifà comunque l'analisi (`analyze_game_translation`) come primo passo, quindi il dialogo non cambiava il risultato. La pagina P.T. resta raggiungibile dai due link della scheda e dalla libreria. Rimossi anche gli orfani: `has_cached_prediction` (Rust), `hasDirectRoute` (TS) e 5 chiavi i18n in 12 lingue. Non provato nell'app.",
+      "impact": "Alto", "effort": "S", "priority": "P0", "status": "Completata", "freeze": "dentro"
     },
     {
       "id": "UI-03", "sec": "ui", "title": "Ultimo passo della corsa: «Come vederlo nel gioco»",
