@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-17T19:00">
+<meta name="tt-rev" content="2026-12-17T19:10">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,8 +256,8 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-17 19:00",
-  "base": "branch bench-snapshot-threshold · d15c4622",
+  "updated": "2026-12-17 19:10",
+  "base": "branch bench-snapshot-threshold · 97eab606",
   "bench": { "passing": 0, "target": 20, "of": 25, "engines": 0, "enginesTarget": 8, "rows": 16 },
   "sections": [
     { "id": "ui",  "name": "Miglioramenti visivi", "short": "UI/UX" },
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-17", "text": "FN-03 chiusa: GameMaker e Danganronpa scrivono gli accenti che il font sa disegnare." },
     { "date": "2026-12-17", "text": "AR-03 chiusa: il piano sonda anche Tyrano, Hendrix e Visionaire prima di ordinarli." },
     { "date": "2026-12-17", "text": "FN-02 chiusa: giro su tutti i motori, solo GameMaker scriveva in uno slot invisibile; mappa nel registro metodi." },
     { "date": "2026-12-17", "text": "UI-01: il referto della corsa mostra scritte/estratte contro la soglia del 95%, con barra a 20 tacche." },
@@ -441,8 +442,8 @@ footer .led.on{background:var(--success)}
       "problem": "Il font di Danganronpa non ha è/ì/ò/ù; su DELTARUNE `fnt_ja_main` non ha lettere accentate (ADR-005). La scheda «Glifi GameMaker» esiste, ma il piano non la usa.",
       "solution": "Un passo `font-coverage` prima di scrivere: confronto fra l'alfabeto della lingua di destinazione e i glifi del font (`font-coverage.ts`). Se manca qualcosa: iniezione dove sappiamo farla (`gm_glyph_inject.rs`, `gm_glyph_raster.rs`), altrimenti una sostituzione dichiarata nel referto (è → e').",
       "files": ["lib/font-coverage.ts", "src-tauri/src/commands/gm_glyph_inject.rs", "lib/gm-glyph-inject.ts"],
-      "impact": "Alto", "effort": "M", "priority": "P0", "notes": "GameMaker fatto il 2026-12-16: prima di scrivere si leggono i font latini di `data.win`; le lettere che mancano diventano a' e' i' o' u' (e « » → \", … → ...), contate nel referto. Provato su DELTARUNE: «PERCHE' E' GIA' LI'?» intera a schermo. L'iniezione di glifi è stata misurata e scartata per i font latini (celle da 4 px). Restano Danganronpa e gli altri motori.",
-  "status": "In corso", "freeze": "dentro"
+      "impact": "Alto", "effort": "M", "priority": "P0", "notes": "GameMaker fatto il 2026-12-16: prima di scrivere si leggono i font latini di `data.win`; le lettere che mancano diventano a' e' i' o' u' (e « » → \", … → ...), contate nel referto. Provato su DELTARUNE: «PERCHE' E' GIA' LI'?» intera a schermo. L'iniezione di glifi è stata misurata e scartata per i font latini (celle da 4 px). Danganronpa lo faceva già (`danganronpa_patcher.rs`, sostituzione à→a' con test sui glifi del font). Gli altri motori del banco disegnano con TTF o font di sistema. Resta aperto solo allargare l'atlante GameMaker per le lettere vere.",
+  "status": "Completata", "freeze": "dentro"
     },
     {
       "id": "FN-04", "sec": "feat", "title": "Budget di lunghezza per ogni stringa",
