@@ -14,6 +14,7 @@
 // orchestratore lib/<engine>-translate.ts + ramo in startAutoTranslate.
 
 import { invoke } from '@/lib/tauri-api';
+import { runPreflight } from '@/lib/string-it/preflight';
 import { get, set, del } from 'idb-keyval';
 import { gamePathKey } from '@/lib/game-path';
 import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
@@ -128,6 +129,20 @@ export async function runTyranoTranslation(opts: {
     }
   }
 
+  // Accetta solo se i codici combaciano e la stringa è effettivamente cambiata.
+  const accept = (orig: string, out: string) => (out !== orig && codeKey(out) === codeKey(orig) ? out : null);
+
+  // Prova a secco: 20 righe prima di tutto il resto, e prima dell'apply.
+  const prova = await runPreflight(
+    all.filter(s => translations[s.id] === undefined).map(s => s.original),
+    (texts) => translateChunk(texts, src, tgt, backend, model),
+    accept,
+  );
+  for (const s of all) {
+    const t = translations[s.id] === undefined ? prova.translated.get(s.original) : undefined;
+    if (t) translations[s.id] = t;
+  }
+
   const todo = all.filter(s => translations[s.id] === undefined);
   let done = total - todo.length;
   report({ phase: 'translate', done, total });
@@ -141,8 +156,7 @@ export async function runTyranoTranslation(opts: {
       const s = slice[k];
       const out = (raw || '').trim();
       const bad = !out || out.startsWith('[ERRORE]');
-      // Accetta solo se i codici combaciano e la stringa è effettivamente cambiata.
-      if (!bad && out !== s.original && codeKey(out) === codeKey(s.original)) {
+      if (!bad && accept(s.original, out) !== null) {
         translations[s.id] = out;
       }
     });

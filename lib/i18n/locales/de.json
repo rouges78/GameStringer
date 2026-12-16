@@ -6400,5 +6400,10 @@
     "connectStores": "Stores verbinden",
     "more": "{n} weitere in der Bibliothek",
     "attractCaption": "Beispiel: String it bei der Arbeit"
+  },
+  "stringItPreflight": {
+    "translatorFailed": "Test mit {tried} Zeilen: Der Übersetzer hat nicht geantwortet. Keine Spieldatei wurde verändert.",
+    "unchanged": "Test mit {tried} Zeilen: Der Übersetzer gab den Text unverändert zurück ({accepted} übersetzt). Vielleicht ist die Ausgangssprache falsch. Keine Spieldatei wurde verändert.",
+    "rejected": "Test mit {tried} Zeilen: nur {accepted} angenommen, die anderen hatten kaputte Codes oder Platzhalter. Keine Spieldatei wurde verändert."
   }
 }

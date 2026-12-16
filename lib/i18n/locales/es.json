@@ -6400,5 +6400,10 @@
     "connectStores": "Conectar tiendas",
     "more": "{n} más en la biblioteca",
     "attractCaption": "Ejemplo: String it en acción"
+  },
+  "stringItPreflight": {
+    "translatorFailed": "Prueba con {tried} líneas: el traductor no respondió. No se tocó ningún archivo del juego.",
+    "unchanged": "Prueba con {tried} líneas: el traductor devolvió el texto sin cambios ({accepted} traducidas). Quizá el idioma de origen es incorrecto. No se tocó ningún archivo del juego.",
+    "rejected": "Prueba con {tried} líneas: solo {accepted} aceptadas, las demás tenían códigos o marcadores rotos. No se tocó ningún archivo del juego."
   }
 }

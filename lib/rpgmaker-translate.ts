@@ -21,6 +21,7 @@ import { ollamaArgs } from '@/lib/ai/ollama-endpoint';
 import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
 import { getTranslationBackend, type TranslationBackend } from '@/lib/translation-backend';
 import { clientLogger } from '@/lib/client-logger';
+import { runPreflight } from '@/lib/string-it/preflight';
 
 export interface RpgmakerProgress {
   phase: 'detect' | 'extract' | 'glossary' | 'translate' | 'apply' | 'done';
@@ -107,21 +108,13 @@ export async function runRpgmakerTranslation(opts: {
   let done = originals.filter(o => byOriginal[o]).length;
   report({ phase: 'translate', done, total });
 
-  const pending = originals.filter(o => !byOriginal[o]);
-
-  // -- Traduzione a chunk: LOCALE (Ollama) o ONLINE (catena provider) --
-  // ⛔ Freno anti-batch-a-vuoto (stessa lezione di danganronpa-translate:
-  // sul cloud un batch vuoto costa credito, in locale segnala Ollama giù).
-  const MAX_VUOTI = 3;
-  let batchVuoti = 0;
   // Sul cloud il glossario passa come hint testuale (stesso schema di renpy-translate:440).
   const glossaryHint = backend === 'cloud' && glossary.length
     ? glossary.map((g) => `${g.source}=${g.target}`).join('; ').slice(0, 1500)
     : undefined;
-  let sinceSave = 0;
-  for (let i = 0; i < pending.length; i += CHUNK) {
-    const slice = pending.slice(i, i + CHUNK);
-    let outs: string[];
+  // Un blocco, LOCALE (Ollama) o ONLINE (catena provider): la stessa funzione
+  // per la prova a secco e per il giro intero.
+  const translateSlice = async (slice: string[]): Promise<string[]> => {
     if (backend === 'cloud') {
       const res = await translateWithFallbackBatched({
         texts: slice,
@@ -136,19 +129,35 @@ export async function runRpgmakerTranslation(opts: {
           'Do not translate, remove, reorder or alter them.',
         ].join('\n'),
       }, CHUNK);
-      outs = res.translations;
-    } else {
-      const res = await invoke<{ translated: string }[]>('offline_translate_batch_context', {
-        texts: slice, contexts: slice.map(() => null), glossary, sourceLang: src, targetLang: tgt, model, ...ollamaArgs(),
-      });
-      outs = res.map(r => r.translated);
+      return res.translations;
     }
+    const res = await invoke<{ translated: string }[]>('offline_translate_batch_context', {
+      texts: slice, contexts: slice.map(() => null), glossary, sourceLang: src, targetLang: tgt, model, ...ollamaArgs(),
+    });
+    return res.map(r => r.translated);
+  };
+  // Accetta solo se i codici \C[n]/%d combaciano; altrimenti lascia non tradotto (retry al resume).
+  const accept = (orig: string, out: string) => (out !== orig && codeKey(out) === codeKey(orig) ? out : null);
+
+  // -- Prova a secco: 20 righe prima di tutto il resto (e prima di scrivere) --
+  const prova = await runPreflight(originals.filter(o => !byOriginal[o]), translateSlice, accept);
+  for (const [o, t] of prova.translated) byOriginal[o] = t;
+  const pending = originals.filter(o => !byOriginal[o]);
+
+  // -- Traduzione a chunk --
+  // ⛔ Freno anti-batch-a-vuoto (stessa lezione di danganronpa-translate:
+  // sul cloud un batch vuoto costa credito, in locale segnala Ollama giù).
+  const MAX_VUOTI = 3;
+  let batchVuoti = 0;
+  let sinceSave = 0;
+  for (let i = 0; i < pending.length; i += CHUNK) {
+    const slice = pending.slice(i, i + CHUNK);
+    const outs = await translateSlice(slice);
     let accettateNelBatch = 0;
     outs.forEach((raw, k) => {
       const out = (raw || '').trim();
       const bad = !out || out.startsWith('[ERRORE]');
-      // Accetta solo se i codici \C[n]/%d combaciano; altrimenti lascia non tradotto (retry al resume).
-      if (!bad && out !== slice[k] && codeKey(out) === codeKey(slice[k])) {
+      if (!bad && accept(slice[k], out) !== null) {
         byOriginal[slice[k]] = out;
         accettateNelBatch++;
       }

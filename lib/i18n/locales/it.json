@@ -6400,5 +6400,10 @@
     "connectStores": "Collega gli store",
     "more": "Altri {n} nella libreria",
     "attractCaption": "Esempio: String it al lavoro"
+  },
+  "stringItPreflight": {
+    "translatorFailed": "Prova su {tried} righe: il traduttore non ha risposto. Nessun file del gioco è stato toccato.",
+    "unchanged": "Prova su {tried} righe: il traduttore ha restituito il testo com'era ({accepted} tradotte). Forse la lingua di partenza è sbagliata. Nessun file del gioco è stato toccato.",
+    "rejected": "Prova su {tried} righe: solo {accepted} accettate, le altre avevano codici o segnaposto rotti. Nessun file del gioco è stato toccato."
   }
 }

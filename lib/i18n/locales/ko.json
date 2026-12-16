@@ -6400,5 +6400,10 @@
     "connectStores": "스토어 연결",
     "more": "라이브러리에 {n}개 더",
     "attractCaption": "예시: 작동 중인 String it"
+  },
+  "stringItPreflight": {
+    "translatorFailed": "{tried}줄 테스트: 번역기가 응답하지 않았습니다. 게임 파일은 건드리지 않았습니다.",
+    "unchanged": "{tried}줄 테스트: 번역기가 텍스트를 그대로 돌려주었습니다(번역 {accepted}줄). 원본 언어가 잘못되었을 수 있습니다. 게임 파일은 건드리지 않았습니다.",
+    "rejected": "{tried}줄 테스트: {accepted}줄만 통과했고 나머지는 코드나 자리표시자가 깨졌습니다. 게임 파일은 건드리지 않았습니다."
   }
 }

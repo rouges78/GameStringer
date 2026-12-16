@@ -13,6 +13,7 @@
 import { invoke } from '@/lib/tauri-api';
 import { acceptOfflineTranslation } from '@/lib/hendrix-translate';
 import { clientLogger } from '@/lib/client-logger';
+import { runPreflight } from '@/lib/string-it/preflight';
 import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
 import { getTranslationBackend, type TranslationBackend } from '@/lib/translation-backend';
 import { ollamaArgs } from '@/lib/ai/ollama-endpoint';
@@ -140,6 +141,44 @@ export async function runDanganronpaTranslation(opts: {
     }
   };
 
+  // Un blocco, LOCALE o ONLINE: la scelta è dell'utente, non nostra.
+  // Stesso pattern di renpy-translate.ts:486. Il ramo cloud usa la catena di
+  // provider configurata nelle Impostazioni (Gemini/Anthropic/OpenAI…), il
+  // ramo locale Ollama. La validazione a valle è la STESSA per entrambi:
+  // acceptOfflineTranslation controlla i control code, e vale a maggior
+  // ragione sul cloud, dove una risposta rimbalzata costa soldi.
+  const translateSlice = async (texts: string[]): Promise<string[]> => {
+    if (backend === 'cloud') {
+      const res = await translateWithFallbackBatched({
+        texts,
+        targetLanguage: tgt,
+        sourceLanguage: 'en',
+        gameId: opts.gameId,
+        context: [
+          'Danganronpa visual novel dialogue (Spike Chunsoft).',
+          'Preserve ALL control tags like <CLT> and <CLT n> EXACTLY as they appear.',
+          'Keep the tone colloquial and character-driven: this is spoken dialogue, not prose.',
+        ].join('\n'),
+      }, CHUNK);
+      return res.translations;
+    }
+    const res = await invoke<{ translated: string }[]>('offline_translate_batch', {
+      texts, sourceLang: 'en', targetLang: tgt, model, ...ollamaArgs(),
+    });
+    return res.map(r => r.translated);
+  };
+  const accept = (orig: string, out: string): string | null => {
+    const accepted = acceptOfflineTranslation(orig, out);
+    return accepted !== null && accepted !== orig ? accepted : null;
+  };
+
+  // Prova a secco: 20 righe prima di tutto il resto, e prima di ricostruire il WAD.
+  const prova = await runPreflight(rows.filter(r => !r.translated).map(r => r.original), translateSlice, accept);
+  for (const r of rows) {
+    const t = !r.translated ? prova.translated.get(r.original) : undefined;
+    if (t) { r.translated = t; translatedNow++; translatedTotal++; }
+  }
+
   // 3. Traduzione offline a batch, con stop cooperativo.
   const todo = rows.filter(r => !r.translated);
   let stopped = false;
@@ -158,37 +197,12 @@ export async function runDanganronpaTranslation(opts: {
     if (STOPS.has(opts.gamePath)) { stopped = true; break; }
     const slice = todo.slice(i, i + CHUNK);
 
-    // ── LOCALE o ONLINE: la scelta è dell'utente, non nostra.
-    // Stesso pattern di renpy-translate.ts:486. Il ramo cloud usa la catena di
-    // provider configurata nelle Impostazioni (Gemini/Anthropic/OpenAI…), il
-    // ramo locale Ollama. La validazione a valle è la STESSA per entrambi:
-    // acceptOfflineTranslation controlla i control code, e vale a maggior
-    // ragione sul cloud, dove una risposta rimbalzata costa soldi.
-    let outs: string[];
-    if (backend === 'cloud') {
-      const res = await translateWithFallbackBatched({
-        texts: slice.map(r => r.original),
-        targetLanguage: tgt,
-        sourceLanguage: 'en',
-        gameId: opts.gameId,
-        context: [
-          'Danganronpa visual novel dialogue (Spike Chunsoft).',
-          'Preserve ALL control tags like <CLT> and <CLT n> EXACTLY as they appear.',
-          'Keep the tone colloquial and character-driven: this is spoken dialogue, not prose.',
-        ].join('\n'),
-      }, CHUNK);
-      outs = res.translations;
-    } else {
-      const res = await invoke<{ translated: string }[]>('offline_translate_batch', {
-        texts: slice.map(r => r.original), sourceLang: 'en', targetLang: tgt, model, ...ollamaArgs(),
-      });
-      outs = res.map(r => r.translated);
-    }
+    const outs = await translateSlice(slice.map(r => r.original));
 
     let accettateNelBatch = 0;
     outs.forEach((raw, k) => {
-      const accepted = acceptOfflineTranslation(slice[k].original, (raw || '').trim());
-      if (accepted !== null && accepted !== slice[k].original) {
+      const accepted = accept(slice[k].original, (raw || '').trim());
+      if (accepted !== null) {
         slice[k].translated = accepted;
         translatedNow++;
         translatedTotal++;

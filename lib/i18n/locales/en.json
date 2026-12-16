@@ -6400,5 +6400,10 @@
     "connectStores": "Connect stores",
     "more": "{n} more in the library",
     "attractCaption": "Example: String it at work"
+  },
+  "stringItPreflight": {
+    "translatorFailed": "Test on {tried} lines: the translator did not answer. No game file was touched.",
+    "unchanged": "Test on {tried} lines: the translator returned the text unchanged ({accepted} translated). The source language may be wrong. No game file was touched.",
+    "rejected": "Test on {tried} lines: only {accepted} accepted, the others had broken codes or placeholders. No game file was touched."
   }
 }

@@ -6400,5 +6400,10 @@
     "connectStores": "ストアを接続",
     "more": "ライブラリにあと {n} 件",
     "attractCaption": "例：String it の動作"
+  },
+  "stringItPreflight": {
+    "translatorFailed": "{tried} 行でテスト：翻訳エンジンが応答しませんでした。ゲームのファイルは変更していません。",
+    "unchanged": "{tried} 行でテスト：翻訳エンジンがテキストをそのまま返しました（翻訳 {accepted} 行）。元の言語が違う可能性があります。ゲームのファイルは変更していません。",
+    "rejected": "{tried} 行でテスト：受け入れたのは {accepted} 行のみで、他はコードやプレースホルダーが壊れていました。ゲームのファイルは変更していません。"
   }
 }

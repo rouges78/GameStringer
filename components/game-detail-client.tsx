@@ -5,6 +5,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { invoke } from '@/lib/tauri-api';
+import { PreflightError } from '@/lib/string-it/preflight';
 import { fetchTranslationPlan, findMethod, methodAfterRuntime, ocrTranslatorHref, resolveEngine, type TranslationPlan } from '@/lib/string-it/plan';
 import { StringItPlan } from '@/components/game-detail/string-it-plan';
 
@@ -2177,6 +2178,22 @@ export default function GameDetailPage() {
     }
   };
 
+  // La prova a secco (lib/string-it/preflight.ts) ferma il giro prima di
+  // scrivere: il suo esito va detto con il verdetto, non con il testo tecnico.
+  const PREFLIGHT_KEY = {
+    'translator-failed': 'stringItPreflight.translatorFailed',
+    unchanged: 'stringItPreflight.unchanged',
+    rejected: 'stringItPreflight.rejected',
+  } as const;
+  const runErrorText = (e: unknown): string => {
+    if (!(e instanceof PreflightError) || !e.verdict.reason) return e instanceof Error ? e.message : String(e);
+    const v = e.verdict;
+    return t(PREFLIGHT_KEY[v.reason!])
+      .replace('{tried}', String(v.tried))
+      .replace('{accepted}', String(v.accepted))
+      + (v.error ? ` (${v.error})` : '');
+  };
+
   const tryRuntimeFallback = async (
     staticOutcome: PatchOutcome,
     counts: { injected?: number | null; total?: number | null },
@@ -2401,7 +2418,7 @@ export default function GameDetailPage() {
           }
         } catch (e) {
           await dTracker.fail(e);
-          runToast.error(t('gameDetail.dr1Error'), { id: toastId, description: String(e).slice(0, 180) });
+          runToast.error(t('gameDetail.dr1Error'), { id: toastId, description: runErrorText(e).slice(0, 180) });
           void tryRuntimeFallback('failure', {}, 'run-failed');
         } finally {
           setAutoTranslateBusy(false);
@@ -2451,7 +2468,7 @@ export default function GameDetailPage() {
           runToast.success(`Tradotto: ${r.applied}/${r.total} stringhe in ${tgtName[tgt] || tgt}. Rilancia il gioco.`, { id: toastId });
         } catch (e) {
           await hTracker.fail(e);
-          runToast.error(t('gameDetail.errHendrix'), { id: toastId, description: String(e) });
+          runToast.error(t('gameDetail.errHendrix'), { id: toastId, description: runErrorText(e) });
           void tryRuntimeFallback('failure', {}, 'run-failed');
         } finally {
           setAutoTranslateBusy(false);
@@ -2715,14 +2732,14 @@ export default function GameDetailPage() {
           await visTracker.done(r.translated, r.total);
           runToast.success(t('heroJob.visDone').replace('{n}', String(r.translated)).replace('{total}', String(r.total)));
         } catch (e) {
-          vStep(2, 'error', String(e));
+          vStep(2, 'error', runErrorText(e));
           const hint = visBackend === 'cloud' ? t('heroJob.hintApiKey') : t('heroJob.hintOllama');
-          const _detail = (e instanceof Error ? e.message : String(e)) || '';
+          const _detail = runErrorText(e) || '';
           const _full = `${t('heroJob.visError').replace('{hint}', hint)}${_detail ? ' — ' + _detail : ''}`;
           clientLogger.error('[Visionaire] traduzione fallita:', e);
           setAutoTranslateError(_full);
           await visTracker.fail(new Error(_full));
-          runToast.error(t('heroJob.visError').replace('{hint}', hint), { description: String(e) });
+          runToast.error(t('heroJob.visError').replace('{hint}', hint), { description: runErrorText(e) });
           void tryRuntimeFallback('failure', {}, 'run-failed');
         } finally {
           setAutoTranslateBusy(false);
@@ -2813,7 +2830,9 @@ export default function GameDetailPage() {
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
           // Errori "parlanti" dell'orchestratore → messaggi onesti e specifici.
-          const friendly = msg.includes(TYRANO_ERR_NO_ASAR)
+          const friendly = e instanceof PreflightError
+            ? runErrorText(e)
+            : msg.includes(TYRANO_ERR_NO_ASAR)
             ? t('heroJob.tyranoNoAsar')
             : msg.includes(TYRANO_ERR_NO_STRINGS)
               ? t('heroJob.tyranoNoStrings')
@@ -3341,10 +3360,10 @@ export default function GameDetailPage() {
             await rmTracker.done(r.translated, r.total);
             runToast.success(`RPG Maker ${r.version.toUpperCase()}: ${r.translated}/${r.total} stringhe applicate a ${r.files} file. Rilancia il gioco.`);
           } catch (e) {
-            rmStep(3, 'error', String(e));
-            setAutoTranslateError(`RPG Maker: ${String(e)} — Ollama è avviato?`);
+            rmStep(3, 'error', runErrorText(e));
+            setAutoTranslateError(e instanceof PreflightError ? runErrorText(e) : `RPG Maker: ${String(e)} — Ollama è avviato?`);
             await rmTracker.fail(e);
-            runToast.error(t('gameDetail.errRpgMaker'), { description: String(e) });
+            runToast.error(t('gameDetail.errRpgMaker'), { description: runErrorText(e) });
             void tryRuntimeFallback('failure', {}, 'run-failed');
           } finally {
             setAutoTranslateBusy(false);

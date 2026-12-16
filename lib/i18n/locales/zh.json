@@ -6400,5 +6400,10 @@
     "connectStores": "连接商店",
     "more": "游戏库中还有 {n} 个",
     "attractCaption": "示例：String it 工作中"
+  },
+  "stringItPreflight": {
+    "translatorFailed": "用 {tried} 行测试：翻译器没有响应。没有改动任何游戏文件。",
+    "unchanged": "用 {tried} 行测试：翻译器原样返回了文本（已翻译 {accepted} 行）。源语言可能不对。没有改动任何游戏文件。",
+    "rejected": "用 {tried} 行测试：只接受了 {accepted} 行，其余的代码或占位符被破坏。没有改动任何游戏文件。"
   }
 }

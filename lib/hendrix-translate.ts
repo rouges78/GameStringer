@@ -9,6 +9,7 @@ import { ollamaArgs } from '@/lib/ai/ollama-endpoint';
 import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
 import { getTranslationBackend, type TranslationBackend } from '@/lib/translation-backend';
 import { clientLogger } from '@/lib/client-logger';
+import { runPreflight } from '@/lib/string-it/preflight';
 
 export interface HendrixProgress {
   phase: 'detect' | 'extract' | 'translate' | 'apply' | 'enable' | 'done';
@@ -125,6 +126,49 @@ export async function runHendrixTranslation(opts: {
     for (const r of saved) if (r.translated && !isAssetFileName(r.original)) translations[r.original] = r.translated;
   } catch { /* nessun checkpoint: si parte da zero */ }
 
+  // Un blocco, LOCALE (Ollama) o ONLINE (catena provider): la stessa funzione
+  // per la prova a secco e per il giro intero.
+  const translateSlice = async (texts: string[]): Promise<string[]> => {
+    if (backend === 'cloud') {
+      const res = await translateWithFallbackBatched({
+        texts,
+        targetLanguage: tgt,
+        sourceLanguage: 'en',
+        gameId: opts.gameId,
+        context: [
+          'Hendrix_Localization game text (game_messages.csv): dialogue and system strings.',
+          'Preserve ALL control codes EXACTLY as they appear, in the same position:',
+          'backslash codes like \\C[n] \\N[n] \\V[n] \\I[n], \\. \\! \\| \\^,',
+          'curly-brace tokens like {ITEM}, and %1..%9 placeholders.',
+          'Do not translate, remove, reorder or alter them.',
+        ].join('\n'),
+      }, CHUNK);
+      return res.translations;
+    }
+    const res = await invoke<{ translated: string }[]>('offline_translate_batch', {
+      texts, sourceLang: 'en', targetLang: tgt, model, ...ollamaArgs(),
+    });
+    return res.map(r => r.translated);
+  };
+  // Stessa validazione per ENTRAMBE le vie: anche il cloud può perdere i
+  // codici, e un codice rotto in gioco è peggio di una stringa non tradotta.
+  // Uguale all'originale non è una traduzione: quando tutti i provider
+  // falliscono il cloud restituisce i testi sorgente, e accettarli scriveva
+  // l'inglese nella colonna della lingua (Look Outside, 13/11/2026). Il
+  // confronto ignora gli spazi ai bordi: `raw` arriva già senza.
+  const accept = (orig: string, out: string): string | null => {
+    const accepted = acceptOfflineTranslation(orig, out);
+    return accepted !== null && accepted.trim() !== orig.trim() ? withOriginalEdges(orig, accepted) : null;
+  };
+
+  // Prova a secco: 20 righe prima di tutto il resto. Questo flusso applica al
+  // CSV ogni ~400 stringhe, quindi un traduttore che non va va fermato qui.
+  const prova = await runPreflight(
+    rows.filter(r => !translations[r.original] && !isAssetFileName(r.original)).map(r => r.original),
+    translateSlice, accept,
+  );
+  for (const [o, t] of prova.translated) translations[o] = t;
+
   let done = Object.keys(translations).length;
   report({ phase: 'translate', done, total });
 
@@ -146,39 +190,12 @@ export async function runHendrixTranslation(opts: {
   let sinceSave = 0;
   for (let i = 0; i < todo.length; i += CHUNK) {
     const slice = todo.slice(i, i + CHUNK);
-    let outs: string[];
-    if (backend === 'cloud') {
-      const res = await translateWithFallbackBatched({
-        texts: slice.map(r => r.original),
-        targetLanguage: tgt,
-        sourceLanguage: 'en',
-        gameId: opts.gameId,
-        context: [
-          'Hendrix_Localization game text (game_messages.csv): dialogue and system strings.',
-          'Preserve ALL control codes EXACTLY as they appear, in the same position:',
-          'backslash codes like \\C[n] \\N[n] \\V[n] \\I[n], \\. \\! \\| \\^,',
-          'curly-brace tokens like {ITEM}, and %1..%9 placeholders.',
-          'Do not translate, remove, reorder or alter them.',
-        ].join('\n'),
-      }, CHUNK);
-      outs = res.translations;
-    } else {
-      const res = await invoke<{ translated: string }[]>('offline_translate_batch', {
-        texts: slice.map(r => r.original), sourceLang: 'en', targetLang: tgt, model, ...ollamaArgs(),
-      });
-      outs = res.map(r => r.translated);
-    }
-    // Stessa validazione per ENTRAMBE le vie: anche il cloud può perdere i
-    // codici, e un codice rotto in gioco è peggio di una stringa non tradotta.
+    const outs = await translateSlice(slice.map(r => r.original));
     let accettateNelBatch = 0;
     outs.forEach((raw, k) => {
       const orig = slice[k].original;
-      const accepted = acceptOfflineTranslation(orig, (raw || '').trim());
-      // Uguale all'originale non è una traduzione: quando tutti i provider
-      // falliscono il cloud restituisce i testi sorgente, e accettarli scriveva
-      // l'inglese nella colonna della lingua (Look Outside, 13/11/2026). Il
-      // confronto ignora gli spazi ai bordi: `raw` arriva già senza.
-      if (accepted !== null && accepted.trim() !== orig.trim()) { translations[orig] = withOriginalEdges(orig, accepted); accettateNelBatch++; }
+      const kept = accept(orig, (raw || '').trim());
+      if (kept !== null) { translations[orig] = kept; accettateNelBatch++; }
     });
     if (accettateNelBatch === 0) {
       batchVuoti++;

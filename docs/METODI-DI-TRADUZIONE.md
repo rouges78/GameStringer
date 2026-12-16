@@ -3567,6 +3567,29 @@ snapshot: identici. Resta solo `GameStringer/uasset_cache/` (3.566 asset +
 `find . -type f -printf '%s %T@ %p\n' | sort -k3 > before.txt`, poi lo stesso
 dopo il ripristino e `diff`.
 
+### La prova a secco: 20 righe prima di scrivere (17/12/2026)
+
+**Il fatto.** Hendrix e Visionaire applicano al gioco a blocchi durante la
+traduzione, Danganronpa ricostruisce il WAD con quello che c'è, e RPG Maker,
+dopo tre blocchi vuoti, applicava comunque. Un traduttore che va male lo si
+scopriva quindi dopo averlo lasciato scrivere. Ora, dopo l'estrazione, i
+cinque flussi traducono 20 righe prese lungo tutta la lista con la stessa
+funzione del giro intero (`lib/string-it/preflight.ts`, `runPreflight`) e le
+passano alla validazione del motore. Se meno di metà è tradotta e accettata,
+il giro si ferma con `PreflightError` prima di toccare un file, e il pulsante
+dice il motivo: traduttore che non risponde, testo restituito com'era
+(lingua di partenza sbagliata?), codici o segnaposto rotti. Le righe buone
+della prova restano tradotte: non si paga due volte.
+
+**Dove.** RPG Maker, Hendrix, Danganronpa, Tyrano, Visionaire. Ren'Py no:
+scrive i file `tl/` solo alla fine, e il suo freno (tre blocchi senza una
+riga cambiata) si ferma già prima. Unreal (`upgradeUEWithAI`), Unity statico
+e il workflow generico in Rust non hanno ancora la prova.
+
+**Cosa NON è provato.** Solo test (Vitest, 834 verdi) e typecheck: non è
+stato premuto String it su un gioco con Ollama spento per vedere il messaggio.
+La soglia del 50% è una scelta, non una misura.
+
 ## GameMaker — DELTARUNE demo: String it sceglie il modello sbagliato (13/12/2026)
 
 **Il fatto.** Il percorso rapido GameMaker (`execute_complete_workflow` →

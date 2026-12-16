@@ -6400,5 +6400,10 @@
     "connectStores": "Połącz sklepy",
     "more": "Jeszcze {n} w bibliotece",
     "attractCaption": "Przykład: String it w akcji"
+  },
+  "stringItPreflight": {
+    "translatorFailed": "Test na {tried} wierszach: tłumacz nie odpowiedział. Żaden plik gry nie został zmieniony.",
+    "unchanged": "Test na {tried} wierszach: tłumacz zwrócił tekst bez zmian ({accepted} przetłumaczone). Być może język źródłowy jest błędny. Żaden plik gry nie został zmieniony.",
+    "rejected": "Test na {tried} wierszach: zaakceptowano tylko {accepted}, pozostałe miały uszkodzone kody lub symbole zastępcze. Żaden plik gry nie został zmieniony."
   }
 }
