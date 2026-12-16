@@ -3597,9 +3597,17 @@ traduttore bisogna sapere quale backend usa il motore (impostazione globale
 cloud/Ollama, non solo l'indirizzo Ollama); e su una ripresa le righe ancora da
 fare sono quelle difficili, eppure qui la prova è passata.
 
-**Cosa NON è provato.** Il messaggio di fermo non è ancora stato visto
-nell'app vera: serve un giro con il backend su Ollama e Ollama irraggiungibile.
-La soglia del 50% è una scelta, non una misura.
+**Secondo giro (stesso giorno), motore AI di Hendrix su «Locale» e Ollama
+irraggiungibile.** Il giro si è FERMATO: il referto dice «Hendrix: errore
+(Ollama avviato?)», «Prova su 20 righe: il traduttore non…»; il gioco e il
+checkpoint sono rimasti identici (md5 e data). Il selettore cloud/locale sta
+nelle «Opzioni avanzate» sotto String it, per motore. Trovato e corretto in
+passata un difetto generale: l'avviso «Operazione fallita» diceva sempre
+«Errore sconosciuto» perché leggeva l'operazione prima che l'errore fosse
+salvato (`hooks/use-progress-ui.ts`, ora usa l'errore dell'evento). La
+correzione non è stata rivista nell'app.
+
+**Cosa NON è provato.** La soglia del 50% è una scelta, non una misura.
 
 ## GameMaker — DELTARUNE demo: String it sceglie il modello sbagliato (13/12/2026)
 

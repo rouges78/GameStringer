@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-17T13:45">
+<meta name="tt-rev" content="2026-12-17T14:10">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,7 +256,7 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-17 13:45",
+  "updated": "2026-12-17 14:10",
   "base": "branch bench-snapshot-threshold · 4f236748",
   "bench": { "passing": 0, "target": 20, "of": 25, "engines": 0, "enginesTarget": 8, "rows": 16 },
   "sections": [
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-17", "text": "FN-01 sul campo con Ollama: fermo visto nel referto, gioco intatto. Corretto l'avviso Operazione fallita che diceva sempre Errore sconosciuto." },
     { "date": "2026-12-17", "text": "FN-01 sul campo, Look Outside: prova passata col traduttore cloud, giro fermato a mano prima di scrivere; il messaggio di fermo resta da vedere con backend Ollama." },
     { "date": "2026-12-17", "text": "FN-01 completata: prova a secco di 20 righe prima di scrivere in cinque flussi file-based; il giro si ferma e dice perché." },
     { "date": "2026-12-17", "text": "AR-03: sonde Ren'Py (copioni .rpy, anche negli .rpa) e GameMaker (data.win); motivo del salto visibile sotto il pulsante." },
@@ -416,7 +417,7 @@ footer .led.on{background:var(--success)}
       "problem": "Oggi si scopre che un metodo non va solo dopo aver scritto: DREAD FLATS ha scritto 0 testi del gioco, GK2 ha scritto la configurazione.",
       "solution": "Prima fase di String it: estrazione, sonda (AR-03) e traduzione di prova di 20 stringhe, poi il verdetto «Unreal .locres · 0 testi del gioco → salto al runtime» prima di scrivere. `components/dry-run-scanner.tsx` esiste già: va agganciato al piano, non lasciato in una pagina a parte.",
       "files": ["lib/string-it/preflight.ts", "lib/rpgmaker-translate.ts", "lib/hendrix-translate.ts", "lib/danganronpa-translate.ts", "lib/tyrano-translate.ts", "lib/visionaire-translate.ts", "components/game-detail-client.tsx"],
-      "notes": "Fatto il 2026-12-17, automatica e senza pausa (scelta di Davide). Dopo l'estrazione si traducono 20 righe sparse col traduttore del giro; sotto metà accettate il giro si ferma prima di scrivere e il pulsante dice perché (traduttore muto, testo invariato, codici rotti). Agganciata a RPG Maker, Hendrix, Danganronpa, Tyrano, Visionaire. Fuori: Ren'Py (scrive `tl/` solo alla fine, il freno basta), Unreal, Unity statico, workflow generico Rust. Il verdetto «0 testi del gioco» lo dà già AR-03. `dry-run-scanner.tsx` resta nella libreria. Sul campo (Look Outside, 17/12): con il traduttore cloud attivo la prova è passata e il giro è proseguito; gioco intatto. Il messaggio di fermo non è ancora stato visto nell'app.",
+      "notes": "Fatto il 2026-12-17, automatica e senza pausa (scelta di Davide). Dopo l'estrazione si traducono 20 righe sparse col traduttore del giro; sotto metà accettate il giro si ferma prima di scrivere e il pulsante dice perché (traduttore muto, testo invariato, codici rotti). Agganciata a RPG Maker, Hendrix, Danganronpa, Tyrano, Visionaire. Fuori: Ren'Py (scrive `tl/` solo alla fine, il freno basta), Unreal, Unity statico, workflow generico Rust. Il verdetto «0 testi del gioco» lo dà già AR-03. `dry-run-scanner.tsx` resta nella libreria. Sul campo (Look Outside, 17/12): con il traduttore cloud attivo la prova è passata e il giro è proseguito; gioco intatto. Con motore Locale e Ollama spento il giro si ferma col messaggio della prova, gioco intatto.",
       "impact": "Alto", "effort": "M", "priority": "P0", "status": "Completata", "freeze": "dentro"
     },
     {
