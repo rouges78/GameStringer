@@ -4379,6 +4379,14 @@ node scripts/ue-language-table.js write "<legacy>\...\多语言.uasset" 3 <mappa
   disegno, e le texture originali passate da `to-zen` sono identiche ai chunk
   del gioco. Script di prova (Python + Pillow, fuori dal repo):
   `tex2png.py`, `labels.py`, `relabel.py`, `png2tex.py`.
+- **Avvertenza iniziale, 17/12.** `XY_v/UI/中/英文` è 1920×1080 `PF_DXT1`
+  con una sola mip nel `.uexp` (1.036.800 byte). Pillow 12 legge e **scrive** il
+  BC1 (`save(…, pixel_format='DXT1')`), quindi non serve un codificatore
+  esterno. Il testo è stato ridisegnato in MS Gothic (`msgothic.ttc`), con il passo
+  fisso misurato riga per riga sull'originale, e il colore è stato campionato
+  (231,65,66). Attenzione: la sequenza `SizeX, SizeY, 1` compare anche
+  nell'intestazione, quindi la coda della mip va cercata dalla fine (`rfind`).
+  Controprova `to-zen` identica anche qui. La patch ora ha 5 asset.
 - Niente di questo passa ancora da String it.
 - Ripristino provato: tolti i tre file `_P`, `bench-snapshot … --hash
   --expect-clean` dice cartella identica alla foto (exit 0). La patch è stata
