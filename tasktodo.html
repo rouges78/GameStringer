@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-17T04:40">
+<meta name="tt-rev" content="2026-12-17T05:10">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,7 +256,7 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-17 04:40",
+  "updated": "2026-12-17 05:10",
   "base": "branch bench-snapshot-threshold · e6f41351",
   "bench": { "passing": 3, "target": 20, "of": 25, "engines": 3, "enginesTarget": 8, "rows": 16 },
   "sections": [
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-17", "text": "SG-03: DREAD FLATS, tradotte le due schermate finali (ringraziamenti e piano del DLC). Il diario del taccuino era già italiano tramite le note; le pagine dipinte nel mondo sono solo in cinese in ogni lingua. Patch con 7 asset, ripristino identico alla foto." },
     { "date": "2026-12-17", "text": "SG-03: tradotta anche l'avvertenza iniziale di DREAD FLATS (texture DXT1, ricodificata con Pillow). La patch ora ha 5 asset; ripristino identico alla foto." },
     { "date": "2026-12-17", "text": "SG-03: tradotti anche i pannelli laterali dei comandi di DREAD FLATS (tastiera e controller). Sono texture BGRA: scritte ridisegnate in italiano alla stessa dimensione, la rilettura è identica al disegno. La patch ora ha 4 asset; ripristino di nuovo identico alla foto. Resta l'avvertenza iniziale (texture DXT1)." },
     { "date": "2026-12-17", "text": "SG-03: Opzioni di DREAD FLATS viste in italiano, accenti resi dal font del gioco (Qualità, Sensibilità del mouse). Comandi e nomi delle lingue restano immagini." },
@@ -602,6 +603,7 @@ footer .led.on{background:var(--success)}
         "Fatto il 17/12: Opzioni in italiano a schermo con gli accenti (cattura di Davide).",
         "Fatto il 17/12: pannelli laterali dei comandi (tastiera `摄相机/interface_41E`, controller `interface_42E`), texture BGRA non compresse trovate tra le dipendenze di `WB_设置`. Scritte inglesi cancellate e ridisegnate in Perpetua (Visuale, Muoviti, Corri, Interagisci, Esci, Accendi/Spegni luce), stessi byte di dimensione; il convertitore ridà identiche le texture originali. Patch con 4 asset, ripristino pulito.",
         "Fatto il 17/12: avvertenza iniziale (`XY_v/UI/中/英文`, 1920×1080 DXT1) ridisegnata in italiano e ricodificata in BC1 con Pillow; patch con 5 asset, ripristino pulito. I nomi delle lingue restano immagini da non tradurre.",
+        "Fatto il 17/12: diario e finali. Il taccuino legge `DT_noteDetails` (già tradotto); le pagine dipinte `新文本/*` esistono solo in cinese per tutte le lingue e restano così. Ridisegnate le due schermate finali (`结尾/英`, `结尾02/英`, DXT1). Patch con 7 asset, ripristino pulito.",
         "Da fare: vedere a schermo una nota e i pannelli nuovi; agganciare il metodo a String it.",
         "Da fare: estrazione dei chunk dentro Rust (ora è uno script a mano) e aggancio al piano di String it come metodo prima dell'OCR."
       ],

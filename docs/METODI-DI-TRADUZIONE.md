@@ -4387,6 +4387,17 @@ node scripts/ue-language-table.js write "<legacy>\...\多语言.uasset" 3 <mappa
   (231,65,66). Attenzione: la sequenza `SizeX, SizeY, 1` compare anche
   nell'intestazione, quindi la coda della mip va cercata dalla fine (`rfind`).
   Controprova `to-zen` identica anche qui. La patch ora ha 5 asset.
+- **Diario e finali, 17/12.** Il taccuino (`WB_notebook`) prende il testo da
+  `DT_noteDetails`, che è già tradotto. Le pagine dipinte nel mondo
+  (`XY_v/UI/文本/新文本/*`, 900×900 DXT5) esistono **solo in cinese**, senza
+  varianti per lingua: anche in inglese il gioco le mostra in cinese e affida
+  la traduzione al taccuino, quindi restano così. Le due schermate finali sono
+  per lingua: `XY_v/UI/结尾/英` («Thank you for playing») e `结尾02/英`
+  («Free DLC Update Plan»), entrambe 1920×1080 DXT1. Le ho ridisegnate come
+  l'avvertenza, con uno script generico che trova le righe, ne misura il passo
+  e prende il colore più frequente. Per il grassetto bianco serve
+  `stroke_width=1`. MS Gothic ha le lettere accentate. La patch ora ha 7 asset,
+  le controprove sono identiche e il ripristino è pulito.
 - Niente di questo passa ancora da String it.
 - Ripristino provato: tolti i tre file `_P`, `bench-snapshot … --hash
   --expect-clean` dice cartella identica alla foto (exit 0). La patch è stata
