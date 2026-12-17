@@ -44,13 +44,16 @@ describe('bench-snapshot status', () => {
     '| B | Unity | x | d | 1 | sì, menu | sì (99%) | **sì** (dopo) | |',
     '| C | Unreal | x | d | 1 | no | sì | sì | |',
     '| D | Ren\'Py | x | d | 1 | sì | no (48%) | sì | |',
+    '| A | Unity | y | d | 1 | sì, gioco | sì (98%) | sì | |',
     '',
     'testo dopo',
   ].join('\n');
 
   it('regge solo chi ha le tre colonne a sì, e i motori si contano una volta', () => {
     const s = bench.benchStatus(bench.parseBench(md));
+    // A has two successful rows: one game, counted once
     expect(s.games).toBe(4);
+    expect(s.rows).toBe(5);
     expect(s.holding).toEqual(['A', 'B']);
     expect(s.engines).toEqual(['Unity']);
     expect(s.holds).toBe(false);

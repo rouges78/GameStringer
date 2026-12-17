@@ -2336,7 +2336,8 @@ export default function GameDetailPage() {
 
   // I numeri della corsa vanno nel referto, che li mostra contro la soglia del
   // 95% (UI-01). Quasi tutti i rami chiudono con setAutoTranslateResult;
-  // Danganronpa, Hendrix e Godot no, e chiamano recordRunCounts da sé.
+  // Danganronpa, Hendrix, Godot e i metodi statici Unity e Unreal (tabella
+  // delle lingue) no, e chiamano recordRunCounts da sé.
   const recordRunCounts = (extracted: number, written: number) => {
     if (!(extracted > 0)) return;
     setLastRun(prev => {
@@ -2937,6 +2938,7 @@ export default function GameDetailPage() {
             setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: `${done} ${detail}` }]);
             runToast.success(done, { description: detail, duration: 20000 });
             recordDisplayHint({ kind: 'select-language', language: outcome.report.select_language });
+            recordRunCounts(outcome.total, outcome.translated);
             void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), `${done} ${detail}`);
             setAutoTranslateBusy(false);
             setAutoTranslateProgress('');
@@ -3136,6 +3138,7 @@ export default function GameDetailPage() {
               setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: `${done} ${detail}` }]);
               runToast.success(done, { description: detail, duration: 20000 });
               recordDisplayHint({ kind: 'select-language', language: outcome.report.select_language });
+              recordRunCounts(outcome.total, outcome.translated);
               void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), `${done} ${detail}`);
               return;
             }

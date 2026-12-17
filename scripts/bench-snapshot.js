@@ -143,12 +143,16 @@ function parseBench(markdown) {
 const yes = (c) => /^\**sì(?!\p{L})/iu.test(c || '');
 
 /** How far the bench is from "String it holds up". */
+// A game can have several rows (one per attempt): games and successes are
+// counted once per game, not per row.
 function benchStatus(rows) {
-  const holding = rows.filter((r) => yes(r['A schermo']) && yes(r['Completo']) && yes(r['Ripristino']));
-  const engines = [...new Set(holding.map((r) => r['Motore']))];
+  const holdingRows = rows.filter((r) => yes(r['A schermo']) && yes(r['Completo']) && yes(r['Ripristino']));
+  const holding = [...new Set(holdingRows.map((r) => r['Gioco']))];
+  const engines = [...new Set(holdingRows.map((r) => r['Motore']))];
   return {
-    games: rows.length,
-    holding: holding.map((r) => r['Gioco']),
+    games: new Set(rows.map((r) => r['Gioco'])).size,
+    rows: rows.length,
+    holding,
     engines,
     holds: holding.length >= GOAL_GAMES && engines.length >= GOAL_ENGINES,
   };
@@ -184,7 +188,7 @@ function rowCommand(args) {
 function statusCommand(args) {
   const file = args[0] || path.join(__dirname, '..', 'docs', 'BANCO-STRING-IT.md');
   const s = benchStatus(parseBench(fs.readFileSync(file, 'utf8')));
-  console.log(`giochi nel banco: ${s.games}`);
+  console.log(`giochi nel banco: ${s.games} (${s.rows} righe)`);
   console.log(`reggono: ${s.holding.length}/${GOAL_GAMES} (${s.holding.join(', ') || 'nessuno'})`);
   console.log(`motori fra quelli che reggono: ${s.engines.length}/${GOAL_ENGINES} (${s.engines.join(', ') || 'nessuno'})`);
   console.log(s.holds ? 'String it REGGE' : 'String it non regge ancora');

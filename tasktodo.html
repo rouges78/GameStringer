@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-17T06:10">
+<meta name="tt-rev" content="2026-12-18T09:00">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,9 +256,9 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-17 06:10",
+  "updated": "2026-12-18 09:00",
   "base": "branch bench-snapshot-threshold · e6f41351",
-  "bench": { "passing": 3, "target": 20, "of": 25, "engines": 3, "enginesTarget": 8, "rows": 16 },
+  "bench": { "passing": 3, "target": 20, "of": 25, "engines": 3, "enginesTarget": 8, "rows": 17, "games": 16 },
   "sections": [
     { "id": "ui",  "name": "Miglioramenti visivi", "short": "UI/UX" },
     { "id": "arch","name": "Struttura e architettura", "short": "Architettura" },
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-18", "text": "Revisione di Codex (GPT-6.3-Astra) sulla plancia, corretti i 5 punti gravi. Note: un timer per scheda e salvataggio forzato prima di diff, esportazione, reset e ricarica. Auto-refresh: ricontrolla dopo il fetch se stai scrivendo. `bench:status` conta i giochi una volta sola (16 giochi, 17 righe). Riaperte AR-06, UI-01 e AR-04, che promettevano più di quanto fatto. AR-08 segnala che le prove a schermo dei 3 successi vanno ricontrollate. I metodi statici Unity e Unreal ora registrano i conteggi della corsa." },
     { "date": "2026-12-17", "text": "SG-03: il metodo della tabella delle lingue è in String it (`unreal-language-table`). Parte per primo sui giochi Unreal senza `.locres` propri, trova le tabelle in 2,5 s leggendo solo le intestazioni e scrive un `_P` dopo una controprova byte per byte. Su DREAD FLATS: 52/52 testi, tabelle identiche alla patch fatta a mano. Il clic nell'app non è ancora stato visto." },
     { "date": "2026-12-17", "text": "SG-03: DREAD FLATS, tradotte le due schermate finali (ringraziamenti e piano del DLC). Il diario del taccuino era già italiano tramite le note; le pagine dipinte nel mondo sono solo in cinese in ogni lingua. Patch con 7 asset, ripristino identico alla foto." },
     { "date": "2026-12-17", "text": "SG-03: tradotta anche l'avvertenza iniziale di DREAD FLATS (texture DXT1, ricodificata con Pillow). La patch ora ha 5 asset; ripristino identico alla foto." },
@@ -305,8 +306,8 @@ footer .led.on{background:var(--success)}
       "problem": "Il pannello della corsa (`lib/string-it/run-log.ts`) conserva frasi, non numeri: «2.946 scritte su 6.121» su DELTARUNE era solo il testo di un toast, e la soglia del 95% non si vede da nessuna parte.",
       "solution": "Aggiungere a `RunResult` un campo `counts { extracted, written, unchanged, byCause }` (cause: risposta incompleta, `gm_codes_lost`, scartate perché rotte, troppo lunghe). Sotto il pulsante, barra a 20 tacche in stile Save Slot con la tacca d'oro al 95% e le cause come segmenti colorati. I rami GameMaker e Unreal (scarti di 6d30071a) hanno già i conteggi: basta passarli.",
       "files": ["lib/string-it/run-log.ts", "components/game-detail-client.tsx"],
-      "impact": "Alto", "effort": "M", "priority": "P0", "notes": "Fatta il 2026-12-16: `RunResult.counts { extracted, written }` riempito da ogni ramo tramite `autoTranslateResult` (salvo le corse a runtime); barra a 20 tacche con la tacca d'oro al 95% (`lib/string-it/threshold.ts`), verde se regge, ambra se no. Provata con test del componente; non vista nell'app (manca una corsa vera). Le cause per segmento (`byCause`) non ci sono: i rami non le passano in modo uniforme.",
-  "status": "Completata", "freeze": "dentro"
+      "impact": "Alto", "effort": "M", "priority": "P0", "notes": "Fatta il 2026-12-16: `RunResult.counts { extracted, written }` riempito da ogni ramo tramite `autoTranslateResult` (salvo le corse a runtime); barra a 20 tacche con la tacca d'oro al 95% (`lib/string-it/threshold.ts`), verde se regge, ambra se no. Provata con test del componente; non vista nell'app (manca una corsa vera). Le cause per segmento (`byCause`) non ci sono: i rami non le passano in modo uniforme. 18/12: riaperta (revisione Codex): mancano `unchanged` e `byCause` in `RunCounts` e i segmenti colorati per causa. I metodi statici Unity e Unreal (tabella delle lingue) ora registrano i conteggi: prima non lo facevano.",
+  "status": "In corso", "freeze": "dentro"
     },
     {
       "id": "UI-02", "sec": "ui", "title": "Un clic vero: via il dialogo «Analisi Predittiva» da String it",
@@ -387,8 +388,8 @@ footer .led.on{background:var(--success)}
       "problem": "Il registro della corsa vive in `localStorage` (`gs.stringit.lastRun.*`, al massimo 40 righe). Su DELTARUNE il conteggio per causa è stato cancellato dal ripristino prima che qualcuno lo leggesse.",
       "solution": "Un comando Rust `save_run_report` scrive `%LOCALAPPDATA%\\GameStringer\\runs\\<gioco>\\<ISO>.json` (accanto alle sessioni spostate da 920d3317) con piano, modello, conteggi per causa, durate e hash della foto. `string_it_restore.rs` non lo tocca mai; il pannello legge l'ultimo.",
       "files": ["src-tauri/src/commands/run_report.rs", "lib/string-it/run-log.ts", "components/game-detail-client.tsx"],
-      "notes": "Fatto il 2026-12-17: `save_run_report` / `load_last_run_report` in `run_report.rs` (scrittura atomica, ultimi 20 per gioco, chiave ripulita); ogni `saveRunResult` scrive anche su disco e la scheda legge il referto più recente. Test: 3 Rust, 3 Vitest. Non ancora provato nell'app su una corsa vera. Il referto oggi contiene solo le righe del pannello: piano, modello e conteggi per causa arrivano con UI-01.",
-      "impact": "Alto", "effort": "S", "priority": "P0", "status": "Completata", "freeze": "dentro"
+      "notes": "Fatto il 2026-12-17: `save_run_report` / `load_last_run_report` in `run_report.rs` (scrittura atomica, ultimi 20 per gioco, chiave ripulita); ogni `saveRunResult` scrive anche su disco e la scheda legge il referto più recente. Test: 3 Rust, 3 Vitest. Non ancora provato nell'app su una corsa vera. Il referto oggi contiene solo le righe del pannello: piano, modello e conteggi per causa arrivano con UI-01. 18/12: riaperta (revisione Codex): il referto non ha ancora piano, modello e hash della foto iniziale.",
+      "impact": "Alto", "effort": "S", "priority": "P0", "status": "In corso", "freeze": "dentro"
     },
     {
       "id": "AR-05", "sec": "arch", "title": "Riprendere la corsa da dove si è fermata",
@@ -398,12 +399,12 @@ footer .led.on{background:var(--success)}
       "impact": "Alto", "effort": "M", "priority": "P1", "status": "Proposta", "freeze": "dentro"
     },
     {
-      "id": "AR-06", "sec": "arch", "title": "Una guardia di scrittura comune a tutti i patcher",
+      "id": "AR-06", "sec": "arch", "title": "Una guardia di scrittura comune: fatta nel percorso generico, mancano i patcher dedicati",
       "problem": "Su Gabriel Knight 2 il percorso generico ha tradotto `.cfg`, `.ini` e il comando di avvio (`-c exit` → `-c uscita`). La correzione copre solo il ramo «motore sconosciuto» di `prediction_tool.rs`.",
       "solution": "In Rust, `write_guard::allowed(path, kind)` chiamata da ogni scrittore prima di scrivere: estensioni vietate (`.ini .cfg .conf .bat .cmd .reg .exe .dll`) e scarto per riga di ciò che somiglia a un comando o a una chiave (`chiave = valore`, `-flag`). Test con una cartella di prova che riproduce GK2.",
       "files": ["src-tauri/src/commands/write_guard.rs", "src-tauri/src/commands/prediction_tool.rs"],
-      "notes": "Fatto il 2026-12-17: `write_guard.rs` (`check_text_target`, `looks_like_code`) agganciato allo stadio 6 del percorso generico, l'unica scrittura nel gioco di quel percorso; vale per ogni motore, quindi anche per gli `.ini` di Unreal/GameMaker e i `.cfg` di Godot. 3 test Rust con le righe di GK2. Gli scrittori dei motori dedicati (Hendrix, Ren'Py, GameMaker…) non lo usano ancora: scrivono formati scelti apposta. Giro reale su GK2 non rifatto.",
-      "impact": "Alto", "effort": "S", "priority": "P0", "status": "Completata", "freeze": "dentro"
+      "notes": "Fatto il 2026-12-17: `write_guard.rs` (`check_text_target`, `looks_like_code`) agganciato allo stadio 6 del percorso generico, l'unica scrittura nel gioco di quel percorso; vale per ogni motore, quindi anche per gli `.ini` di Unreal/GameMaker e i `.cfg` di Godot. 3 test Rust con le righe di GK2. Gli scrittori dei motori dedicati (Hendrix, Ren'Py, GameMaker…) non lo usano ancora: scrivono formati scelti apposta. Giro reale su GK2 non rifatto. 18/12: riaperta (revisione Codex): il titolo prometteva tutti i patcher, oggi è coperto solo il percorso generico. Restano: verificare gli scrittori dedicati e rifare il giro su GK2.",
+      "impact": "Alto", "effort": "S", "priority": "P0", "status": "In corso", "freeze": "dentro"
     },
     {
       "id": "AR-07", "sec": "arch", "title": "Velocità misurata in corsa, modello cambiato se serve",
@@ -418,7 +419,7 @@ footer .led.on{background:var(--success)}
       "problem": "Le righe di `docs/BANCO-STRING-IT.md` si scrivono a mano, ma le colonne «Completo» e «Ripristino» derivano da numeri che abbiamo già.",
       "solution": "`node scripts/bench-snapshot.js row <gioco> --report run.json --before prima.json` stampa la riga Markdown (≥95% → Completo, `--expect-clean` → Ripristino). `bench:status` conta i giochi che reggono e i motori distinti, contro 20/25 e 8.",
       "files": ["scripts/bench-snapshot.js", "docs/BANCO-STRING-IT.md"],
-      "impact": "Medio", "effort": "S", "priority": "P1", "notes": "Fatta il 2026-12-16: `bench-snapshot.js row` (Completo dai `counts` del referto, Ripristino dal confronto con la foto con hash, A schermo solo da `--screen`) e `npm run bench:status`. Oggi il banco dice 0/20 e 0/8 motori: nessuna riga ha ancora le tre colonne a sì. I referti di Look Outside non hanno conteggi (precedenti a UI-01, fermati alla prova a secco). Il 2026-12-16 la prima riga generata: Look Outside regge (20.280/21.081, 96%, ripristino pulito con `--ignore` per checkpoint e `debug.log`). Seconda riga: DELTARUNE demo regge (5.832/6.121, 95%, solo capitolo 1). Terza riga: Scarlet Hollow regge (81.902/83.534, 98%; dialoghi non visti a schermo).",
+      "impact": "Medio", "effort": "S", "priority": "P1", "notes": "Fatta il 2026-12-16: `bench-snapshot.js row` (Completo dai `counts` del referto, Ripristino dal confronto con la foto con hash, A schermo solo da `--screen`) e `npm run bench:status`. Il 16/12 mattina il banco diceva 0/20 e 0/8 motori. I referti di Look Outside non hanno conteggi (precedenti a UI-01, fermati alla prova a secco). Il 2026-12-16 la prima riga generata: Look Outside regge (20.280/21.081, 96%, ripristino pulito con `--ignore` per checkpoint e `debug.log`). Seconda riga: DELTARUNE demo regge (5.832/6.121, 95%, solo capitolo 1). Terza riga: Scarlet Hollow regge (81.902/83.534, 98%; dialoghi non visti a schermo). 18/12 (revisione Codex): `bench:status` conta i giochi una volta sola anche con più righe (16 giochi, 17 righe: DREAD FLATS ne ha due). Le prove a schermo dei tre successi sono deboli rispetto alla regola del banco (menu + un punto di gioco vero): Scarlet Hollow solo menu, Look Outside menu e modalità, DELTARUNE introduzione senza menu confermato. Da ricontrollare a schermo prima di contarli come certi.",
   "status": "Completata", "freeze": "dentro"
     },
     {
@@ -858,7 +859,9 @@ footer .led.on{background:var(--success)}
   });
   document.addEventListener('change', e => {
     const t = e.target, it = DATA.items.find(i => i.id === t.dataset.id);
-    if (!it) return;
+    // Only the status controls: a note textarea also fires «change» on blur,
+    // and re-rendering then would drop text whose save is still pending.
+    if (!it || (t.dataset.act !== 'status' && t.dataset.act !== 'done')) return;
     if (t.dataset.act === 'status') setOverride(it, 'status', t.value);
     if (t.dataset.act === 'done') {
       // Unchecking a card that is done in the file reopens it as «In corso».
@@ -869,16 +872,32 @@ footer .led.on{background:var(--success)}
     renderList(); refreshCounters(); $('main').scrollTop = y;
     toast(`${it.id}: ${statusOf(it)}`);
   });
-  let noteTimer;
+  // One pending save per card: a shared timer let a second note cancel the
+  // first. flushNotes() writes them all now (before diff, export, reset, reload).
+  const noteTimers = new Map();
+  function saveNote(it, value) {
+    clearTimeout(noteTimers.get(it.id)?.timer);
+    noteTimers.delete(it.id);
+    setOverride(it, 'notes', value.trim()); refreshCounters();
+  }
+  function flushNotes() {
+    for (const [id, p] of [...noteTimers]) {
+      const it = DATA.items.find(i => i.id === id);
+      if (it) saveNote(it, p.value);
+    }
+  }
   document.addEventListener('input', e => {
     const t = e.target;
     if (t.id === 'q') { state.q = t.value.trim().toLowerCase(); renderList(); return; }
     if (t.dataset.act === 'notes') {
       const it = DATA.items.find(i => i.id === t.dataset.id);
-      clearTimeout(noteTimer);
-      noteTimer = setTimeout(() => { setOverride(it, 'notes', t.value.trim()); refreshCounters(); }, 350);
+      if (!it) return;
+      clearTimeout(noteTimers.get(it.id)?.timer);
+      noteTimers.set(it.id, { value: t.value, timer: setTimeout(() => saveNote(it, t.value), 350) });
     }
   });
+  window.addEventListener('beforeunload', flushNotes);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flushNotes(); });
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('q').focus(); $('q').select(); }
     if (e.key === 'Escape') {
@@ -917,11 +936,13 @@ footer .led.on{background:var(--success)}
     }
   }
   $('btnDiff').onclick = () => {
+    flushNotes();
     const d = diffText();
     if (!d) { toast('Nessuna modifica locale: il file è già allineato'); return; }
     openModal('Diff per chat', "Incolla questo testo in chat: l'agente riallinea tasktodo.html su disco.", d);
   };
   $('btnJson').onclick = () => {
+    flushNotes();
     const out = {
       exported: new Date().toISOString(), rev: REV,
       items: DATA.items.map(it => ({ id: it.id, title: it.title, section: it.sec, priority: it.priority, impact: it.impact,
@@ -934,6 +955,7 @@ footer .led.on{background:var(--success)}
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
   $('btnReset').onclick = () => {
+    flushNotes();
     const n = Object.keys(state.overrides).length;
     if (!n) { toast('Niente da reimpostare'); return; }
     if (!confirm(`Cancellare ${n} modifiche locali (stati e note)? Il file su disco non cambia.`)) return;
@@ -957,21 +979,25 @@ footer .led.on{background:var(--success)}
   const viaFetch = location.protocol.startsWith('http');
   const busy = () => {
     const a = document.activeElement;
-    return $('modal').classList.contains('open') || (a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && a.type === 'search' && a.value)));
+    return noteTimers.size > 0 || $('modal').classList.contains('open')
+      || (a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && a.type === 'search' && a.value)));
   };
+  // Checked again after the fetch: typing may have started while it ran.
+  const mayReload = () => state.autoRefresh && !busy() && !document.hidden;
   const session = {
     get(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
     set(k, v) { try { sessionStorage.setItem(k, v); } catch { /* storage disabled */ } },
     del(k) { try { sessionStorage.removeItem(k); } catch { /* storage disabled */ } }
   };
-  function reload() { session.set(SCROLL_KEY, String($('main').scrollTop)); location.reload(); }
+  function reload() { flushNotes(); session.set(SCROLL_KEY, String($('main').scrollTop)); location.reload(); }
   async function tick() {
-    if (busy() || document.hidden) return;
+    if (!mayReload()) return;
     if (!viaFetch) { reload(); return; }
     try {
       const html = await (await fetch(location.href, { cache: 'no-store' })).text();
-      const m = html.match(/name="tt-rev" content="([^"]+)"/);
-      if (m && m[1] !== REV) reload();
+      const rev = new DOMParser().parseFromString(html, 'text/html')
+        .querySelector('meta[name="tt-rev"]')?.getAttribute('content');
+      if (rev && rev !== REV && mayReload()) reload();
     } catch { /* offline or blocked: try again next tick */ }
   }
   function setAutoRefresh(on) {
