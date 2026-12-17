@@ -381,8 +381,8 @@ function printVerify(version, args) {
   console.log(`\n${C.b}${C.grn}━━ Fatto ━━${C.r}`);
   if (args.dryRun) { console.log('Dry-run: rilancia senza --dry-run per eseguire davvero.'); return; }
   console.log(`Verifica post-release (2 min):`);
-  console.log(`  gh release view v${version}`);
-  console.log(`  gh release download v${version} -p latest.json -O -   ${C.dim}# 4 piattaforme con signature non vuota${C.r}`);
+  console.log(`  gh release view v${version} --repo rouges78/GameStringer-releases`);
+  console.log(`  gh release download v${version} --repo rouges78/GameStringer-releases -p latest.json -O -   ${C.dim}# 4 piattaforme con signature non vuota${C.r}`);
   console.log(`  ${C.dim}poi testa l'auto-update da una copia installata.${C.r}`);
   console.log(`\n${C.yel}🛡️  Anti falsi-positivi (5 min, entro poche ore):${C.r}`);
   console.log(`  npm run av:checklist   ${C.dim}# asset + passi submission Microsoft (docs/DEFENDER_SUBMISSION.md)${C.r}`);

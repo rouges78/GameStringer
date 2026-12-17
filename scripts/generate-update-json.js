@@ -31,7 +31,7 @@ function getSignature() {
 function generateLatestJson() {
   const version = getVersion();
   const signature = getSignature();
-  const downloadUrl = `https://github.com/rouges78/GameStringer/releases/download/v${version}/GameStringer_${version}_x64-setup.exe`;
+  const downloadUrl = `https://github.com/rouges78/GameStringer-releases/releases/download/v${version}/GameStringer_${version}_x64-setup.exe`;
   
   const latestJson = {
     version: version,

@@ -16,7 +16,7 @@
 const { execFileSync } = require('child_process');
 
 const C = { r: '\x1b[0m', b: '\x1b[1m', grn: '\x1b[32m', yel: '\x1b[33m', cya: '\x1b[36m', dim: '\x1b[2m' };
-const REPO = 'rouges78/GameStringer';
+const REPO = 'rouges78/GameStringer-releases';
 
 function gh(args) {
   return execFileSync('gh', args, { encoding: 'utf8' });

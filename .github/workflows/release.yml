@@ -113,11 +113,13 @@ jobs:
       - name: Build Tauri App
         uses: tauri-apps/tauri-action@v1
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tauriScript: npx tauri
+          owner: rouges78
+          repo: GameStringer-releases
           tagName: ${{ github.event.inputs.version }}
           releaseName: 'GameStringer ${{ github.event.inputs.version }}'
           updaterJsonKeepUniversal: true
@@ -144,11 +146,11 @@ jobs:
             
             > ⚠️ **macOS/Linux Beta:** funziona tutto (traduzione AI, patching file, Unreal/Unity, glossari, TM).
             > Alcune funzionalità Windows-only (memory injection, WinRT OCR) non sono disponibili.
-            > Segnala bug su [GitHub Issues](https://github.com/${{ github.repository }}/issues).
+            > Segnala bug su [GitHub Issues](https://github.com/rouges78/GameStringer-releases/issues).
             
             ---
             
-            📖 [Changelog completo](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)
+            📖 [Changelog completo](https://github.com/rouges78/GameStringer-releases/blob/main/CHANGELOG.md)
           releaseDraft: false
           prerelease: false
           includeDebug: false
@@ -234,11 +236,12 @@ jobs:
       - name: Upload Portable to Release
         uses: softprops/action-gh-release@v3
         with:
+          repository: rouges78/GameStringer-releases
           tag_name: ${{ github.event.inputs.version }}
           files: GameStringer_*_x64-portable.zip
           draft: false
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.RELEASES_TOKEN }}
 
 
   build-linux:
@@ -321,12 +324,14 @@ jobs:
       - name: Build Tauri App (Linux)
         uses: tauri-apps/tauri-action@v1
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tauriScript: npx tauri
           updaterJsonKeepUniversal: true
+          owner: rouges78
+          repo: GameStringer-releases
           tagName: ${{ github.event.inputs.version }}
           releaseName: 'GameStringer ${{ github.event.inputs.version }}'
           releaseDraft: false
@@ -419,12 +424,14 @@ jobs:
       - name: Build Tauri App (macOS Apple Silicon)
         uses: tauri-apps/tauri-action@v1
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tauriScript: npx tauri
           updaterJsonKeepUniversal: true
+          owner: rouges78
+          repo: GameStringer-releases
           tagName: ${{ github.event.inputs.version }}
           releaseName: 'GameStringer ${{ github.event.inputs.version }}'
           releaseDraft: false
@@ -435,12 +442,14 @@ jobs:
       - name: Build Tauri App (macOS Intel)
         uses: tauri-apps/tauri-action@v1
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tauriScript: npx tauri
           updaterJsonKeepUniversal: true
+          owner: rouges78
+          repo: GameStringer-releases
           tagName: ${{ github.event.inputs.version }}
           releaseName: 'GameStringer ${{ github.event.inputs.version }}'
           releaseDraft: false
