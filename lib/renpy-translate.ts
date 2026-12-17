@@ -304,6 +304,8 @@ export async function runRenpyTranslation(opts: {
 }): Promise<{
   translated: number;
   total: number;
+  /** Chi ha tradotto: "ollama:<modello>" o "cloud:<provider>" (AR-04). */
+  model: string;
   files: string;
   glossaryTerms: number;
   voiceProfiles: number;
@@ -329,6 +331,7 @@ export async function runRenpyTranslation(opts: {
   const src = (opts.sourceLang || 'en').toLowerCase();
   const backend: TranslationBackend = opts.backend || getTranslationBackend('renpy');
   const model = opts.model || lsGet('gs_renpy_model') || lsGet('gs_hendrix_model') || 'gemma4:e4b';
+  let cloudProvider = '';
   const CHUNK = opts.chunkSize || Number(lsGet('gs_renpy_chunk')) || 30;
   const SAVE_EVERY = 300;
   const report = opts.onProgress || (() => {});
@@ -518,6 +521,7 @@ export async function runRenpyTranslation(opts: {
         ].filter(Boolean).join('\n'),
         glossaryHint,
       }, 20);
+      if (res.provider) cloudProvider = res.provider;
       outs = res.translations;
     } else {
       const res = await invoke<{ translated: string }[]>('offline_translate_batch_context', {
@@ -606,6 +610,7 @@ export async function runRenpyTranslation(opts: {
   report({ phase: 'done', done: translated, total });
   return {
     translated, total, files,
+    model: backend === 'cloud' ? `cloud:${cloudProvider || 'sconosciuto'}` : `ollama:${model}`,
     glossaryTerms: glossary.length,
     voiceProfiles: voiceProfilesUsed,
     stopped,

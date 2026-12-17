@@ -44,13 +44,13 @@ import { StringItResultPanel } from '@/components/game-detail/string-it-result-p
 import { projectService } from '@/lib/services/translation-projects';
 import { gamePathKey } from '@/lib/game-path';
 import { hendrixExecutor, hendrixLanguageName } from '@/lib/string-it/executors/hendrix';
-import { runGodotTranslation } from '@/lib/godot-translate';
-import { runRenpyTranslation } from '@/lib/renpy-translate';
+import { godotExecutor } from '@/lib/string-it/executors/godot';
+import { renpyExecutor } from '@/lib/string-it/executors/renpy';
 import { runDanganronpaTranslation, requestDanganronpaStop } from '@/lib/danganronpa-translate';
 import { BackendPicker } from '@/components/translation/backend-picker';
 import { ChainPresetPicker } from '@/components/translation/chain-preset-picker';
 import { getChainPreset, setChainPreset, type ChainPreset } from '@/lib/translation/chain-presets';
-import { getTranslationBackend, setTranslationBackend, migrateLegacyBackendChoice, BACKEND_ENGINES, type BackendEngine, type TranslationBackend } from '@/lib/translation-backend';
+import { getTranslationBackend, getGlobalTranslationBackend, setTranslationBackend, migrateLegacyBackendChoice, BACKEND_ENGINES, type BackendEngine, type TranslationBackend } from '@/lib/translation-backend';
 import { runRpgmakerTranslation } from '@/lib/rpgmaker-translate';
 import { startHeroTracking } from '@/lib/hero-job-tracking';
 import {
@@ -2569,10 +2569,10 @@ export default function GameDetailPage() {
         setAutoTranslateSteps([...rpSteps]);
         setAutoTranslateActive(true);
         try {
-          const r = await runRenpyTranslation({
+          // Il lavoro lo fa l'esecutore (AR-01); qui restano passi, tracker e messaggi.
+          const outcome = await renpyExecutor.run({
             gamePath: game.installPath,
             targetLang: tgt,
-            sourceLang: 'en',
             gameId: game.id || (game.appid ? String(game.appid) : undefined),
             // Esplicito, mai implicito: prima dell'08/08/2026 questo chiamante
             // non passava `backend` e la scelta restava sepolta in localStorage.
@@ -2590,6 +2590,10 @@ export default function GameDetailPage() {
               else if (p.phase === 'done') rpStep(3, 'done');
             },
           });
+          if (outcome.kind === 'error') throw outcome.error;
+          if (outcome.kind !== 'written' || !outcome.report) throw new Error(outcomeReason(outcome));
+          const r = outcome.report;
+          recordRunCounts(r.total, r.translated, outcome.model);
           rpStep(3, 'done', `${r.translated}/${r.total} stringhe${r.glossaryTerms ? ` · glossario ${r.glossaryTerms}` : ''}${r.voiceProfiles ? ` · voci ${r.voiceProfiles}` : ''}`);
           // Percentuale ed errori si misurano su ciò che è stato TENTATO in
           // questa passata, non sul copione intero. Con un lotto di prova (o
@@ -3282,18 +3286,23 @@ export default function GameDetailPage() {
         }
         const gToastId = runToast.loading(t('gameDetail.loadingGodotRead'));
         try {
-          const r = await runGodotTranslation({
+          // Il lavoro lo fa l'esecutore (AR-01); qui restano tracker e messaggi.
+          const outcome = await godotExecutor.run({
             gamePath: game.installPath,
             targetLang: gTgt,
             gameId: game.id || (game.appid ? String(game.appid) : undefined),
+            // Come prima: il runner Godot non ha un selettore, segue il default globale.
+            backend: getGlobalTranslationBackend() || 'ollama',
             onProgress: (p) => {
               if (p.phase === 'translate') { runToast.loading(`Godot: traduzione ${p.done}/${p.total}... (ripresa salvata)`, { id: gToastId }); gTracker.onProgress(p.done, p.total); }
               else if (p.phase === 'apply') runToast.loading(t('gameDetail.loadingGodotApply'), { id: gToastId });
             },
           });
-          await gTracker.done(r.applied, r.total);
-          recordRunCounts(r.total, r.applied);
-          runToast.success(`Tradotto: ${r.applied}/${r.total} stringhe. Rilancia il gioco.`, { id: gToastId });
+          if (outcome.kind === 'error') throw outcome.error;
+          if (outcome.kind === 'nothing') throw new Error(`en.translation: ${outcome.reason}`);
+          await gTracker.done(outcome.written, outcome.extracted);
+          recordRunCounts(outcome.extracted, outcome.written, outcome.model);
+          runToast.success(`Tradotto: ${outcome.written}/${outcome.extracted} stringhe. Rilancia il gioco.`, { id: gToastId });
           setAutoTranslateBusy(false);
           setAutoTranslateProgress('');
           autoTranslateRunningRef.current = false;

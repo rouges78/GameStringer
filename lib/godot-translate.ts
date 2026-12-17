@@ -42,11 +42,13 @@ export async function runGodotTranslation(opts: {
   chunkSize?: number;
   backend?: TranslationBackend;
   onProgress?: (p: GodotProgress) => void;
-}): Promise<{ applied: number; total: number }> {
+}): Promise<{ applied: number; total: number; model: string }> {
   const tgt = (opts.targetLang || 'it').toLowerCase();
   const model = opts.model || 'gemma4:e4b';
   const backend = opts.backend || getGlobalTranslationBackend() || 'ollama';
   const CHUNK = opts.chunkSize || 40;
+  // Chi ha tradotto davvero, per il referto della corsa (AR-04).
+  let cloudProvider = '';
   const SAVE_EVERY = 400;
   const report = opts.onProgress || (() => {});
   const progressPath = `${opts.gamePath.replace(/[\\/]+$/, '')}/gamestringer_godot_${tgt}.json`;
@@ -91,6 +93,7 @@ export async function runGodotTranslation(opts: {
           'printf placeholders like %s %d, and {variables}. Do not translate or alter them.',
         ].join('\n'),
       }, CHUNK);
+      if (res.provider) cloudProvider = res.provider;
       outs = res.translations;
     } else {
       const res = await invoke<{ translated: string }[]>('offline_translate_batch', {
@@ -130,5 +133,8 @@ export async function runGodotTranslation(opts: {
     gamePath: opts.gamePath, translations,
   });
   report({ phase: 'done', done, total });
-  return { applied: r.translated, total: r.total };
+  return {
+    applied: r.translated, total: r.total,
+    model: backend === 'cloud' ? `cloud:${cloudProvider || 'sconosciuto'}` : `ollama:${model}`,
+  };
 }
