@@ -623,6 +623,9 @@ pub fn generate_renpy_translation(
     strings: Vec<RenpyString>,
 ) -> Result<String, String> {
     let path = Path::new(&game_path);
+    // Finisce nel percorso (`game/tl/<lang>/`) e nel codice Ren'Py
+    // (`translate <lang> strings:`).
+    super::write_guard::check_name_part(&language)?;
     let tl_folder = path.join("game").join("tl").join(&language);
 
     // PRIMA di creare qualsiasi cosa: game/ esisteva già? Serve più avanti,
@@ -673,7 +676,13 @@ pub fn generate_renpy_translation(
     // prima occorrenza vince, come fa `seen` nel filtro.
     let mut ui_seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     for (file, file_strings) in &ui_strings {
-        let output_filename = file.replace(".rpy", &format!("_{}.rpy", language));
+        // Solo il nome del file sorgente, e solo `.rpy`: `file` arriva dalla UI.
+        let base = Path::new(file).file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if !base.ends_with(".rpy") {
+            log::warn!("Ren'Py: file sorgente non .rpy ignorato: {file:?}");
+            continue;
+        }
+        let output_filename = base.replace(".rpy", &format!("_{}.rpy", language));
         let output_path = tl_folder.join(&output_filename);
 
         let mut content = format!("# Translation file for {}\n\n", file);
