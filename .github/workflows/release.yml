@@ -25,7 +25,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          ref: ${{ github.ref }}          # build the current branch; tauri-action creates the tag
+          ref: ${{ github.ref }}          # build the current branch; the publish job tags it
           # gs-hook linka MinHook, che è un SUBMODULE
           # (unity-translator-dll/external/minhook, vedi .gitmodules): senza
           # questo la cartella arriva vuota e la build della DLL fallisce in
@@ -112,47 +112,14 @@ jobs:
 
       - name: Build Tauri App
         uses: tauri-apps/tauri-action@v1
+        # Build only: no tagName, so nothing is uploaded and no token is
+        # needed here. Publishing is the `publish` job, the only one that
+        # holds the token for the releases repo (security review 18/12/2026).
         env:
-          GITHUB_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tauriScript: npx tauri
-          owner: rouges78
-          repo: GameStringer-releases
-          tagName: ${{ github.event.inputs.version }}
-          releaseName: 'GameStringer ${{ github.event.inputs.version }}'
-          updaterJsonKeepUniversal: true
-          releaseBody: |
-            > ⚠️ **Se hai la v1.15.0 o precedente: scarica e installa questa versione MANUALMENTE (una volta sola).**
-            > La chiave di firma degli aggiornamenti è stata ruotata, quindi l'auto-update dalla 1.15 non può verificare questa release. Dalla 1.16 in poi l'aggiornamento automatico riprende normalmente.
-            > *(If you are on v1.15.0 or older: download this version manually — one time only. The update signing key was rotated; auto-update resumes from 1.16 onward.)*
-
-            ## Download
-
-            ### Windows
-            - **GameStringer_x.x.x_x64-setup.exe** - Installer (consigliato)
-            - **GameStringer_x.x.x_x64_en-US.msi** - MSI Installer
-            - **GameStringer_x.x.x_x64-portable.zip** - Versione Portable (no installazione)
-            
-            ### macOS (Beta)
-            - **GameStringer_x.x.x_aarch64.dmg** - Apple Silicon (M1/M2/M3/M4)
-            - **GameStringer_x.x.x_x64.dmg** - Intel
-            
-            ### Linux (Beta)
-            - **GameStringer_x.x.x_amd64.deb** - Debian/Ubuntu
-            - **GameStringer_x.x.x_amd64.AppImage** - AppImage (universale)
-            - **GameStringer_x.x.x_amd64.rpm** - Fedora/openSUSE
-            
-            > ⚠️ **macOS/Linux Beta:** funziona tutto (traduzione AI, patching file, Unreal/Unity, glossari, TM).
-            > Alcune funzionalità Windows-only (memory injection, WinRT OCR) non sono disponibili.
-            > Segnala bug su [GitHub Issues](https://github.com/rouges78/GameStringer-releases/issues).
-            
-            ---
-            
-            📖 [Changelog completo](https://github.com/rouges78/GameStringer-releases/blob/main/CHANGELOG.md)
-          releaseDraft: false
-          prerelease: false
           includeDebug: false
           args: --target x86_64-pc-windows-msvc
 
@@ -233,15 +200,16 @@ jobs:
             exit 1
           }
 
-      - name: Upload Portable to Release
-        uses: softprops/action-gh-release@v3
+      - name: Keep the Windows files for the publish job
+        uses: actions/upload-artifact@v7
         with:
-          repository: rouges78/GameStringer-releases
-          tag_name: ${{ github.event.inputs.version }}
-          files: GameStringer_*_x64-portable.zip
-          draft: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          name: release-windows
+          retention-days: 3
+          if-no-files-found: error
+          path: |
+            src-tauri/target/x86_64-pc-windows-msvc/release/bundle/msi/*.msi*
+            src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*
+            GameStringer_*_x64-portable.zip
 
 
   build-linux:
@@ -252,7 +220,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          ref: ${{ github.ref }}          # build the current branch; tauri-action creates the tag
+          ref: ${{ github.ref }}          # build the current branch; the publish job tags it
 
       - name: Install Linux dependencies
         run: |
@@ -323,19 +291,14 @@ jobs:
 
       - name: Build Tauri App (Linux)
         uses: tauri-apps/tauri-action@v1
+        # Build only: no tagName, so nothing is uploaded and no token is
+        # needed here. Publishing is the `publish` job, the only one that
+        # holds the token for the releases repo (security review 18/12/2026).
         env:
-          GITHUB_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tauriScript: npx tauri
-          updaterJsonKeepUniversal: true
-          owner: rouges78
-          repo: GameStringer-releases
-          tagName: ${{ github.event.inputs.version }}
-          releaseName: 'GameStringer ${{ github.event.inputs.version }}'
-          releaseDraft: false
-          prerelease: false
           includeDebug: false
           args: --bundles deb,appimage,rpm
 
@@ -355,6 +318,17 @@ jobs:
             exit 1
           fi
 
+      - name: Keep the Linux files for the publish job
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-linux
+          retention-days: 3
+          if-no-files-found: error
+          path: |
+            src-tauri/target/release/bundle/deb/*.deb*
+            src-tauri/target/release/bundle/appimage/*.AppImage*
+            src-tauri/target/release/bundle/rpm/*.rpm*
+
 
   build-macos:
     runs-on: macos-latest
@@ -364,7 +338,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          ref: ${{ github.ref }}          # build the current branch; tauri-action creates the tag
+          ref: ${{ github.ref }}          # build the current branch; the publish job tags it
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -423,39 +397,143 @@ jobs:
 
       - name: Build Tauri App (macOS Apple Silicon)
         uses: tauri-apps/tauri-action@v1
+        # Build only: no tagName, so nothing is uploaded and no token is
+        # needed here. Publishing is the `publish` job, the only one that
+        # holds the token for the releases repo (security review 18/12/2026).
         env:
-          GITHUB_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tauriScript: npx tauri
-          updaterJsonKeepUniversal: true
-          owner: rouges78
-          repo: GameStringer-releases
-          tagName: ${{ github.event.inputs.version }}
-          releaseName: 'GameStringer ${{ github.event.inputs.version }}'
-          releaseDraft: false
-          prerelease: false
           includeDebug: false
           args: --target aarch64-apple-darwin
 
       - name: Build Tauri App (macOS Intel)
         uses: tauri-apps/tauri-action@v1
+        # Build only: no tagName, so nothing is uploaded and no token is
+        # needed here. Publishing is the `publish` job, the only one that
+        # holds the token for the releases repo (security review 18/12/2026).
         env:
-          GITHUB_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tauriScript: npx tauri
-          updaterJsonKeepUniversal: true
-          owner: rouges78
-          repo: GameStringer-releases
-          tagName: ${{ github.event.inputs.version }}
-          releaseName: 'GameStringer ${{ github.event.inputs.version }}'
-          releaseDraft: false
-          prerelease: false
           includeDebug: false
           args: --target x86_64-apple-darwin
+
+      - name: Keep the macOS files for the publish job
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-macos
+          retention-days: 3
+          if-no-files-found: error
+          path: |
+            src-tauri/target/*-apple-darwin/release/bundle/dmg/*.dmg
+            src-tauri/target/*-apple-darwin/release/bundle/macos/*.app.tar.gz*
+
+  # Pubblicazione: l'UNICO job che ha la chiave per il repo delle release.
+  #
+  # Le build non hanno più la chiave: durante una build gira codice di terzi
+  # (npm, crate, build script) che potrebbe leggerla. Qui invece non si fa
+  # checkout né si installa nulla: si prendono i file delle tre build, si
+  # scrive latest.json e si pubblica.
+  #
+  # `environment: release`: su GitHub, Settings → Environments → release, con
+  # Davide come revisore obbligatorio e RELEASES_TOKEN come secret
+  # DELL'ENVIRONMENT (non del repo). Così il job aspetta l'approvazione e
+  # nessun altro job può leggere la chiave. Il token: fine-grained, solo il
+  # repo GameStringer-releases, solo «Contents: read and write».
+  publish:
+    needs: [build-windows, build-linux, build-macos]
+    runs-on: ubuntu-22.04
+    environment: release
+    permissions:
+      contents: write   # solo per il tag del commit in questo repo
+    env:
+      VERSION: ${{ github.event.inputs.version }}
+      RELEASES_REPO: rouges78/GameStringer-releases
+    steps:
+      - name: Collect the files of the three builds
+        uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: dist-raw
+          merge-multiple: true
+
+      - name: Write latest.json for the updater
+        run: |
+          set -euo pipefail
+          case "$VERSION" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "::error::versione non valida: $VERSION"; exit 1 ;; esac
+          mkdir dist
+          find dist-raw -type f -exec mv -t dist {} +
+          ls -la dist
+          base="https://github.com/$RELEASES_REPO/releases/download/$VERSION"
+          # Stesse chiavi del latest.json di tauri-action con
+          # createUpdaterArtifacts "v1Compatible" (v1.17.0 per confronto).
+          entry() {
+            f=$(cd dist && ls $2 2>/dev/null | head -1)
+            if [ -z "$f" ] || [ ! -f "dist/$f.sig" ]; then echo "::error::manca $2 o la sua firma" >&2; exit 1; fi
+            jq -n --arg k "$1" --arg u "$base/$f" --rawfile s "dist/$f.sig" '{($k): {url: $u, signature: $s}}'
+          }
+          {
+            entry windows-x86_64        '*_x64_en-US.msi.zip'
+            entry windows-x86_64-msi    '*_x64_en-US.msi'
+            entry windows-x86_64-nsis   '*_x64-setup.exe'
+            entry linux-x86_64          '*_amd64.AppImage.tar.gz'
+            entry linux-x86_64-appimage '*_amd64.AppImage'
+            entry linux-x86_64-deb      '*_amd64.deb'
+            entry linux-x86_64-rpm      '*.x86_64.rpm'
+            entry darwin-aarch64        '*_aarch64.app.tar.gz'
+            entry darwin-aarch64-app    '*_aarch64.app.tar.gz'
+            entry darwin-x86_64         '*_x64.app.tar.gz'
+            entry darwin-x86_64-app     '*_x64.app.tar.gz'
+          } | jq -s --arg v "${VERSION#v}" --arg d "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+                '{version: $v, notes: ("GameStringer " + $v), pub_date: $d, platforms: add}' > dist/latest.json
+          jq '.platforms | keys' dist/latest.json
+
+      - name: Write the release notes
+        run: |
+          cat > notes.md <<'NOTES'
+          > ⚠️ **Se hai la v1.15.0 o precedente: scarica e installa questa versione MANUALMENTE (una volta sola).**
+          > La chiave di firma degli aggiornamenti è stata ruotata, quindi l'auto-update dalla 1.15 non può verificare questa release. Dalla 1.16 in poi l'aggiornamento automatico riprende normalmente.
+          > *(If you are on v1.15.0 or older: download this version manually — one time only. The update signing key was rotated; auto-update resumes from 1.16 onward.)*
+
+          ## Download
+
+          ### Windows
+          - **GameStringer_x.x.x_x64-setup.exe** - Installer (consigliato)
+          - **GameStringer_x.x.x_x64_en-US.msi** - MSI Installer
+          - **GameStringer_x.x.x_x64-portable.zip** - Versione Portable (no installazione)
+          
+          ### macOS (Beta)
+          - **GameStringer_x.x.x_aarch64.dmg** - Apple Silicon (M1/M2/M3/M4)
+          - **GameStringer_x.x.x_x64.dmg** - Intel
+          
+          ### Linux (Beta)
+          - **GameStringer_x.x.x_amd64.deb** - Debian/Ubuntu
+          - **GameStringer_x.x.x_amd64.AppImage** - AppImage (universale)
+          - **GameStringer_x.x.x_amd64.rpm** - Fedora/openSUSE
+          
+          > ⚠️ **macOS/Linux Beta:** funziona tutto (traduzione AI, patching file, Unreal/Unity, glossari, TM).
+          > Alcune funzionalità Windows-only (memory injection, WinRT OCR) non sono disponibili.
+          > Segnala bug su [GitHub Issues](https://github.com/rouges78/GameStringer-releases/issues).
+          
+          ---
+          
+          📖 [Changelog completo](https://github.com/rouges78/GameStringer-releases/blob/main/CHANGELOG.md)
+          NOTES
+
+      - name: Publish to the releases repo
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          gh release create "$VERSION" dist/* --repo "$RELEASES_REPO" \
+            --title "GameStringer $VERSION" --notes-file notes.md
+
+      - name: Tag the built commit in this repo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/${{ github.repository }}/git/refs" -f ref="refs/tags/$VERSION" -f sha="${{ github.sha }}"
 
   # Annuncio su Discord — ULTIMO, e non può far fallire la release.
   #
@@ -478,8 +556,8 @@ jobs:
   # (URL del webhook del canale #annunci). Senza il secret, lo step salta e lo
   # dice; non serve toccare questo file.
   announce-discord:
-    needs: [build-windows, build-linux, build-macos]
-    if: ${{ needs.build-windows.result == 'success' && needs.build-linux.result == 'success' && needs.build-macos.result == 'success' }}
+    needs: [publish]
+    if: ${{ needs.publish.result == 'success' }}
     runs-on: ubuntu-22.04
     continue-on-error: true
     steps:

@@ -42,6 +42,40 @@ Lo step 5 traduce le voci del changelog in tutte le lingue. Imposta UNA di quest
 Se nessuna è presente, lo script scrive solo l italiano e le altre lingue usano il **fallback grezzo** dal `version.json` (testo IT/EN): la release NON si blocca mai.
 
 ---
+## 0.2 Release pubblicate in un repo a parte (dal 18/12/2026)
+
+Le release non escono più in `rouges78/GameStringer`, ma nel repo pubblico
+`rouges78/GameStringer-releases`. Così il repo del codice può diventare
+privato senza interrompere gli aggiornamenti. L'app cerca `latest.json` prima
+lì e poi, come riserva, nel vecchio repo (`tauri.conf.json` → `endpoints`).
+
+**Come è fatto il workflow (`release.yml`).**
+- **Build Windows, Linux e macOS** senza nessuna chiave per GitHub:
+  `tauri-action` senza `tagName` compila e firma soltanto. I file finiscono
+  come artefatti (`release-windows`, `release-linux`, `release-macos`, tenuti
+  3 giorni).
+- **`publish`**: è l'unico job con `RELEASES_TOKEN`. Non fa checkout e non
+  installa niente. Raccoglie i file, scrive `latest.json` con le stesse 11
+  chiavi di `tauri-action` (controllate sui nomi della 1.17.0), pubblica nel
+  repo delle release e mette il tag sul commit compilato in questo repo.
+- **`announce-discord`** parte solo se `publish` è riuscito.
+
+Prima era diverso: la chiave stava nella build, dove gira codice di terzi (npm,
+crate, build script) che poteva leggerla. È la segnalazione della revisione di
+sicurezza del 18/12/2026.
+
+**Da fare una volta sola, a mano, su GitHub (Davide):**
+1. Creare `rouges78/GameStringer-releases`, pubblico, con un README.
+2. Creare un token *fine-grained*: solo quel repo, solo «Contents: read and
+   write», con una scadenza.
+3. In questo repo: Settings → Environments → `release`, con Davide come
+   revisore obbligatorio. Mettere `RELEASES_TOKEN` come secret
+   **dell'environment**, non del repo.
+4. Ogni release si ferma prima di `publish` e aspetta l'approvazione.
+
+Il workflow nuovo non è ancora stato eseguito: la prima release va seguita
+da vicino.
+
 ## 1. Prerequisites
 
 ### 1.1 Rust / Tauri crate versions
