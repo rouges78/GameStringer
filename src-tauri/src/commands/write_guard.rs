@@ -45,6 +45,16 @@ pub fn check_not_binary(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Un pezzo di nome di file che arriva dalla UI (codice lingua, cultura):
+/// solo lettere, cifre, `-` e `_`. Niente separatori né `..`, così non può
+/// spostare la scrittura fuori dalla cartella prevista.
+pub fn check_name_part(s: &str) -> Result<(), String> {
+    if s.is_empty() || s.len() > 32 || !s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err(format!("Nome non valido per un file: {s:?}"));
+    }
+    Ok(())
+}
+
 /// `true` se la stringa sorgente ha l'aria di una chiave, un comando o un
 /// percorso: sostituirla romperebbe il file invece di tradurre un testo.
 pub fn looks_like_code(source: &str) -> bool {
@@ -87,6 +97,16 @@ pub fn looks_like_code(source: &str) -> bool {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn name_parts_stay_inside_the_folder() {
+        for ok in ["it", "pt-BR", "zh-Hans", "italian", "es_419"] {
+            assert!(check_name_part(ok).is_ok(), "{ok}");
+        }
+        for bad in ["", "../it", "it/x", "it\\x", "C:", "it.pak", "a b"] {
+            assert!(check_name_part(bad).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn text_writers_never_hit_binaries() {

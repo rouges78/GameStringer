@@ -465,7 +465,9 @@ pub fn extract_tyrano_strings(
         for sf in &game.script_files {
             if let Some(data) = find_file_data(&hdr, asar, doff, &sf.path) {
                 let (text, _enc) = encoding_utils::auto_decode(&data);
-                all.extend(parse_ks_strings(&text, &sf.filename));
+                // Percorso dentro l'asar, non il solo nome: due `.ks` con lo
+                // stesso nome in cartelle diverse non si confondono in scrittura.
+                all.extend(parse_ks_strings(&text, &sf.path));
                 done += 1;
             }
         }
@@ -641,6 +643,16 @@ pub fn get_tyrano_stats(strings: Vec<TyranoString>) -> HashMap<String, serde_jso
 // === Helpers for patching ===
 
 fn find_ks_in_dir(dir: &Path, filename: &str) -> Option<PathBuf> {
+    // Percorso relativo all'asar (estrazioni da questa versione in poi).
+    if filename.contains('/') || filename.contains('\\') {
+        let rel = Path::new(filename);
+        if rel.components().any(|c| !matches!(c, std::path::Component::Normal(_))) {
+            return None; // niente `..` né percorsi assoluti
+        }
+        let p = dir.join(rel);
+        return p.is_file().then_some(p);
+    }
+    // Solo il nome (estrazioni vecchie, ripresa di una corsa a metà).
     for e in walkdir::WalkDir::new(dir).into_iter().filter_map(|e| e.ok()) {
         if e.file_type().is_file() && e.file_name().to_string_lossy() == filename {
             return Some(e.path().to_path_buf());
@@ -653,9 +665,23 @@ pub(crate) fn replace_ks_text(
     line: &str, original: &str, translated: &str,
     tag_re: &regex::Regex,
 ) -> String {
-    // If line contains the original text directly, replace it
-    if line.contains(original) {
-        return line.replace(original, translated);
+    // Sostituisce solo fuori dai tag, e una volta sola: prima `line.replace`
+    // cambiava anche `[link target=*Yes]` o `[chara_show name="Alice"]`,
+    // rompendo salti e personaggi.
+    if !original.is_empty() {
+        let mut last = 0;
+        let mut spans: Vec<(usize, usize)> = Vec::new();
+        for m in tag_re.find_iter(line) {
+            if m.start() > last { spans.push((last, m.start())); }
+            last = m.end();
+        }
+        if last < line.len() { spans.push((last, line.len())); }
+        for (a, b) in spans {
+            if let Some(pos) = line[a..b].find(original) {
+                let at = a + pos;
+                return format!("{}{}{}", &line[..at], translated, &line[at + original.len()..]);
+            }
+        }
     }
     // If original was stripped of tags, we need to replace text portions
     let clean = tag_re.replace_all(line, "").trim().to_string();
@@ -1254,6 +1280,34 @@ Valid narration text here.
     }
 
     // ========================================================================
+    // replace_ks_text: mai dentro i tag
+
+    #[test]
+    fn replace_ks_text_leaves_tags_alone() {
+        let re = regex::Regex::new(r"\[[^\]]*\]").unwrap();
+        assert_eq!(
+            replace_ks_text("[link target=*Yes]Yes[endlink]", "Yes", "Sì", &re),
+            "[link target=*Yes]Sì[endlink]"
+        );
+        assert_eq!(
+            replace_ks_text("[chara_show name=\"Alice\"]Alice waves.", "Alice waves.", "Alice saluta.", &re),
+            "[chara_show name=\"Alice\"]Alice saluta."
+        );
+        assert_eq!(replace_ks_text("#Alice", "Alice", "Alice", &re), "#Alice");
+    }
+
+    #[test]
+    fn find_ks_in_dir_uses_relative_path() {
+        let tmp = tempfile::tempdir().unwrap();
+        for d in ["data/scenario/a", "data/scenario/b"] {
+            std::fs::create_dir_all(tmp.path().join(d)).unwrap();
+            std::fs::write(tmp.path().join(d).join("scene.ks"), d).unwrap();
+        }
+        let p = find_ks_in_dir(tmp.path(), "data/scenario/b/scene.ks").unwrap();
+        assert_eq!(std::fs::read_to_string(p).unwrap(), "data/scenario/b");
+        assert!(find_ks_in_dir(tmp.path(), "data/../../evil.ks").is_none());
+    }
+
     // find_ks_in_dir
     // ========================================================================
 

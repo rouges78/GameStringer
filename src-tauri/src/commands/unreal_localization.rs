@@ -1270,6 +1270,8 @@ pub async fn apply_unreal_translation(
     if !game_dir.exists() {
         return Err(format!("Directory gioco non trovata: {}", game_path));
     }
+    // Finisce nel nome del .pak e nei percorsi dentro il .pak.
+    super::write_guard::check_name_part(&target_language)?;
     
     log::info!("📝 Applicazione {} traduzioni per lingua: {}", translations.len(), target_language);
     
