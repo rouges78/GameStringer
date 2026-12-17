@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-17T23:59">
+<meta name="tt-rev" content="2026-12-17T04:10">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,7 +256,7 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-17 23:59",
+  "updated": "2026-12-17 04:10",
   "base": "branch bench-snapshot-threshold · e6f41351",
   "bench": { "passing": 3, "target": 20, "of": 25, "engines": 3, "enginesTarget": 8, "rows": 16 },
   "sections": [
@@ -267,6 +267,11 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-17", "text": "SG-03: tradotti anche i pannelli laterali dei comandi di DREAD FLATS (tastiera e controller). Sono texture BGRA: scritte ridisegnate in italiano alla stessa dimensione, la rilettura è identica al disegno. La patch ora ha 4 asset; ripristino di nuovo identico alla foto. Resta l'avvertenza iniziale (texture DXT1)." },
+    { "date": "2026-12-17", "text": "SG-03: Opzioni di DREAD FLATS viste in italiano, accenti resi dal font del gioco (Qualità, Sensibilità del mouse). Comandi e nomi delle lingue restano immagini." },
+    { "date": "2026-12-17", "text": "SG-03: tradotte in italiano anche le 21 note di DREAD FLATS (`DT_noteDetails`) con lo stesso script; patch con due asset, il gioco la carica e il menu resta in italiano. Le note non sono ancora state viste a schermo. Ripristino di nuovo identico alla foto." },
+    { "date": "2026-12-17", "text": "SG-03: primo italiano a schermo su DREAD FLATS. Il campo inglese della tabella lingue `多语言` è riscritto con `scripts/ue-language-table.js` (29/31 voci), convertito con `retoc` per UE 5.3 e montato come `_P`: menu principale in italiano, visto due volte. La schermata dei comandi resta inglese (è un'immagine). Ripristino pulito, identico alla foto con hash; non passa ancora da String it." },
+    { "date": "2026-12-17", "text": "SG-03 in corso: `scripts/screen-locate.js` cerca le righe lette dall'OCR nelle `FString` dei file. Su DREAD FLATS («non regge», 0 testi dai `.locres`) «Play», «Continue» e «DREAD FLATS: Continued» sono tutte in `蓝图/多语言.uasset`, la tabella multilingua del gioco, senza italiano. Strada statica possibile, non ancora scritta; solo 3 righe del menu." },
     { "date": "2026-12-17", "text": "Terza riga che regge: Scarlet Hollow (Ren'Py), 81.902/83.534 (98%) con Ollama locale, menu in italiano, ripristino pulito escludendo la cache che il gioco riscrive. Ollama senza ragionamento nascosto (`think: false`, da 3 s a 0,55 s a riga con gemma4) e tag di bordo Ren'Py fuori dal modello (da 94,9% a 98%). `bench:status`: 3/20, 3/8 motori." },
     { "date": "2026-12-17", "text": "Seconda riga che regge: DELTARUNE demo (GameMaker), 5.832/6.121 (95%), introduzione del capitolo 1 in italiano, ripristino identico alla foto. GameMaker: codici ai bordi fuori dal modello e secondo giro riga per riga con due modelli (da 70,5% a 95,3%). `bench:status`: 2/20, 2/8 motori." },
     { "date": "2026-12-17", "text": "Prima riga del banco che regge: Look Outside, 20.280/21.081 (96%), menu e scelta della modalità in italiano, ripristino identico alla foto con hash. `bench:status`: 1/20, 1/8 motori." },
@@ -581,6 +586,30 @@ footer .led.on{background:var(--success)}
       "whyNew": "Unisce i tre livelli della cascata invece di usarli come ripieghi. Il contesto visto a schermo migliora la traduzione, e l'OCR smette di essere un vicolo cieco.",
       "files": ["lib/translation-bridge-drain.ts", "src-tauri/src/translation_bridge", "src-tauri/src/commands/unity_strings.rs", "src-tauri/src/commands/translation_memory.rs"],
       "impact": "Rivoluzionario", "effort": "L", "priority": "P1", "status": "Proposta", "freeze": "dentro"
+    },
+    {
+      "id": "SG-03", "sec": "sig", "title": "Dallo schermo ai file: l'OCR trova dove il gioco tiene il testo",
+      "problem": "Quando il metodo del motore non trova nulla l'unica via è l'overlay OCR, che resta sullo schermo e non è una traduzione. DREAD FLATS: dei `.locres` c'è solo `Engine`, 0 testi del gioco, e il piano passa all'OCR. Ma il testo che il gioco disegna sta quasi sempre in un file.",
+      "concept": "Le righe lette dallo schermo si cercano nei file del gioco, in tutte le codifiche e dentro i contenitori. Dove si trovano dicono quale asset le contiene, in che formato, e se le altre lingue stanno lì accanto: da «non regge» a un metodo statico. Dove non si trovano (testo dipinto in una texture) resta l'overlay. È la strada per i giochi in cui nessun estrattore esiste ancora, e dà a SG-02 il suo indice.",
+      "steps": [
+        "Fatto: `scripts/screen-locate.js` legge le `FString` di Unreal (UTF-8 e UTF-16), normalizza e cerca esatto, per contenimento o approssimato (Dice sui bigrammi); dice «nessuna» se non trova. Test in `__tests__/lib/screen-locate.test.ts`.",
+        "Fatto su DREAD FLATS: 2.939 chunk estratti con `retoc get` (244 MB, senza texture/materiali/mesh), 24.257 stringhe in 1,5 s; le 3 righe OCR del menu sono tutte esatte in `多语言.uasset`.",
+        "Da fare: più righe OCR vere (impostazioni, una nota, un dialogo) per misurare la quota di testo trovata oltre il menu.",
+        "Fatto il 17/12: colonna italiana in `多语言.uasset` con `scripts/ue-language-table.js` (test in `__tests__/lib/ue-language-table.test.ts`), `retoc to-legacy` → scrittura → `to-zen --version UE5_3`, tripletta `_P`; menu principale in italiano a schermo.",
+        "Fatto il 17/12: ripristino pulito (tolti i 3 file `_P`, cartella identica alla foto con hash).",
+        "Fatto il 17/12: note (`DT_noteDetails`, 21/21, campo inglese = 2) nella stessa patch; ripristino di nuovo pulito.",
+        "Fatto il 17/12: Opzioni in italiano a schermo con gli accenti (cattura di Davide).",
+        "Fatto il 17/12: pannelli laterali dei comandi (tastiera `摄相机/interface_41E`, controller `interface_42E`), texture BGRA non compresse trovate tra le dipendenze di `WB_设置`. Scritte inglesi cancellate e ridisegnate in Perpetua (Visuale, Muoviti, Corri, Interagisci, Esci, Accendi/Spegni luce), stessi byte di dimensione; il convertitore ridà identiche le texture originali. Patch con 4 asset, ripristino pulito.",
+        "Da fare: avvertenza iniziale (`XY_v/UI/中/英文`, 1920×1080 DXT1): serve un codificatore BC1. I nomi delle lingue restano immagini da non tradurre.",
+        "Da fare: vedere a schermo una nota e i pannelli nuovi; agganciare il metodo a String it.",
+        "Da fare: estrazione dei chunk dentro Rust (ora è uno script a mano) e aggancio al piano di String it come metodo prima dell'OCR."
+      ],
+      "userImpact": "Un gioco che oggi finisce sull'overlay può avere una traduzione vera nei file, con ripristino. Per le schermate dipinte in texture l'utente sa subito che serve l'overlay, senza una corsa di un'ora per scoprirlo.",
+      "arch": "Oggi script Node su cartella di file estratti; il comando Rust farebbe `retoc get` dei soli chunk candidati (filtro per tipo e percorso, in parallelo, da PowerShell/Rust: git bash esaurisce i fork) e indicizzerebbe le FString. Le righe vengono da `run_ocr_loop`. Riuso: `retoc_wrapper.rs`, `screen_capture.rs`. Non copre testo cifrato né pixel.",
+      "whyNew": "Un lettore di schermo (Glint e simili) resta sullo schermo. Qui lo schermo serve a trovare il file, e il gioco esce dall'OCR per entrare nella patch.",
+      "files": ["scripts/screen-locate.js", "__tests__/lib/screen-locate.test.ts", "src-tauri/src/commands/retoc_wrapper.rs", "docs/METODI-DI-TRADUZIONE.md"],
+      "impact": "Rivoluzionario", "effort": "L", "priority": "P0", "status": "In corso", "freeze": "dentro",
+      "notes": "17/12: localizzatore provato su DREAD FLATS (3/3 righe del menu nella tabella `多语言`); poi l'italiano scritto a mano nella tabella e visto a schermo nel menu principale. Non agganciato al piano di String it. Limite: il testo dipinto in texture (comandi, diario, finali) non si trova per costruzione: 5 righe su 6 della schermata comandi."
     }
   ]
 }

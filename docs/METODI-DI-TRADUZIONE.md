@@ -4260,3 +4260,126 @@ possibile scrivere nulla» e ha proposto l'OCR a schermo. Cartella del gioco
 identica all'istantanea (37 file): niente da ripristinare. Il giro conta come
 **non regge** (0% scritto); l'unica via funzionante resta l'OCR con overlay
 (vedi sopra), che non è una traduzione nei file.
+
+### Dallo schermo ai file: dove sta il testo che l'OCR legge (17/12/2026)
+
+**L'idea.** Quando il metodo del motore non trova nulla, l'OCR non deve per
+forza restare un overlay: ciò che il gioco *disegna* sta quasi sempre in un
+file. Le righe lette dallo schermo si cercano nei file del gioco e dicono quale
+asset le contiene, in che codifica, e se le altre lingue stanno lì accanto.
+`scripts/screen-locate.js` (test `__tests__/lib/screen-locate.test.ts`) legge le
+`FString` di Unreal (lunghezza + testo, lunghezza negativa = UTF-16) e cerca
+ogni riga in modo esatto, per contenimento o approssimato (Dice sui bigrammi:
+l'OCR sbaglia una lettera). Dove non trova dice «nessuna».
+
+**Misura su DREAD FLATS** (UE5, IoStore da 13 GB, Oodle, non cifrato). Dei
+`.locres` esiste solo `Engine`: 0 testi del gioco. Con `retoc get` per chunk
+(`retoc list --path --size` dà gli ID; `get` vuole l'ID a 12 byte, non
+l'indice) ho estratto 2.939 chunk, 244 MB, scartando texture, materiali e mesh;
+il localizzatore ne ricava 24.257 stringhe in 1,5 s. Le tre righe del menu
+lette dall'OCR il 13/12 — «Play», «Continue», «DREAD FLATS: Continued» — sono
+**tutte e tre una corrispondenza esatta** in
+`project_A/Content/主文件夹/蓝图/多语言.uasset` (23 KB, 564 stringhe): la
+tabella multilingua del gioco. Ogni voce ha una chiave e un testo per lingua
+(cinese, inglese, giapponese, coreano, francese, russo, tailandese, spagnolo,
+tedesco, cinese tradizionale): **nessun italiano**. Altri asset con testo vero:
+`蓝图/图鉴/DT_noteDetails.uasset` (DataTable delle note, 609 stringhe, in più
+lingue), `蓝图/结构体/事件条件表格.uasset` (385), `UI控件/WB_设置.uasset`.
+
+**Cosa vuol dire.** Il gioco non è intraducibile nei file: il testo sta in
+tabelle di FText dentro `.uasset` Zen, non in `.locres`, ed è per questo che
+`unreal-locres` scrive 0. Esiste un metodo statico senza nome: aggiungere la
+colonna italiana (o sostituire una lingua che il gioco già sa mostrare) e
+rimontare.
+
+**Limiti, detti chiaramente.**
+- Solo 3 righe, tutte del menu. Non ho misurato quante righe di dialogo e di
+  gioco ci stanno: serve altro OCR vero.
+- Molte schermate sono testo **dipinto in texture** (diario, ricettario,
+  finali, una immagine per lingua: `XY_v/UI/结尾/英`, `中/法`…). Il
+  localizzatore non le trova, e va bene: per quelle resta solo l'overlay.
+- Non ho scritto nulla nel gioco e il metodo non è agganciato al piano di
+  String it. La scrittura (Zen → legacy con `retoc to-legacy`, modifica delle
+  FText, `to-zen`, tripletta `_P` del `retoc_wrapper`) è da fare e da provare.
+- Su questa macchina `git bash` ha finito i fork durante 2.943 `retoc get` in
+  parallelo (4 chunk mancanti); il resto gira da PowerShell.
+
+### DREAD FLATS: italiano a schermo dalla tabella delle lingue (17/12/2026)
+
+**Il fatto.** Il menu principale di DREAD FLATS mostra Gioca, Continua,
+Opzioni, «DREAD FLATS: il seguito», Esci: visto due volte, con il gioco
+avviato da Steam e catturato con `PrintWindow`. È il primo testo italiano in
+questo gioco, che fino a ieri non reggeva (0 testi scritti).
+
+**Come.** `多语言.uasset` è un DataTable a una sola export, con proprietà
+*unversioned* (nessuna dimensione per campo da correggere). Ogni riga ha 14
+campi: due a zero, poi un FText per lingua — 2 cinese, **3 inglese**, 4
+giapponese, 5 coreano, 6 francese, 7 russo, 8 tailandese, 9 spagnolo, 10
+tedesco, 11 cinese tradizionale, 12 e 13 vuoti. Ogni FText è di storia Base:
+namespace vuoto, chiave GUID, testo sorgente. Il gioco gira in inglese, quindi
+scrivere l'italiano nel campo 3 basta.
+
+```powershell
+# da C:\GIT\GameStringer (PowerShell: git bash esaurisce i fork)
+$R = "$env:APPDATA\GameStringer\tools\retoc\retoc.exe"
+& $R to-legacy --filter "多语言" --no-shaders "<gioco>\project_A\Content\Paks" <legacy>
+node scripts/ue-language-table.js dump  "<legacy>\project_A\Content\主文件夹\蓝图\多语言.uasset"
+node scripts/ue-language-table.js write "<legacy>\...\多语言.uasset" 3 <mappa.json> "<mod>\project_A\Content\主文件夹\蓝图"
+& $R to-zen --version UE5_3 <mod> <out>\project_A_GameStringer_it_P.utoc
+# copiare .pak .utoc .ucas in Content\Paks
+```
+
+**Misure.**
+- Versione: `++UE5+Release-5.3`, letta in UTF-16 dall'eseguibile Shipping
+  (il pacchetto è *unversioned*, non la porta).
+- Controprova del convertitore: l'asset legacy **non modificato**, riconvertito
+  con `to-zen --version UE5_3`, è identico byte per byte al chunk del gioco
+  (23.384 byte). Quindi la strada legacy → Zen non introduce differenze.
+- Scrittura: 29 voci su 31 cambiate (FPS e Volume restano uguali), +264 byte.
+  Si aggiornano solo `SerialSize` della export e `BulkDataStartOffset` del
+  sommario, trovati per valore e non per posizione. Lo script rilegge la tabella
+  scritta e rifiuta se un campo diverso da quello scelto è cambiato.
+- Il container nuovo ha lo stesso ID di chunk (`35b19a54eff9f852…`)
+  dell'originale, quindi lo sostituisce.
+- Codifica: un FString con lunghezza positiva è **ANSI**, non UTF-8. Una voce con
+  accenti va scritta in UTF-16 (lunghezza negativa), come il gioco fa già con
+  «Résolution».
+
+**Limiti.**
+- Le Opzioni le ha aperte Davide a mano (un clic mandato alla finestra con
+  `PostMessage` non arriva a Unreal, che legge il mouse vero): «Qualità»,
+  «Sensibilità del mouse», «Oscillazione della visuale», Attivo/Disattivo sono
+  a schermo, **accenti compresi**: il font del gioco ha le lettere accentate.
+  Nella stessa schermata restano inglesi i pannelli dei comandi (tastiera e
+  controller, immagini) e i nomi delle lingue (immagini anch'essi).
+- La schermata dei comandi (Camera, Move, Run, Quit, Light up/Light down) resta
+  in inglese: il localizzatore non trova 5 righe su 6, e la sesta («Interact»)
+  coincide solo per caso con la tabella. È un'immagine, con ogni probabilità
+  una delle texture per lingua in `XY_v/UI/中/` (`英文`, `韩`, `法`…). Per
+  queste resta l'overlay OCR.
+- Le note (`DT_noteDetails`, 21 righe) sono scritte lo stesso giorno con lo
+  stesso script, senza modifiche: lì l'inglese è il **campo 2** (campi 1–10,
+  nessun campo a zero in testa), +7.328 byte. Anche per le note l'originale
+  riconvertito è identico byte per byte al chunk del gioco. La patch ora ha due
+  asset; il gioco la carica e il menu resta in italiano, ma le note compaiono
+  solo giocando e a schermo non le ho viste. Quindi il campo della lingua va
+  letto tabella per tabella (`dump`), non preso come fisso.
+- **Pannelli dei comandi, 17/12.** Non sono le texture per lingua in
+  `XY_v/UI/中/` (quelle sono l'avvertenza iniziale: `英文` è 1920×1080 DXT1).
+  Il modo per trovarli è leggere i `/Game/…` nel nome della mappa di
+  `WB_设置`: i pannelli sono `主文件夹/美术/UI界面/摄相机/interface_41E`
+  (tastiera, 355×687) e `interface_42E` (controller, 330×681). La «E» è la
+  versione inglese, mentre `interface_41`/`42` sono quelle cinesi. Sono
+  `PF_B8G8R8A8` con una sola mip nel `.uexp`, seguita da `SizeX, SizeY, 1`.
+  Quindi i pixel si sostituiscono alla stessa lunghezza e l'intestazione non
+  cambia. Le scritte vanno cancellate (alfa 0) e ridisegnate in Perpetua (`PER_____.TTF`, il
+  font di Windows più vicino all'originale), alla dimensione con cui «Interact»
+  ha la stessa larghezza. Ogni scritta è centrata dove stava l'originale, e
+  non parte più di 4 px prima del suo inizio. La rilettura è identica al
+  disegno, e le texture originali passate da `to-zen` sono identiche ai chunk
+  del gioco. Script di prova (Python + Pillow, fuori dal repo):
+  `tex2png.py`, `labels.py`, `relabel.py`, `png2tex.py`.
+- Niente di questo passa ancora da String it.
+- Ripristino provato: tolti i tre file `_P`, `bench-snapshot … --hash
+  --expect-clean` dice cartella identica alla foto (exit 0). La patch è stata
+  poi rimessa.
