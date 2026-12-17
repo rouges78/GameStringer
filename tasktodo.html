@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-18T09:00">
+<meta name="tt-rev" content="2026-12-18T14:00">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,7 +256,7 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-18 09:00",
+  "updated": "2026-12-18 14:00",
   "base": "branch bench-snapshot-threshold · e6f41351",
   "bench": { "passing": 3, "target": 20, "of": 25, "engines": 3, "enginesTarget": 8, "rows": 17, "games": 16 },
   "sections": [
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-18", "text": "Protezione: nel codice pubblico nessun segreto vero (solo la chiave anon di Supabase, pubblica per natura). Sul database invece la tabella user_profiles faceva leggere a chiunque le email (tutte finte gs_<id>@gamestringer.local), e da quell'id si ricava la password vecchia della community: migrazione applicata, email svuotate e un trigger le tiene vuote; la presenza si scrive solo per sé. Dati utenti letti solo come conteggi. Non sappiamo se la falla sia stata usata (servirebbero i log degli accessi)." },
     { "date": "2026-12-18", "text": "Revisione di Codex (GPT-6.3-Astra) sulla plancia, corretti i 5 punti gravi. Note: un timer per scheda e salvataggio forzato prima di diff, esportazione, reset e ricarica. Auto-refresh: ricontrolla dopo il fetch se stai scrivendo. `bench:status` conta i giochi una volta sola (16 giochi, 17 righe). Riaperte AR-06, UI-01 e AR-04, che promettevano più di quanto fatto. AR-08 segnala che le prove a schermo dei 3 successi vanno ricontrollate. I metodi statici Unity e Unreal ora registrano i conteggi della corsa." },
     { "date": "2026-12-17", "text": "SG-03: il metodo della tabella delle lingue è in String it (`unreal-language-table`). Parte per primo sui giochi Unreal senza `.locres` propri, trova le tabelle in 2,5 s leggendo solo le intestazioni e scrive un `_P` dopo una controprova byte per byte. Su DREAD FLATS: 52/52 testi, tabelle identiche alla patch fatta a mano. Il clic nell'app non è ancora stato visto." },
     { "date": "2026-12-17", "text": "SG-03: DREAD FLATS, tradotte le due schermate finali (ringraziamenti e piano del DLC). Il diario del taccuino era già italiano tramite le note; le pagine dipinte nel mondo sono solo in cinese in ogni lingua. Patch con 7 asset, ripristino identico alla foto." },
