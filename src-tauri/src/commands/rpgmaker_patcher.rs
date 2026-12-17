@@ -801,77 +801,104 @@ fn extract_strings_recursive(
     strings: &mut Vec<RpgMakerString>,
     counter: &mut u32,
 ) {
+    // Stesso percorso della scrittura (`apply_translations_recursive`): si
+    // scrive solo dove si è estratto.
+    let mut copy = value.clone();
+    visit_text_strings(&mut copy, path, false, &mut |s, at| {
+        *counter += 1;
+        strings.push(RpgMakerString {
+            id: format!("{}_{}", file.replace('.', "_"), counter),
+            original: s.clone(),
+            translated: String::new(),
+            context: at.to_string(),
+            file: file.to_string(),
+        });
+    });
+}
+
+/// Campi il cui valore (stringa, o stringhe annidate) è testo per il giocatore.
+/// Confronto esatto: per sottostringa passavano `faceName`, `characterName`,
+/// `battlerName`, `title1Name`, `titleBgm`… cioè nomi di file grafici e audio.
+/// `note` resta fuori: ci stanno i tag che i plugin leggono (`<Element: Fire>`).
+const TEXT_FIELDS: &[&str] = &[
+    "name", "displayName", "nickname", "description", "message1", "message2", "message3", "message4",
+    "profile", "text", "title", "gameTitle", "currencyUnit",
+    "terms", "messages", "basic", "commands", "params",
+    "dialogue", "dialogues", "choices", "label", "battlelog", "battlemessage",
+];
+
+/// Campi da attraversare per arrivare ai comandi degli eventi.
+const CONTAINER_FIELDS: &[&str] = &["events", "pages", "list"];
+
+/// Determina se un campo JSON contiene testo traducibile
+fn is_translatable_field(field: &str) -> bool {
+    TEXT_FIELDS.iter().any(|f| f.eq_ignore_ascii_case(field))
+}
+
+/// Parametri di testo di un comando evento MV/MZ (`{code, indent, parameters}`).
+/// Gli altri comandi (script 355/655, comandi plugin 356/357, immagini 231,
+/// grafica del volto in 101[0], percorsi di movimento…) non si toccano.
+fn event_text_params(code: i64) -> &'static [usize] {
+    match code {
+        401 | 405 => &[0], // riga di dialogo, testo a scorrimento
+        102 => &[0],       // elenco delle scelte
+        402 => &[1],       // «quando [scelta]»
+        101 => &[4],       // MZ: nome di chi parla (params[0] è il file del volto)
+        320 | 324 | 325 => &[1], // cambia nome, soprannome, profilo
+        _ => &[],
+    }
+}
+
+/// `true` se la stringa ha l'aria di un file o di una cartella di risorse.
+fn looks_like_asset(s: &str) -> bool {
+    s.starts_with("img/") || s.starts_with("audio/") || s.starts_with("Graphics/") || s.starts_with("Audio/")
+        || [".png", ".ogg", ".wav", ".mp3", ".m4a", ".webp", ".js"].iter().any(|e| s.contains(e))
+}
+
+/// Visita ogni stringa di testo di un file dati MV/MZ. Usata sia per estrarre
+/// sia per scrivere, così una traduzione non finisce mai in un campo che
+/// l'estrazione non ha scelto (prima la scrittura sostituiva ogni stringa
+/// uguale all'originale, ovunque: «Actor1» nome e «Actor1» file grafico).
+fn visit_text_strings(
+    value: &mut serde_json::Value,
+    path: &str,
+    in_text: bool,
+    f: &mut dyn FnMut(&mut String, &str),
+) {
     match value {
         serde_json::Value::String(s) => {
-            // Filtra stringhe vuote e troppo corte
             let trimmed = s.trim();
-            if !trimmed.is_empty() && trimmed.len() > 1 {
-                // Ignora stringhe che sembrano essere path o codice
-                if !trimmed.starts_with("img/")
-                    && !trimmed.starts_with("audio/")
-                    && !trimmed.starts_with("Graphics/")
-                    && !trimmed.starts_with("Audio/")
-                    && !trimmed.contains(".png")
-                    && !trimmed.contains(".ogg")
-                    && !trimmed.contains(".wav")
-                    && !trimmed.contains(".mp3")
-                {
-                    // Note: \V[n], \N[n], \C[n] etc. are RPG Maker control codes
-                    // inside dialogue text — they MUST be preserved, not filtered
-                    *counter += 1;
-                    strings.push(RpgMakerString {
-                        id: format!("{}_{}", file.replace('.', "_"), counter),
-                        original: s.clone(),
-                        translated: String::new(),
-                        context: path.to_string(),
-                        file: file.to_string(),
-                    });
-                }
+            if in_text && trimmed.len() > 1 && !looks_like_asset(trimmed) {
+                f(s, path);
             }
         }
         serde_json::Value::Array(arr) => {
-            for (i, item) in arr.iter().enumerate() {
-                let new_path = format!("{}[{}]", path, i);
-                extract_strings_recursive(item, file, &new_path, strings, counter);
+            for (i, item) in arr.iter_mut().enumerate() {
+                visit_text_strings(item, &format!("{}[{}]", path, i), in_text, f);
             }
         }
         serde_json::Value::Object(obj) => {
-            for (key, val) in obj {
-                // Focus su campi che contengono testo traducibile
-                if is_translatable_field(key) {
-                    let new_path = if path.is_empty() {
-                        key.clone()
-                    } else {
-                        format!("{}.{}", path, key)
-                    };
-                    extract_strings_recursive(val, file, &new_path, strings, counter);
+            if let Some(code) = obj.get("code").and_then(|c| c.as_i64()) {
+                if let Some(serde_json::Value::Array(params)) = obj.get_mut("parameters") {
+                    for &i in event_text_params(code) {
+                        if let Some(p) = params.get_mut(i) {
+                            visit_text_strings(p, &format!("{}.parameters[{}]", path, i), true, f);
+                        }
+                    }
                 }
+                return;
+            }
+            for (key, val) in obj.iter_mut() {
+                let text = in_text || is_translatable_field(key);
+                if !text && !CONTAINER_FIELDS.iter().any(|c| c.eq_ignore_ascii_case(key)) {
+                    continue;
+                }
+                let at = if path.is_empty() { key.clone() } else { format!("{}.{}", path, key) };
+                visit_text_strings(val, &at, text, f);
             }
         }
         _ => {}
     }
-}
-
-/// Determina se un campo JSON contiene testo traducibile
-fn is_translatable_field(field: &str) -> bool {
-    let translatable_fields = [
-        // Core fields
-        "name", "nickname", "description", "message1", "message2",
-        "message3", "message4", "note", "profile", "text",
-        "title", "terms", "messages", "parameters", "list",
-        "pages", "gameTitle", "currencyUnit",
-        // Dialogue & events
-        "dialogue", "dialogues", "choices", "label",
-        // Battle
-        "battlelog", "battlemessage",
-        // UI terms
-        "basic", "commands", "params",
-        // Items/skills (nested)
-        "events", "moveRoute",
-    ];
-
-    let lower = field.to_lowercase();
-    translatable_fields.iter().any(|f| lower.contains(&f.to_lowercase()))
 }
 
 /// Estrai tutte le stringhe da un gioco RPG Maker
@@ -1001,27 +1028,14 @@ fn apply_translations_recursive(
     translations: &HashMap<String, String>,
     applied: &mut u32,
 ) {
-    match value {
-        serde_json::Value::String(s) => {
-            if let Some(translated) = translations.get(s.as_str()) {
-                if !translated.is_empty() {
-                    *s = translated.clone();
-                    *applied += 1;
-                }
+    visit_text_strings(value, "", false, &mut |s, _| {
+        if let Some(translated) = translations.get(s.as_str()) {
+            if !translated.is_empty() {
+                *s = translated.clone();
+                *applied += 1;
             }
         }
-        serde_json::Value::Array(arr) => {
-            for item in arr {
-                apply_translations_recursive(item, translations, applied);
-            }
-        }
-        serde_json::Value::Object(obj) => {
-            for (_, val) in obj {
-                apply_translations_recursive(val, translations, applied);
-            }
-        }
-        _ => {}
-    }
+    });
 }
 
 // ============================================================================
@@ -1428,6 +1442,7 @@ mod tests {
         assert!(is_translatable_field("text"));
         assert!(is_translatable_field("title"));
         assert!(is_translatable_field("gameTitle"));
+        assert!(is_translatable_field("displayName")); // nome della mappa mostrato al giocatore
     }
 
     #[test]
@@ -1436,7 +1451,6 @@ mod tests {
         assert!(is_translatable_field("dialogues"));
         assert!(is_translatable_field("choices"));
         assert!(is_translatable_field("label"));
-        assert!(is_translatable_field("events"));
         assert!(is_translatable_field("commands"));
         assert!(is_translatable_field("params"));
     }
@@ -1457,6 +1471,10 @@ mod tests {
         assert!(!is_translatable_field("height"));
         assert!(!is_translatable_field("opacity"));
         assert!(!is_translatable_field("volume"));
+        // Nomi di file grafici e audio: per sottostringa passavano.
+        for f in ["faceName", "characterName", "battlerName", "title1Name", "titleBgm", "note"] {
+            assert!(!is_translatable_field(f), "{f}");
+        }
     }
 
     #[test]
@@ -1481,7 +1499,9 @@ mod tests {
         let json = serde_json::json!({
             "name": "Iron Sword",
             "description": "A weapon",
-            "parameters": ["img/items/sword.png", "audio/se/slash.ogg", "Real parameter text"]
+            "list": [{ "code": 401, "indent": 0, "parameters": ["Real parameter text"] },
+                     { "code": 401, "indent": 0, "parameters": ["img/items/sword.png"] }],
+            "texts": ["audio/se/slash.ogg"]
         });
 
         let mut strings = Vec::new();
@@ -1495,6 +1515,52 @@ mod tests {
         assert!(values.contains(&"Real parameter text"));
         assert!(!values.iter().any(|v| v.contains("img/")));
         assert!(!values.iter().any(|v| v.contains("audio/")));
+    }
+
+    #[test]
+    fn test_json_events_only_text_commands() {
+        // Evento di una mappa: volto, script, comando plugin e immagine non sono testo.
+        let json = serde_json::json!({
+            "events": [null, { "id": 1, "name": "Guard", "note": "<Hide>", "pages": [{
+                "image": { "characterName": "Actor1", "characterIndex": 0 },
+                "moveRoute": { "list": [{ "code": 45, "parameters": ["this.jump(0,0)"] }] },
+                "list": [
+                    { "code": 101, "indent": 0, "parameters": ["Actor1", 0, 0, 2, "Harold"] },
+                    { "code": 401, "indent": 0, "parameters": ["Welcome, \\N[1]!"] },
+                    { "code": 102, "indent": 0, "parameters": [["Yes", "No"], 1, 0, 2, 0] },
+                    { "code": 402, "indent": 0, "parameters": [0, "Yes"] },
+                    { "code": 355, "indent": 0, "parameters": ["$gameVariables.setValue(1, 'Actor1')"] },
+                    { "code": 356, "indent": 0, "parameters": ["ShowQuest main"] },
+                    { "code": 231, "indent": 0, "parameters": [1, "Actor1", 0, 0, 0, 0, 100, 100, 255, 0] }
+                ]
+            }]}]
+        });
+
+        let mut strings = Vec::new();
+        let mut counter = 0u32;
+        extract_strings_recursive(&json, "Map001.json", "", &mut strings, &mut counter);
+        let values: Vec<&str> = strings.iter().map(|s| s.original.as_str()).collect();
+        assert_eq!(values, vec!["Guard", "Harold", "Welcome, \\N[1]!", "Yes", "No", "Yes"]);
+
+        // La scrittura tocca solo quei punti: «Actor1» come nome si traduce,
+        // «Actor1» come file del volto, della grafica e dell'immagine resta.
+        let mut json = serde_json::json!({
+            "actors": [{ "name": "Actor1", "faceName": "Actor1", "battlerName": "Actor1" }],
+            "list": [{ "code": 101, "parameters": ["Actor1", 0, 0, 2, ""] },
+                     { "code": 355, "parameters": ["show('Actor1')"] }]
+        });
+        let map: HashMap<String, String> = [("Actor1".to_string(), "Attore1".to_string())].into();
+        let mut applied = 0;
+        apply_translations_recursive(&mut json, &map, &mut applied);
+        assert_eq!(applied, 0, "actors non è un campo di testo: nemmeno il nome dentro");
+        assert_eq!(json["list"][0]["parameters"][0], "Actor1");
+
+        let mut actors = serde_json::json!([null, { "name": "Actor1", "faceName": "Actor1", "characterName": "Actor1" }]);
+        apply_translations_recursive(&mut actors, &map, &mut applied);
+        assert_eq!(applied, 1);
+        assert_eq!(actors[1]["name"], "Attore1");
+        assert_eq!(actors[1]["faceName"], "Actor1");
+        assert_eq!(actors[1]["characterName"], "Actor1");
     }
 
     // ─────────────────────────────────────────────────────────────

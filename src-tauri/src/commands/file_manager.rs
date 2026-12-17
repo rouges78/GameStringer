@@ -12,6 +12,7 @@ pub async fn save_file_with_backup(
 ) -> Result<SaveResult, String> {
     let path = Path::new(&file_path);
     super::path_guard::ensure_write_allowed(path)?;
+    super::write_guard::check_not_binary(path)?;
     let mut backup_path: Option<String> = None;
     
     // Se il file esiste e create_backup è true, crea un backup
@@ -197,6 +198,7 @@ pub async fn ensure_directory(path: String) -> Result<EnsureDirectoryResult, Str
 pub async fn write_text_file(path: String, content: String) -> Result<SaveResult, String> {
     let file_path = Path::new(&path);
     super::path_guard::ensure_write_allowed(file_path)?;
+    super::write_guard::check_not_binary(file_path)?;
 
     // Crea le directory parent se non esistono
     if let Some(parent) = file_path.parent() {

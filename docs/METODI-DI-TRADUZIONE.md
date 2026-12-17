@@ -331,6 +331,30 @@ per un difetto suo: per una condizione a monte che non poteva essere vera.
 Prima di credere che un percorso funzioni, va provato con un input che lo
 imbocchi davvero — qui è bastato installare un gioco.
 
+### MV/MZ: quali campi sono testo, e dove si scrive (18/12/2026)
+
+Trovato rileggendo il codice, non su un gioco: nessuna corsa vera lo aveva
+ancora mostrato. Lo scrittore di `data/*.json` (`rpgmaker_patcher.rs`) faceva
+tre cose sbagliate insieme:
+
+- **sceglieva i campi per sottostringa**: `faceName`, `characterName`,
+  `battlerName`, `title1Name` contengono «name», `titleBgm` contiene «title».
+  Sono nomi di file grafici e audio senza estensione (`Actor1`, `Theme6`), quindi
+  il filtro sulle estensioni non li fermava;
+- **prendeva tutti i parametri dei comandi evento**, compresi script (355/655),
+  comandi dei plugin (356/357), immagini (231) e il file del volto (101[0]).
+  `note` era fuori per caso, ma i plugin ci leggono i loro tag;
+- **scriveva per valore, ovunque**: ogni stringa del file uguale a un originale
+  tradotto veniva sostituita. «Actor1» tradotto come nome cambiava anche la
+  grafica dell'attore.
+
+Ora estrazione e scrittura passano dalla stessa funzione (`visit_text_strings`):
+campi per nome esatto (`TEXT_FIELDS`, con `displayName` della mappa), attraversati
+solo `events`/`pages`/`list`, e dei comandi evento solo quelli di testo: 401 e
+405 (righe), 102 (scelte), 402 (ramo della scelta), 101[4] (nome di chi parla in
+MZ), 320/324/325 (nome, soprannome, profilo). Test in `rpgmaker_patcher.rs`
+(`test_json_events_only_text_commands`). Da rifare su un gioco MV/MZ vero.
+
 ## Unity
 
 ### Fran Bow: sei lingue fisse per frase in `resources.assets`, e i font sono già pronti per l'italiano
