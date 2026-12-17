@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const tauri = vi.hoisted(() => ({ isTauri: vi.fn(() => false), invoke: vi.fn() }));
 vi.mock('@/lib/tauri-api', () => tauri);
 
-import { appendEntry, linkAction, loadLatestRunResult, loadRunResult, recordingToast, saveRunResult, type RunLogEntry } from '@/lib/string-it/run-log';
+import { appendEntry, linkAction, loadLatestRunResult, loadRunResult, recordingToast, saveRunResult, summarizePlan, type RunLogEntry } from '@/lib/string-it/run-log';
+import type { TranslationPlan } from '@/lib/string-it/plan';
 
 function fakeToast() {
   const base = Object.assign(vi.fn(() => 'plain'), {
@@ -118,5 +119,23 @@ describe('referto su disco', () => {
     tauri.isTauri.mockReturnValue(false);
     expect((await loadLatestRunResult('g'))?.startedAt).toBe(1);
     expect(tauri.invoke).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('summarizePlan', () => {
+  it('keeps engine, confidence and method order, marking blocked ones', () => {
+    const plan = {
+      engine: 'Unreal', engine_source: 'files', confidence: 90, anti_cheat: null,
+      unity_loc_tables: 0, unity_loc_languages: [],
+      methods: [
+        { id: 'unreal-language-table', kind: 'file', automatic: true, route: null, blocked_by: null },
+        { id: 'runtime-hook', kind: 'runtime', automatic: true, route: null, blocked_by: 'anti-cheat:EasyAntiCheat' },
+      ],
+    } as unknown as TranslationPlan;
+    expect(summarizePlan(plan)).toEqual({
+      engine: 'Unreal',
+      confidence: 90,
+      methods: ['unreal-language-table', 'runtime-hook (bloccato: anti-cheat:EasyAntiCheat)'],
+    });
   });
 });
