@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-18T14:00">
+<meta name="tt-rev" content="2026-12-18T16:00">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,7 +256,7 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-18 14:00",
+  "updated": "2026-12-18 16:00",
   "base": "branch bench-snapshot-threshold · e6f41351",
   "bench": { "passing": 3, "target": 20, "of": 25, "engines": 3, "enginesTarget": 8, "rows": 17, "games": 16 },
   "sections": [
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-18", "text": "AR-06: mappati gli scrittori di ogni metodo di String it. Il rischio più serio era RPG Maker MV/MZ: sceglieva i campi per sottostringa (nomi di file grafici e musiche come testo), prendeva script e comandi dei plugin dagli eventi e scriveva ogni copia del valore nel file. Ora estrazione e scrittura usano la stessa regola, per nome esatto e solo sui comandi di testo. I comandi di testo del frontend non scrivono più dentro eseguibili e librerie. 1.731 test Rust; nessuna corsa vera su un gioco MV/MZ." },
     { "date": "2026-12-18", "text": "Protezione: nel codice pubblico nessun segreto vero (solo la chiave anon di Supabase, pubblica per natura). Sul database invece la tabella user_profiles faceva leggere a chiunque le email (tutte finte gs_<id>@gamestringer.local), e da quell'id si ricava la password vecchia della community: migrazione applicata, email svuotate e un trigger le tiene vuote; la presenza si scrive solo per sé. Dati utenti letti solo come conteggi. Non sappiamo se la falla sia stata usata (servirebbero i log degli accessi)." },
     { "date": "2026-12-18", "text": "Protezione: CI più leggera in vista del repo privato (2.000 minuti gratis al mese). Le corse superate da un push nuovo sulla stessa PR si fermano; sulle PR i job Windows partono solo se cambia quello che controllano (Rust, gs-hook), e le PR di soli documenti non fanno girare la CI. Su main gira sempre tutto. Prima: ~100 corse al mese da ~40 minuti contati." },
     { "date": "2026-12-18", "text": "Revisione di Codex (GPT-6.3-Astra) sulla plancia, corretti i 5 punti gravi. Note: un timer per scheda e salvataggio forzato prima di diff, esportazione, reset e ricarica. Auto-refresh: ricontrolla dopo il fetch se stai scrivendo. `bench:status` conta i giochi una volta sola (16 giochi, 17 righe). Riaperte AR-06, UI-01 e AR-04, che promettevano più di quanto fatto. AR-08 segnala che le prove a schermo dei 3 successi vanno ricontrollate. I metodi statici Unity e Unreal ora registrano i conteggi della corsa." },
@@ -405,7 +406,7 @@ footer .led.on{background:var(--success)}
       "problem": "Su Gabriel Knight 2 il percorso generico ha tradotto `.cfg`, `.ini` e il comando di avvio (`-c exit` → `-c uscita`). La correzione copre solo il ramo «motore sconosciuto» di `prediction_tool.rs`.",
       "solution": "In Rust, `write_guard::allowed(path, kind)` chiamata da ogni scrittore prima di scrivere: estensioni vietate (`.ini .cfg .conf .bat .cmd .reg .exe .dll`) e scarto per riga di ciò che somiglia a un comando o a una chiave (`chiave = valore`, `-flag`). Test con una cartella di prova che riproduce GK2.",
       "files": ["src-tauri/src/commands/write_guard.rs", "src-tauri/src/commands/prediction_tool.rs"],
-      "notes": "Fatto il 2026-12-17: `write_guard.rs` (`check_text_target`, `looks_like_code`) agganciato allo stadio 6 del percorso generico, l'unica scrittura nel gioco di quel percorso; vale per ogni motore, quindi anche per gli `.ini` di Unreal/GameMaker e i `.cfg` di Godot. 3 test Rust con le righe di GK2. Gli scrittori dei motori dedicati (Hendrix, Ren'Py, GameMaker…) non lo usano ancora: scrivono formati scelti apposta. Giro reale su GK2 non rifatto. 18/12: riaperta (revisione Codex): il titolo prometteva tutti i patcher, oggi è coperto solo il percorso generico. Restano: verificare gli scrittori dedicati e rifare il giro su GK2.",
+      "notes": "Fatto il 2026-12-17: `write_guard.rs` (`check_text_target`, `looks_like_code`) agganciato allo stadio 6 del percorso generico, l'unica scrittura nel gioco di quel percorso; vale per ogni motore, quindi anche per gli `.ini` di Unreal/GameMaker e i `.cfg` di Godot. 3 test Rust con le righe di GK2. Gli scrittori dei motori dedicati (Hendrix, Ren'Py, GameMaker…) non lo usano ancora: scrivono formati scelti apposta. Giro reale su GK2 non rifatto. 18/12: riaperta (revisione Codex): il titolo prometteva tutti i patcher, oggi è coperto solo il percorso generico. Restano: verificare gli scrittori dedicati e rifare il giro su GK2. 18/12 pomeriggio: mappati tutti gli scrittori di String it. Danganronpa, Unity tabelle, Unreal (locres e tabella delle lingue), Godot, Visionaire, Hendrix e Ren'Py scrivono bersagli fissi del loro formato. Corretto RPG Maker MV/MZ: campi per nome esatto (prima `faceName`, `battlerName`, `titleBgm` passavano), solo i comandi evento di testo, e la scrittura tocca solo i punti estratti (prima sostituiva ogni copia del valore, file grafici compresi). `write_text_file` e `save_file_with_backup` rifiutano `.exe/.dll/.so/.dylib/.sys`. Restano: Tyrano sostituisce per sottostringa nella riga e abbina i `.ks` per nome di file; GameMaker YYC riscrive l'`.exe` (scelta voluta, con backup e filtro per stringa); lingua non ripulita nel nome del file in Unreal locres e Ren'Py; giro reale su GK2 e su un gioco MV/MZ.",
       "impact": "Alto", "effort": "S", "priority": "P0", "status": "In corso", "freeze": "dentro"
     },
     {

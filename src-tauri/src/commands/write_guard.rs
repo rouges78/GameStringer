@@ -31,6 +31,20 @@ pub fn check_text_target(path: &Path) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Binari: scriverci dentro del testo li distrugge, chiunque lo chieda.
+const BINARY_EXTENSIONS: &[&str] = &["exe", "dll", "so", "dylib", "sys"];
+
+/// `Err(motivo)` se un comando che scrive testo (es. `write_text_file`) punta a
+/// un eseguibile o a una libreria. Più largo di `check_text_target`: `.ini` e
+/// `.cfg` qui passano, perché le pagine manuali possono volerli tradurre.
+pub fn check_not_binary(path: &Path) -> Result<(), String> {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    if BINARY_EXTENSIONS.contains(&ext.as_str()) {
+        return Err(format!("Scrittura di testo in un binario rifiutata: {}", path.display()));
+    }
+    Ok(())
+}
+
 /// `true` se la stringa sorgente ha l'aria di una chiave, un comando o un
 /// percorso: sostituirla romperebbe il file invece di tradurre un testo.
 pub fn looks_like_code(source: &str) -> bool {
@@ -73,6 +87,16 @@ pub fn looks_like_code(source: &str) -> bool {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn text_writers_never_hit_binaries() {
+        for p in ["C:/G/game.exe", "C:/G/UnityPlayer.DLL", "C:/G/lib.so", "C:/G/x.dylib", "C:/G/drv.sys"] {
+            assert!(check_not_binary(&PathBuf::from(p)).is_err(), "{p}");
+        }
+        for p in ["C:/G/lang/it.json", "C:/G/settings.ini", "C:/G/RESOURCE.CFG", "C:/G/game_messages.csv"] {
+            assert!(check_not_binary(&PathBuf::from(p)).is_ok(), "{p}");
+        }
+    }
 
     #[test]
     fn refuses_config_scripts_and_binaries() {
