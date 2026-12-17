@@ -34,8 +34,8 @@ import { GspackExportDialog, GspackImportDialog } from '@/components/gspack-dial
 import { GameMakerTranslator } from '@/components/gamemaker-translator';
 import { clientLogger } from '@/lib/client-logger';
 import { translateWithFallback, translateWithFallbackBatched, getChainFailureSince } from '@/lib/ai/ai-translate-direct';
-import { runUnityStaticTranslation } from '@/lib/string-it/unity-static';
-import { runUnrealLanguageTable } from '@/lib/string-it/unreal-language-table';
+import { unityStaticExecutor, unrealLanguageTableExecutor } from '@/lib/string-it/executors/static-tables';
+import { outcomeReason } from '@/lib/string-it/executors/types';
 import { runXUnityAiTranslation } from '@/lib/string-it/xunity-ai';
 import { ENGINE_PAGE_ROUTES, engineMatches } from '@/lib/string-it/route';
 import type { DisplayHint } from '@/lib/string-it/display-hint';
@@ -2927,9 +2927,10 @@ export default function GameDetailPage() {
         if (findMethod(translationPlanRef.current, 'unity-loc-tables')) {
           const stepLabel = `📦 ${t('stringItPlan.unityStaticStep')}`;
           setAutoTranslateSteps([{ label: stepLabel, status: 'running' }]);
-          const outcome = await runUnityStaticTranslation({
+          const outcome = await unityStaticExecutor.run({
             gamePath: game.installPath,
             targetLang: tgt,
+            backend: 'cloud',
             translate: async (texts, source) => {
               const res = await translateWithFallbackBatched(
                 { texts, targetLanguage: tgt, sourceLanguage: source, gameId: game.id || game.appid?.toString() || gameId },
@@ -2939,15 +2940,15 @@ export default function GameDetailPage() {
                   detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(done)).replace('{total}', String(total)),
                 }]),
               );
-              return res.success ? res.translations : texts.map(() => null);
+              return { translations: res.success ? res.translations : texts.map(() => null), provider: res.provider };
             },
-            onPhase: phase => {
-              if (phase === 'writing') {
+            onProgress: p => {
+              if (p.phase === 'writing') {
                 setAutoTranslateSteps([{ label: stepLabel, status: 'running', detail: t('stringItPlan.unityStaticWriting') }]);
               }
             },
           });
-          if (outcome.status === 'done') {
+          if (outcome.kind === 'written' && outcome.report) {
             const done = t('stringItPlan.unityStaticDone').replace('{language}', outcome.report.select_language);
             const detail = t('stringItPlan.unityStaticDetail')
               .replace('{strings}', String(outcome.report.strings_replaced))
@@ -2956,15 +2957,15 @@ export default function GameDetailPage() {
             setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: `${done} ${detail}` }]);
             runToast.success(done, { description: detail, duration: 20000 });
             recordDisplayHint({ kind: 'select-language', language: outcome.report.select_language });
-            recordRunCounts(outcome.total, outcome.translated);
+            recordRunCounts(outcome.extracted, outcome.written, outcome.model);
             void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), `${done} ${detail}`);
             setAutoTranslateBusy(false);
             setAutoTranslateProgress('');
             autoTranslateRunningRef.current = false;
             return;
           }
-          clientLogger.info(`[StringIt] metodo statico Unity ${outcome.status}: ${outcome.reason}`);
-          runToast.info(t('stringItPlan.unityStaticFallback').replace('{reason}', outcome.reason.slice(0, 160)));
+          clientLogger.info(`[StringIt] metodo statico Unity ${outcome.kind}: ${outcomeReason(outcome)}`);
+          runToast.info(t('stringItPlan.unityStaticFallback').replace('{reason}', outcomeReason(outcome).slice(0, 160)));
         }
         // Secondo passo di XUnity: se è già installato per questa lingua, i
         // testi che ha catturato giocando (tradotti da Google) si ritraducono
@@ -3128,9 +3129,10 @@ export default function GameDetailPage() {
             const tgt = targetLang || language || 'it';
             const stepLabel = `🌐 ${t('stringItPlan.ueLangTableStep')}`;
             setAutoTranslateSteps([{ label: stepLabel, status: 'running' }]);
-            const outcome = await runUnrealLanguageTable({
+            const outcome = await unrealLanguageTableExecutor.run({
               gamePath: game.installPath,
               targetLang: tgt,
+              backend: 'cloud',
               translate: async (texts, source) => {
                 const res = await translateWithFallbackBatched(
                   { texts, targetLanguage: tgt, sourceLanguage: source, gameId: game.id || game.appid?.toString() || gameId },
@@ -3140,15 +3142,15 @@ export default function GameDetailPage() {
                     detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(done)).replace('{total}', String(total)),
                   }]),
                 );
-                return res.success ? res.translations : texts.map(() => null);
+                return { translations: res.success ? res.translations : texts.map(() => null), provider: res.provider };
               },
-              onPhase: phase => {
-                if (phase === 'writing') {
+              onProgress: p => {
+                if (p.phase === 'writing') {
                   setAutoTranslateSteps([{ label: stepLabel, status: 'running', detail: t('stringItPlan.ueLangTableWriting') }]);
                 }
               },
             });
-            if (outcome.status === 'done') {
+            if (outcome.kind === 'written' && outcome.report) {
               const done = t('stringItPlan.ueLangTableDone').replace('{language}', outcome.report.select_language);
               const detail = t('stringItPlan.ueLangTableDetail')
                 .replace('{strings}', String(outcome.report.strings_replaced))
@@ -3156,12 +3158,12 @@ export default function GameDetailPage() {
               setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: `${done} ${detail}` }]);
               runToast.success(done, { description: detail, duration: 20000 });
               recordDisplayHint({ kind: 'select-language', language: outcome.report.select_language });
-              recordRunCounts(outcome.total, outcome.translated);
+              recordRunCounts(outcome.extracted, outcome.written, outcome.model);
               void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), `${done} ${detail}`);
               return;
             }
-            clientLogger.info(`[StringIt] tabella delle lingue Unreal ${outcome.status}: ${outcome.reason}`);
-            runToast.info(t('stringItPlan.ueLangTableFallback').replace('{reason}', outcome.reason.slice(0, 160)));
+            clientLogger.info(`[StringIt] tabella delle lingue Unreal ${outcome.kind}: ${outcomeReason(outcome)}`);
+            runToast.info(t('stringItPlan.ueLangTableFallback').replace('{reason}', outcomeReason(outcome).slice(0, 160)));
             setAutoTranslateSteps([...ueSteps]);
           }
 
