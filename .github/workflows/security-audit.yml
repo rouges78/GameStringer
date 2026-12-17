@@ -20,6 +20,12 @@ on:
 permissions:
   contents: read
 
+# Una corsa superata da un push più nuovo sulla stessa PR si ferma (minuti,
+# vedi ci.yml). Su main, a mano e il lunedì gira sempre fino in fondo.
+concurrency:
+  group: security-audit-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   npm-audit:
     name: npm audit + SBOM
