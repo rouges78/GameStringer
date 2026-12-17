@@ -43,7 +43,7 @@ import { appendEntry, linkAction, loadLatestRunResult, loadRunResult, recordingT
 import { StringItResultPanel } from '@/components/game-detail/string-it-result-panel';
 import { projectService } from '@/lib/services/translation-projects';
 import { gamePathKey } from '@/lib/game-path';
-import { runHendrixTranslation } from '@/lib/hendrix-translate';
+import { hendrixExecutor, hendrixLanguageName } from '@/lib/string-it/executors/hendrix';
 import { runGodotTranslation } from '@/lib/godot-translate';
 import { runRenpyTranslation } from '@/lib/renpy-translate';
 import { runDanganronpaTranslation, requestDanganronpaStop } from '@/lib/danganronpa-translate';
@@ -2338,10 +2338,10 @@ export default function GameDetailPage() {
   // 95% (UI-01). Quasi tutti i rami chiudono con setAutoTranslateResult;
   // Danganronpa, Hendrix, Godot e i metodi statici Unity e Unreal (tabella
   // delle lingue) no, e chiamano recordRunCounts da sé.
-  const recordRunCounts = (extracted: number, written: number) => {
+  const recordRunCounts = (extracted: number, written: number, model?: string) => {
     if (!(extracted > 0)) return;
     setLastRun(prev => {
-      const next = { ...(prev ?? { startedAt: Date.now(), entries: [] }), counts: { extracted, written } };
+      const next = { ...(prev ?? { startedAt: Date.now(), entries: [] }), counts: { extracted, written }, ...(model ? { model } : {}) };
       if (gameId) saveRunResult(gameId, next);
       return next;
     });
@@ -2474,7 +2474,6 @@ export default function GameDetailPage() {
       const engH = currentEngine().toLowerCase();
       if (engineMatches(engH, 'hendrix')) {
         const tgt = (targetLang || language || 'it').toLowerCase();
-        const tgtName: Record<string, string> = { it: 'Italiano', en: 'English', fr: 'Français', es: 'Español', sp: 'Español', de: 'Deutsch', pt: 'Português', ja: '日本語', cn: '中文', zh: '中文', ru: 'Русский' };
         // Tracking trasversale: guardia + progress globale + tray + Progetti
         const hTracker = startHeroTracking(progress, {
           engineId: 'hendrix', engineLabel: 'Hendrix', gamePath: game.installPath,
@@ -2490,10 +2489,10 @@ export default function GameDetailPage() {
         }
         const toastId = runToast.loading(t('gameDetail.loadingHendrixExtract'));
         try {
-          const r = await runHendrixTranslation({
+          // Il lavoro lo fa l'esecutore (AR-01); qui restano tracker e messaggi.
+          const outcome = await hendrixExecutor.run({
             gamePath: game.installPath,
             targetLang: tgt,
-            targetName: tgtName[tgt] || tgt.toUpperCase(),
             gameId: game.id || (game.appid ? String(game.appid) : undefined),
             backend: hxBackendChoice,
             onProgress: (p) => {
@@ -2502,9 +2501,11 @@ export default function GameDetailPage() {
               else if (p.phase === 'enable') runToast.loading(t('gameDetail.loadingHendrixEnable'), { id: toastId });
             },
           });
-          await hTracker.done(r.translated, r.total);
-          recordRunCounts(r.total, r.translated);
-          runToast.success(`Tradotto: ${r.translated}/${r.total} stringhe in ${tgtName[tgt] || tgt}. Rilancia il gioco.`, { id: toastId });
+          if (outcome.kind === 'error') throw outcome.error;
+          if (outcome.kind === 'nothing') throw new Error(outcome.reason);
+          await hTracker.done(outcome.written, outcome.extracted);
+          recordRunCounts(outcome.extracted, outcome.written, outcome.model);
+          runToast.success(`Tradotto: ${outcome.written}/${outcome.extracted} stringhe in ${hendrixLanguageName(tgt)}. Rilancia il gioco.`, { id: toastId });
         } catch (e) {
           await hTracker.fail(e);
           runToast.error(t('gameDetail.errHendrix'), { id: toastId, description: runErrorText(e) });

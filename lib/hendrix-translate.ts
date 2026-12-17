@@ -107,7 +107,7 @@ export async function runHendrixTranslation(opts: {
   chunkSize?: number;
   backend?: TranslationBackend;
   onProgress?: (p: HendrixProgress) => void;
-}): Promise<{ applied: number; translated: number; total: number }> {
+}): Promise<{ applied: number; translated: number; total: number; model: string }> {
   const tgt = (opts.targetLang || 'it').toLowerCase();
   const name = opts.targetName || 'Italiano';
   const model = opts.model || lsGet('gs_hendrix_model') || 'gemma4:e4b';
@@ -143,6 +143,9 @@ export async function runHendrixTranslation(opts: {
 
   // Un blocco, LOCALE (Ollama) o ONLINE (catena provider): la stessa funzione
   // per la prova a secco e per il giro intero.
+  // Chi ha tradotto davvero, per il referto della corsa (AR-04): in cloud lo
+  // dice la catena dei provider, in locale è il modello Ollama.
+  let cloudProvider = '';
   const translateSlice = async (texts: string[]): Promise<string[]> => {
     if (backend === 'cloud') {
       const res = await translateWithFallbackBatched({
@@ -158,6 +161,7 @@ export async function runHendrixTranslation(opts: {
           'Do not translate, remove, reorder or alter them.',
         ].join('\n'),
       }, CHUNK);
+      if (res.provider) cloudProvider = res.provider;
       return res.translations;
     }
     const res = await invoke<{ translated: string }[]>('offline_translate_batch', {
@@ -252,5 +256,8 @@ export async function runHendrixTranslation(opts: {
   report({ phase: 'done', done, total });
   // `applied` conta le RIGHE del CSV (24.013 su Look Outside, con i doppioni);
   // `total` le frasi uniche (21.081). Il confronto giusto è `translated`/`total`.
-  return { applied: applied.applied, translated: Object.keys(translations).length, total };
+  return {
+    applied: applied.applied, translated: Object.keys(translations).length, total,
+    model: backend === 'cloud' ? `cloud:${cloudProvider || 'sconosciuto'}` : `ollama:${model}`,
+  };
 }
