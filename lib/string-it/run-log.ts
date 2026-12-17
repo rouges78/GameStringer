@@ -11,6 +11,7 @@
 
 import { invoke, isTauri } from '@/lib/tauri-api';
 import type { DisplayHint } from '@/lib/string-it/display-hint';
+import type { TranslationPlan } from '@/lib/string-it/plan';
 
 export type RunLogLevel = 'success' | 'error' | 'info' | 'warning';
 
@@ -29,9 +30,30 @@ export interface RunCounts {
   written: number;
 }
 
+/** Il piano con cui la corsa è partita: motore, fiducia e metodi in ordine. */
+export interface RunPlanSummary {
+  engine: string;
+  confidence: number;
+  /** Id dei metodi in ordine; quelli bloccati hanno ` (bloccato: motivo)`. */
+  methods: string[];
+}
+
+export function summarizePlan(plan: TranslationPlan): RunPlanSummary {
+  return {
+    engine: plan.engine,
+    confidence: plan.confidence,
+    methods: plan.methods.map(m => (m.blocked_by ? `${m.id} (bloccato: ${m.blocked_by})` : m.id)),
+  };
+}
+
 export interface RunResult {
   startedAt: number;
   entries: RunLogEntry[];
+  /** Piano letto all'avvio (AR-04): senza, il referto non dice perché ha scelto quel metodo. */
+  plan?: RunPlanSummary;
+  targetLang?: string;
+  /** Cloud o locale, come scelto per il motore. Il nome esatto del modello lo decide ogni ramo. */
+  backend?: 'cloud' | 'ollama';
   /** Come vedere la traduzione nel gioco, se avviarlo non basta. */
   display?: DisplayHint;
   /** Assente nelle corse a runtime e in quelle che non misurano (vedi threshold.ts). */

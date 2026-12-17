@@ -39,7 +39,7 @@ import { runUnrealLanguageTable } from '@/lib/string-it/unreal-language-table';
 import { runXUnityAiTranslation } from '@/lib/string-it/xunity-ai';
 import { ENGINE_PAGE_ROUTES, engineMatches } from '@/lib/string-it/route';
 import type { DisplayHint } from '@/lib/string-it/display-hint';
-import { appendEntry, linkAction, loadLatestRunResult, loadRunResult, recordingToast, saveRunResult, type RunResult } from '@/lib/string-it/run-log';
+import { appendEntry, linkAction, loadLatestRunResult, loadRunResult, recordingToast, saveRunResult, summarizePlan, type RunResult } from '@/lib/string-it/run-log';
 import { StringItResultPanel } from '@/components/game-detail/string-it-result-panel';
 import { projectService } from '@/lib/services/translation-projects';
 import { gamePathKey } from '@/lib/game-path';
@@ -50,7 +50,7 @@ import { runDanganronpaTranslation, requestDanganronpaStop } from '@/lib/danganr
 import { BackendPicker } from '@/components/translation/backend-picker';
 import { ChainPresetPicker } from '@/components/translation/chain-preset-picker';
 import { getChainPreset, setChainPreset, type ChainPreset } from '@/lib/translation/chain-presets';
-import { getTranslationBackend, setTranslationBackend, migrateLegacyBackendChoice, type TranslationBackend } from '@/lib/translation-backend';
+import { getTranslationBackend, setTranslationBackend, migrateLegacyBackendChoice, BACKEND_ENGINES, type BackendEngine, type TranslationBackend } from '@/lib/translation-backend';
 import { runRpgmakerTranslation } from '@/lib/rpgmaker-translate';
 import { startHeroTracking } from '@/lib/hero-job-tracking';
 import {
@@ -2380,6 +2380,23 @@ export default function GameDetailPage() {
       } catch (e: unknown) {
         clientLogger.warn('[StringIt] piano non disponibile:', String(e));
       }
+    }
+
+    // Piano, lingua e scelta cloud/locale restano nel referto su disco (AR-04).
+    {
+      const plan = translationPlanRef.current;
+      const eng = currentEngine().toLowerCase();
+      const be = BACKEND_ENGINES.find(b => engineMatches(eng, b)) as BackendEngine | undefined;
+      setLastRun(prev => {
+        const next: RunResult = {
+          ...(prev ?? { startedAt: Date.now(), entries: [] }),
+          ...(plan ? { plan: summarizePlan(plan) } : {}),
+          targetLang: (targetLang || language || 'it').toLowerCase(),
+          ...(be ? { backend: getTranslationBackend(be) } : {}),
+        };
+        if (gameId) saveRunResult(gameId, next);
+        return next;
+      });
     }
 
     // ── Danganronpa DR1 (Spike Chunsoft, WAD AGAR) ──

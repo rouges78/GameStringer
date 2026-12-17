@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-18T18:00">
+<meta name="tt-rev" content="2026-12-18T19:30">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,7 +256,7 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-18 18:00",
+  "updated": "2026-12-18 19:30",
   "base": "branch bench-snapshot-threshold · e6f41351",
   "bench": { "passing": 3, "target": 20, "of": 25, "engines": 3, "enginesTarget": 8, "rows": 17, "games": 16 },
   "sections": [
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-18", "text": "AR-04: il referto della corsa su disco ora dice con quale piano è partita (motore, fiducia, metodi in ordine, quelli bloccati col motivo), per quale lingua e se il motore usava il cloud o il modello locale. Mancano il nome esatto del modello (dipende da AR-01) e l'impronta della cartella prima della corsa." },
     { "date": "2026-12-18", "text": "AR-06: Tyrano non sostituisce più dentro i tag (es. `[link target=*Yes]` restava rotto se la scelta era «Yes») e abbina i `.ks` per percorso; la lingua e i nomi dei file che arrivano dalla UI non possono più contenere separatori o `..` (Unreal locres, Ren'Py). 1.734 test Rust." },
     { "date": "2026-12-18", "text": "AR-06: mappati gli scrittori di ogni metodo di String it. Il rischio più serio era RPG Maker MV/MZ: sceglieva i campi per sottostringa (nomi di file grafici e musiche come testo), prendeva script e comandi dei plugin dagli eventi e scriveva ogni copia del valore nel file. Ora estrazione e scrittura usano la stessa regola, per nome esatto e solo sui comandi di testo. I comandi di testo del frontend non scrivono più dentro eseguibili e librerie. 1.731 test Rust; nessuna corsa vera su un gioco MV/MZ." },
     { "date": "2026-12-18", "text": "Protezione: nel codice pubblico nessun segreto vero (solo la chiave anon di Supabase, pubblica per natura). Sul database invece la tabella user_profiles faceva leggere a chiunque le email (tutte finte gs_<id>@gamestringer.local), e da quell'id si ricava la password vecchia della community: migrazione applicata, email svuotate e un trigger le tiene vuote; la presenza si scrive solo per sé. Dati utenti letti solo come conteggi. Non sappiamo se la falla sia stata usata (servirebbero i log degli accessi)." },
@@ -392,7 +393,7 @@ footer .led.on{background:var(--success)}
       "problem": "Il registro della corsa vive in `localStorage` (`gs.stringit.lastRun.*`, al massimo 40 righe). Su DELTARUNE il conteggio per causa è stato cancellato dal ripristino prima che qualcuno lo leggesse.",
       "solution": "Un comando Rust `save_run_report` scrive `%LOCALAPPDATA%\\GameStringer\\runs\\<gioco>\\<ISO>.json` (accanto alle sessioni spostate da 920d3317) con piano, modello, conteggi per causa, durate e hash della foto. `string_it_restore.rs` non lo tocca mai; il pannello legge l'ultimo.",
       "files": ["src-tauri/src/commands/run_report.rs", "lib/string-it/run-log.ts", "components/game-detail-client.tsx"],
-      "notes": "Fatto il 2026-12-17: `save_run_report` / `load_last_run_report` in `run_report.rs` (scrittura atomica, ultimi 20 per gioco, chiave ripulita); ogni `saveRunResult` scrive anche su disco e la scheda legge il referto più recente. Test: 3 Rust, 3 Vitest. Non ancora provato nell'app su una corsa vera. Il referto oggi contiene solo le righe del pannello: piano, modello e conteggi per causa arrivano con UI-01. 18/12: riaperta (revisione Codex): il referto non ha ancora piano, modello e hash della foto iniziale.",
+      "notes": "Fatto il 2026-12-17: `save_run_report` / `load_last_run_report` in `run_report.rs` (scrittura atomica, ultimi 20 per gioco, chiave ripulita); ogni `saveRunResult` scrive anche su disco e la scheda legge il referto più recente. Test: 3 Rust, 3 Vitest. Non ancora provato nell'app su una corsa vera. Il referto oggi contiene solo le righe del pannello: piano, modello e conteggi per causa arrivano con UI-01. 18/12: riaperta (revisione Codex): il referto non ha ancora piano, modello e hash della foto iniziale. 18/12 sera: il referto registra all'avvio il piano (motore, fiducia, metodi in ordine con i bloccati), la lingua e la scelta cloud/locale del motore (`summarizePlan`, test Vitest). Restano: il nome esatto del modello, che ogni ramo sceglie da sé (arriva con AR-01), e l'impronta della foto iniziale, perché String it oggi non fotografa la cartella (lo fa solo `bench-snapshot.js`, a mano).",
       "impact": "Alto", "effort": "S", "priority": "P0", "status": "In corso", "freeze": "dentro"
     },
     {
