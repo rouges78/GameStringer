@@ -340,7 +340,7 @@ async function _runAutoSync(): Promise<string | null> {
     const { data: su, error: suErr } = await supabase.auth.signUp({
       email: gs.email!,
       password,
-      options: { data: { username: gs.name || gs.id, avatar_url: gs.image || '', gs_id: gs.id }, emailRedirectTo: undefined },
+      options: { data: { username: gs.name || `gs_${gs.id.substring(0, 8)}`, avatar_url: gs.image || '', gs_id: gs.id }, emailRedirectTo: undefined },
     });
     if (suErr) {
       const suStatus = (suErr as { status?: number }).status;
