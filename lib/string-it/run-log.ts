@@ -54,6 +54,8 @@ export interface RunResult {
   targetLang?: string;
   /** Cloud o locale, come scelto per il motore. Il nome esatto del modello lo decide ogni ramo. */
   backend?: 'cloud' | 'ollama';
+  /** Chi ha tradotto davvero (es. "ollama:gemma4:e4b", "cloud:gemini"), dai rami passati agli esecutori (AR-01). */
+  model?: string;
   /** Come vedere la traduzione nel gioco, se avviarlo non basta. */
   display?: DisplayHint;
   /** Assente nelle corse a runtime e in quelle che non misurano (vedi threshold.ts). */

@@ -34,8 +34,8 @@ import { GspackExportDialog, GspackImportDialog } from '@/components/gspack-dial
 import { GameMakerTranslator } from '@/components/gamemaker-translator';
 import { clientLogger } from '@/lib/client-logger';
 import { translateWithFallback, translateWithFallbackBatched, getChainFailureSince } from '@/lib/ai/ai-translate-direct';
-import { runUnityStaticTranslation } from '@/lib/string-it/unity-static';
-import { runUnrealLanguageTable } from '@/lib/string-it/unreal-language-table';
+import { unityStaticExecutor, unrealLanguageTableExecutor } from '@/lib/string-it/executors/static-tables';
+import { outcomeReason } from '@/lib/string-it/executors/types';
 import { runXUnityAiTranslation } from '@/lib/string-it/xunity-ai';
 import { ENGINE_PAGE_ROUTES, engineMatches } from '@/lib/string-it/route';
 import type { DisplayHint } from '@/lib/string-it/display-hint';
@@ -43,7 +43,7 @@ import { appendEntry, linkAction, loadLatestRunResult, loadRunResult, recordingT
 import { StringItResultPanel } from '@/components/game-detail/string-it-result-panel';
 import { projectService } from '@/lib/services/translation-projects';
 import { gamePathKey } from '@/lib/game-path';
-import { runHendrixTranslation } from '@/lib/hendrix-translate';
+import { hendrixExecutor, hendrixLanguageName } from '@/lib/string-it/executors/hendrix';
 import { runGodotTranslation } from '@/lib/godot-translate';
 import { runRenpyTranslation } from '@/lib/renpy-translate';
 import { runDanganronpaTranslation, requestDanganronpaStop } from '@/lib/danganronpa-translate';
@@ -2338,10 +2338,10 @@ export default function GameDetailPage() {
   // 95% (UI-01). Quasi tutti i rami chiudono con setAutoTranslateResult;
   // Danganronpa, Hendrix, Godot e i metodi statici Unity e Unreal (tabella
   // delle lingue) no, e chiamano recordRunCounts da sé.
-  const recordRunCounts = (extracted: number, written: number) => {
+  const recordRunCounts = (extracted: number, written: number, model?: string) => {
     if (!(extracted > 0)) return;
     setLastRun(prev => {
-      const next = { ...(prev ?? { startedAt: Date.now(), entries: [] }), counts: { extracted, written } };
+      const next = { ...(prev ?? { startedAt: Date.now(), entries: [] }), counts: { extracted, written }, ...(model ? { model } : {}) };
       if (gameId) saveRunResult(gameId, next);
       return next;
     });
@@ -2474,7 +2474,6 @@ export default function GameDetailPage() {
       const engH = currentEngine().toLowerCase();
       if (engineMatches(engH, 'hendrix')) {
         const tgt = (targetLang || language || 'it').toLowerCase();
-        const tgtName: Record<string, string> = { it: 'Italiano', en: 'English', fr: 'Français', es: 'Español', sp: 'Español', de: 'Deutsch', pt: 'Português', ja: '日本語', cn: '中文', zh: '中文', ru: 'Русский' };
         // Tracking trasversale: guardia + progress globale + tray + Progetti
         const hTracker = startHeroTracking(progress, {
           engineId: 'hendrix', engineLabel: 'Hendrix', gamePath: game.installPath,
@@ -2490,10 +2489,10 @@ export default function GameDetailPage() {
         }
         const toastId = runToast.loading(t('gameDetail.loadingHendrixExtract'));
         try {
-          const r = await runHendrixTranslation({
+          // Il lavoro lo fa l'esecutore (AR-01); qui restano tracker e messaggi.
+          const outcome = await hendrixExecutor.run({
             gamePath: game.installPath,
             targetLang: tgt,
-            targetName: tgtName[tgt] || tgt.toUpperCase(),
             gameId: game.id || (game.appid ? String(game.appid) : undefined),
             backend: hxBackendChoice,
             onProgress: (p) => {
@@ -2502,9 +2501,11 @@ export default function GameDetailPage() {
               else if (p.phase === 'enable') runToast.loading(t('gameDetail.loadingHendrixEnable'), { id: toastId });
             },
           });
-          await hTracker.done(r.translated, r.total);
-          recordRunCounts(r.total, r.translated);
-          runToast.success(`Tradotto: ${r.translated}/${r.total} stringhe in ${tgtName[tgt] || tgt}. Rilancia il gioco.`, { id: toastId });
+          if (outcome.kind === 'error') throw outcome.error;
+          if (outcome.kind === 'nothing') throw new Error(outcome.reason);
+          await hTracker.done(outcome.written, outcome.extracted);
+          recordRunCounts(outcome.extracted, outcome.written, outcome.model);
+          runToast.success(`Tradotto: ${outcome.written}/${outcome.extracted} stringhe in ${hendrixLanguageName(tgt)}. Rilancia il gioco.`, { id: toastId });
         } catch (e) {
           await hTracker.fail(e);
           runToast.error(t('gameDetail.errHendrix'), { id: toastId, description: runErrorText(e) });
@@ -2926,9 +2927,10 @@ export default function GameDetailPage() {
         if (findMethod(translationPlanRef.current, 'unity-loc-tables')) {
           const stepLabel = `📦 ${t('stringItPlan.unityStaticStep')}`;
           setAutoTranslateSteps([{ label: stepLabel, status: 'running' }]);
-          const outcome = await runUnityStaticTranslation({
+          const outcome = await unityStaticExecutor.run({
             gamePath: game.installPath,
             targetLang: tgt,
+            backend: 'cloud',
             translate: async (texts, source) => {
               const res = await translateWithFallbackBatched(
                 { texts, targetLanguage: tgt, sourceLanguage: source, gameId: game.id || game.appid?.toString() || gameId },
@@ -2938,15 +2940,15 @@ export default function GameDetailPage() {
                   detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(done)).replace('{total}', String(total)),
                 }]),
               );
-              return res.success ? res.translations : texts.map(() => null);
+              return { translations: res.success ? res.translations : texts.map(() => null), provider: res.provider };
             },
-            onPhase: phase => {
-              if (phase === 'writing') {
+            onProgress: p => {
+              if (p.phase === 'writing') {
                 setAutoTranslateSteps([{ label: stepLabel, status: 'running', detail: t('stringItPlan.unityStaticWriting') }]);
               }
             },
           });
-          if (outcome.status === 'done') {
+          if (outcome.kind === 'written' && outcome.report) {
             const done = t('stringItPlan.unityStaticDone').replace('{language}', outcome.report.select_language);
             const detail = t('stringItPlan.unityStaticDetail')
               .replace('{strings}', String(outcome.report.strings_replaced))
@@ -2955,15 +2957,15 @@ export default function GameDetailPage() {
             setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: `${done} ${detail}` }]);
             runToast.success(done, { description: detail, duration: 20000 });
             recordDisplayHint({ kind: 'select-language', language: outcome.report.select_language });
-            recordRunCounts(outcome.total, outcome.translated);
+            recordRunCounts(outcome.extracted, outcome.written, outcome.model);
             void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), `${done} ${detail}`);
             setAutoTranslateBusy(false);
             setAutoTranslateProgress('');
             autoTranslateRunningRef.current = false;
             return;
           }
-          clientLogger.info(`[StringIt] metodo statico Unity ${outcome.status}: ${outcome.reason}`);
-          runToast.info(t('stringItPlan.unityStaticFallback').replace('{reason}', outcome.reason.slice(0, 160)));
+          clientLogger.info(`[StringIt] metodo statico Unity ${outcome.kind}: ${outcomeReason(outcome)}`);
+          runToast.info(t('stringItPlan.unityStaticFallback').replace('{reason}', outcomeReason(outcome).slice(0, 160)));
         }
         // Secondo passo di XUnity: se è già installato per questa lingua, i
         // testi che ha catturato giocando (tradotti da Google) si ritraducono
@@ -3127,9 +3129,10 @@ export default function GameDetailPage() {
             const tgt = targetLang || language || 'it';
             const stepLabel = `🌐 ${t('stringItPlan.ueLangTableStep')}`;
             setAutoTranslateSteps([{ label: stepLabel, status: 'running' }]);
-            const outcome = await runUnrealLanguageTable({
+            const outcome = await unrealLanguageTableExecutor.run({
               gamePath: game.installPath,
               targetLang: tgt,
+              backend: 'cloud',
               translate: async (texts, source) => {
                 const res = await translateWithFallbackBatched(
                   { texts, targetLanguage: tgt, sourceLanguage: source, gameId: game.id || game.appid?.toString() || gameId },
@@ -3139,15 +3142,15 @@ export default function GameDetailPage() {
                     detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(done)).replace('{total}', String(total)),
                   }]),
                 );
-                return res.success ? res.translations : texts.map(() => null);
+                return { translations: res.success ? res.translations : texts.map(() => null), provider: res.provider };
               },
-              onPhase: phase => {
-                if (phase === 'writing') {
+              onProgress: p => {
+                if (p.phase === 'writing') {
                   setAutoTranslateSteps([{ label: stepLabel, status: 'running', detail: t('stringItPlan.ueLangTableWriting') }]);
                 }
               },
             });
-            if (outcome.status === 'done') {
+            if (outcome.kind === 'written' && outcome.report) {
               const done = t('stringItPlan.ueLangTableDone').replace('{language}', outcome.report.select_language);
               const detail = t('stringItPlan.ueLangTableDetail')
                 .replace('{strings}', String(outcome.report.strings_replaced))
@@ -3155,12 +3158,12 @@ export default function GameDetailPage() {
               setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: `${done} ${detail}` }]);
               runToast.success(done, { description: detail, duration: 20000 });
               recordDisplayHint({ kind: 'select-language', language: outcome.report.select_language });
-              recordRunCounts(outcome.total, outcome.translated);
+              recordRunCounts(outcome.extracted, outcome.written, outcome.model);
               void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), `${done} ${detail}`);
               return;
             }
-            clientLogger.info(`[StringIt] tabella delle lingue Unreal ${outcome.status}: ${outcome.reason}`);
-            runToast.info(t('stringItPlan.ueLangTableFallback').replace('{reason}', outcome.reason.slice(0, 160)));
+            clientLogger.info(`[StringIt] tabella delle lingue Unreal ${outcome.kind}: ${outcomeReason(outcome)}`);
+            runToast.info(t('stringItPlan.ueLangTableFallback').replace('{reason}', outcomeReason(outcome).slice(0, 160)));
             setAutoTranslateSteps([...ueSteps]);
           }
 
