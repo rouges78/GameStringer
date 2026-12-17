@@ -21,6 +21,9 @@ export interface OcrOverlayText {
   y: number;
   width: number;
   height: number;
+  /** Larghezza/altezza dell'immagine catturata, nelle stesse unità di x/y. */
+  frameWidth?: number;
+  frameHeight?: number;
 }
 
 /** Evento con i testi da mostrare (payload: `OcrOverlayText[]`). */
@@ -52,6 +55,8 @@ export interface BackendDetectedText {
   y?: number;
   width?: number;
   height?: number;
+  frame_width?: number;
+  frame_height?: number;
 }
 
 /**
@@ -69,6 +74,8 @@ export function toOverlayTexts(texts: BackendDetectedText[]): OcrOverlayText[] {
       y: t.y ?? 0,
       width: t.width ?? 0,
       height: t.height ?? 0,
+      frameWidth: t.frame_width ?? 0,
+      frameHeight: t.frame_height ?? 0,
     }));
 }
 
@@ -77,7 +84,22 @@ export function toOverlayTexts(texts: BackendDetectedText[]): OcrOverlayText[] {
  * OCR); la finestra overlay misura in pixel CSS. Con lo schermo scalato al
  * 125% o 150% senza questa divisione i testi finiscono spostati e più grandi.
  */
-export function toCssBox(text: OcrOverlayText, devicePixelRatio: number) {
+export function toCssBox(
+  text: OcrOverlayText,
+  devicePixelRatio: number,
+  viewport?: { width: number; height: number },
+) {
+  // L'overlay copre esattamente l'area catturata: se si conosce la dimensione
+  // dell'immagine, la scala è il rapporto fra le due, qualunque sia la scala di
+  // Windows. Su DREAD FLATS (DPI-unaware, schermo al 150%) dividere per il
+  // devicePixelRatio spostava i testi a 2/3 della loro posizione.
+  const fw = text.frameWidth ?? 0;
+  const fh = text.frameHeight ?? 0;
+  if (viewport && fw > 0 && fh > 0 && viewport.width > 0 && viewport.height > 0) {
+    const sx = viewport.width / fw;
+    const sy = viewport.height / fh;
+    return { left: text.x * sx, top: text.y * sy, width: text.width * sx, height: text.height * sy };
+  }
   const dpr = devicePixelRatio > 0 ? devicePixelRatio : 1;
   return {
     left: text.x / dpr,
@@ -85,4 +107,18 @@ export function toCssBox(text: OcrOverlayText, devicePixelRatio: number) {
     width: text.width / dpr,
     height: text.height / dpr,
   };
+}
+
+/**
+ * Vero se il testo è fatto solo di parole del nome del gioco: è il logo o il
+ * titolo, e non si traduce. Su DREAD FLATS l'OCR legge il logo come due righe,
+ * «DREAD» e «FLATS», e la seconda diventava «Dorso dei bicipiti».
+ */
+export function isGameTitleText(text: string, gameName: string | null | undefined): boolean {
+  if (!gameName) return false;
+  // Solo lettere, senza spazi: i loghi hanno le lettere distanziate e l'OCR
+  // legge «F LATS». Sotto le 4 lettere un pezzo del titolo è troppo generico.
+  const letters = (s: string) => (s.toLowerCase().match(/\p{L}+/gu) ?? []).join('');
+  const t = letters(text);
+  return t.length >= 4 && letters(gameName).includes(t);
 }

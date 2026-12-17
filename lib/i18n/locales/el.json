@@ -727,6 +727,9 @@
     "errNoLocStrings": "Δεν βρέθηκαν συμβολοσειρές localization. Βεβαιώσου ότι το παιχνίδι έχει αρχεία .locres ή .pak.",
     "loadingHendrixExtract": "Hendrix: εξαγωγή συμβολοσειρών...",
     "loadingHendrixApply": "Hendrix: εφαρμογή της στήλης γλώσσας...",
+    "loadingGodotRead": "Godot: ανάγνωση κειμένων από το .pck...",
+    "loadingGodotApply": "Godot: εγγραφή στο .pck...",
+    "godotFailed": "Godot: η μετάφραση απέτυχε",
     "loadingHendrixEnable": "Hendrix: ενεργοποίηση plugin και γλώσσας...",
     "errHendrix": "Hendrix: σφάλμα (τρέχει το Ollama;)",
     "errRenpy": "Ren'Py: σφάλμα (τρέχει το Ollama;)",
@@ -739,12 +742,7 @@
     "play": "Παίξε",
     "video": "Βίντεο",
     "translateIn": "Μετάφραση σε",
-    "predictiveAnalysis": "Προγνωστική Ανάλυση",
-    "predictionTool": "Εργαλείο πρόβλεψης (P.T.)",
-    "recommended": "Συνιστάται:",
-    "ptDesc": "Το P.T. αναλύει τη δομή του παιχνιδιού και προτείνει τη βέλτιστη διαμόρφωση για τη μετάφραση.",
     "translateAnyway": "Μετάφραση ούτως ή άλλως",
-    "runPtFirst": "Εκτέλεσε πρώτα το P.T.",
     "openMetacritic": "Άνοιγμα στο Metacritic",
     "legalGateTitle": "Έχεις νόμιμο αντίγραφο;",
     "legalGateBody": "Το GameStringer εφαρμόζει patch μόνο σε παιχνίδια που κατέχεις νόμιμα. Επιβεβαιώνοντας, δηλώνεις ότι έχεις νόμιμο αντίγραφο αυτού του παιχνιδιού.",
@@ -6317,10 +6315,16 @@
     "unityStaticDetail": "{strings} συμβολοσειρές σε {files} αρχεία, {skipped} εγγραφές αμετάβλητες",
     "unityStaticFallback": "Τα αρχεία του παιχνιδιού δεν μεταφράζονται απευθείας ({reason}). Συνέχεια με XUnity.",
     "unityStaticHint": "Βρέθηκαν πίνακες τοπικοποίησης: τα κείμενα γράφονται στα αρχεία του παιχνιδιού. XUnity μόνο αν δεν αρκεί.",
+    "ueLangTableStep": "Κείμενα στον πίνακα γλωσσών του παιχνιδιού",
+    "ueLangTableWriting": "Γράφω το patch _P (τα αρχεία του παιχνιδιού δεν αλλάζουν)",
+    "ueLangTableDone": "Μεταφράστηκε. Στο παιχνίδι κράτα τη γλώσσα «{language}».",
+    "ueLangTableDetail": "{strings} κείμενα σε {tables} πίνακες",
+    "ueLangTableFallback": "Δεν υπάρχει χρήσιμος πίνακας γλωσσών ({reason}). Δοκιμάζω το επόμενο βήμα.",
     "alreadyHasLanguage": "Το παιχνίδι έχει ήδη {lang} στις γλώσσες του: επιλέξτε τη στις ρυθμίσεις του παιχνιδιού. Δεν υπάρχει τίποτα για μετάφραση.",
     "xunityAiStep": "Κείμενα που κατέγραψε το XUnity, επαναμεταφρασμένα με το AI σου",
     "xunityAiDone": "{changed} κείμενα επαναμεταφράστηκαν με το AI σου. Επανεκκίνησε το παιχνίδι για να τα δεις.",
     "xunityAiFailedPart": "{failed} μη μεταφρασμένα κείμενα μένουν όπως τα είχε μεταφράσει το XUnity.",
+    "xunityAiStopped": "Οι μεταφραστές δεν απαντούν εδώ και λίγα λεπτά, οπότε το βήμα σταμάτησε. Η δουλειά έχει αποθηκευτεί: πάτησε ξανά String it για να συνεχίσεις από εδώ.",
     "xunityAiNoCaptures": "Το XUnity είναι εγκατεστημένο αλλά δεν έχει καταγράψει ακόμη κείμενα. Ξεκίνησε το παιχνίδι, παίξε λίγο, κλείσ' το και πάτησε ξανά String it.",
     "xunityAiFailed": "Το AI σου δεν μετέφρασε τα καταγεγραμμένα κείμενα ({reason}). Το παιχνίδι μένει όπως ήταν.",
     "xunityAiNext": "Αφού παίξεις λίγο, κλείσε το παιχνίδι και πάτησε ξανά String it: τα καταγεγραμμένα κείμενα θα επαναμεταφραστούν με το AI σου.",
@@ -6343,6 +6347,7 @@
       "unity-loc-tables": "Πίνακες τοπικοποίησης ({count})",
       "unity-xunity": "XUnity (ενώ παίζετε)",
       "unreal-locres": "Pak τοπικοποίησης",
+      "unreal-language-table": "Πίνακας γλωσσών",
       "rpgmaker-json": "Δεδομένα JSON",
       "generic-workflow": "Αρχεία κειμένου του παιχνιδιού",
       "godot-pck": "Godot Translator",
@@ -6352,7 +6357,14 @@
       "telltale": "Telltale Patcher",
       "runtime-hook": "Σύνδεση κατά την εκτέλεση",
       "ocr-overlay": "OCR οθόνης"
-    }
+    },
+    "skippedNoGameLocres": "Παραλείφθηκε: το παιχνίδι δεν έχει δικά του .locres, μόνο της μηχανής και των plugin",
+    "skippedNoRpySources": "Παραλείφθηκε: μόνο μεταγλωττισμένα σενάρια (.rpyc), κανένα .rpy για εξαγωγή",
+    "skippedNoDataWin": "Παραλείφθηκε: δεν υπάρχει data.win, τα δεδομένα είναι μέσα στο εκτελέσιμο",
+    "skippedNoText": "Παραλείφθηκε: η μέθοδος δεν θα έβρισκε κείμενο του παιχνιδιού",
+    "skippedNoKsScripts": "Παραλείφθηκε: δεν υπάρχουν σενάρια .ks, δεν είναι παιχνίδι TyranoScript",
+    "skippedNoMessagesCsv": "Παραλείφθηκε: λείπει το game_messages.csv",
+    "skippedNoVisFile": "Παραλείφθηκε: λείπει το αρχείο .vis του παιχνιδιού"
   },
   "stringItResult": {
     "title": "Τελευταία εκτέλεση String it",
@@ -6363,7 +6375,20 @@
     "restoreError": "{method}: η επαναφορά απέτυχε",
     "restoreNothing": "Δεν υπάρχουν αλλαγές του GameStringer για αναίρεση σε αυτόν τον φάκελο.",
     "showAll": "Εμφάνιση όλων ({n})",
-    "showLess": "Λιγότερα"
+    "showLess": "Λιγότερα",
+    "howToSeeTitle": "Πώς να το δεις στο παιχνίδι",
+    "howToSeeSelect": "Στο μενού γλωσσών του παιχνιδιού διάλεξε «{language}»: τώρα δείχνει τη μετάφραση.",
+    "howToSeeSlot": "Η μετάφραση βρίσκεται στη γλώσσα «{language}» του παιχνιδιού. Αν το παιχνίδι έχει επιλογή γλώσσας, διάλεξέ την εκεί· αλλιώς την παίρνει από τη γλώσσα των Windows.",
+    "verifySteam": "Επαλήθευση με το Steam",
+    "verifyStarted": "Το Steam ελέγχει ξανά τα αρχεία του παιχνιδιού…",
+    "verifyDone": "Το Steam επαλήθευσε τα αρχεία: {result}.",
+    "verifyFailed": "Το Steam ολοκλήρωσε τον έλεγχο με πρόβλημα: {result}.",
+    "verifyFixes": "Το Steam διόρθωσε {n} αρχεία:",
+    "verifyTimeout": "Το Steam δεν ολοκλήρωσε τον έλεγχο σε 15 λεπτά. Είναι ανοιχτό; Δες στο Steam: Ιδιότητες → Εγκατεστημένα αρχεία.",
+    "fontFolded": "Οι γραμματοσειρές του παιχνιδιού δεν έχουν τονισμένα γράμματα: σε {n} γραμμές γράφονται a' e' i' o' u'.",
+    "thresholdLabel": "Όριο «αντέχει» (95%)",
+    "thresholdHolds": "Γράφτηκαν {written}/{extracted} · {pct}% · πάνω από το όριο 95%",
+    "thresholdShort": "Γράφτηκαν {written}/{extracted} · {pct}% · κάτω από το όριο 95%"
   },
   "homeGames": {
     "title": "Εγκατεστημένα παιχνίδια",
@@ -6373,5 +6398,10 @@
     "connectStores": "Σύνδεση καταστημάτων",
     "more": "Άλλα {n} στη βιβλιοθήκη",
     "attractCaption": "Παράδειγμα: το String it σε δράση"
+  },
+  "stringItPreflight": {
+    "translatorFailed": "Δοκιμή σε {tried} γραμμές: ο μεταφραστής δεν απάντησε. Κανένα αρχείο του παιχνιδιού δεν άλλαξε.",
+    "unchanged": "Δοκιμή σε {tried} γραμμές: ο μεταφραστής επέστρεψε το κείμενο αμετάβλητο ({accepted} μεταφρασμένες). Ίσως η γλώσσα προέλευσης είναι λάθος. Κανένα αρχείο του παιχνιδιού δεν άλλαξε.",
+    "rejected": "Δοκιμή σε {tried} γραμμές: μόνο {accepted} έγιναν δεκτές, οι άλλες είχαν χαλασμένους κωδικούς ή placeholders. Κανένα αρχείο του παιχνιδιού δεν άλλαξε."
   }
 }

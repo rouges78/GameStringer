@@ -622,7 +622,7 @@ ${t.support}
   git push origin v${this.currentVersion}
   
   # Crea release su GitHub (richiede gh CLI)
-  gh release create v${this.currentVersion} --title "v${this.currentVersion}" --notes-file RELEASE_NOTES_v${this.currentVersion}.md
+  gh release create v${this.currentVersion} --repo rouges78/GameStringer-releases --title "v${this.currentVersion}" --notes-file RELEASE_NOTES_v${this.currentVersion}.md
 `);
     }
   }
@@ -733,7 +733,7 @@ ${t.support}
 
     // Verifica se release esiste già
     try {
-      execSync(`${this.ghPath} release view ${tagName}`, { encoding: 'utf8', stdio: 'pipe' });
+      execSync(`${this.ghPath} release view ${tagName} --repo rouges78/GameStringer-releases`, { encoding: 'utf8', stdio: 'pipe' });
       if (!options.force) {
         log.warning(`Release ${tagName} esiste già!`);
         log.info('Usa --force per sovrascrivere o aggiungere asset');
@@ -781,13 +781,13 @@ ${t.support}
     try {
       let releaseExists = false;
       try {
-        execSync(`${this.ghPath} release view ${tagName}`, { stdio: 'pipe' });
+        execSync(`${this.ghPath} release view ${tagName} --repo rouges78/GameStringer-releases`, { stdio: 'pipe' });
         releaseExists = true;
       } catch {}
 
       if (!releaseExists) {
         log.info('Creazione release su GitHub...');
-        const createCmd = `${this.ghPath} release create ${tagName} --title "GameStringer ${tagName}" --notes-file "${notesFile}"`;
+        const createCmd = `${this.ghPath} release create ${tagName} --repo rouges78/GameStringer-releases --title "GameStringer ${tagName}" --notes-file "${notesFile}"`;
         execSync(createCmd, { encoding: 'utf8', cwd: this.rootDir });
         log.success(`Release ${tagName} creata!`);
       }
@@ -799,7 +799,7 @@ ${t.support}
           const fileName = path.basename(asset);
           log.info(`Uploading: ${fileName}...`);
           try {
-            execSync(`${this.ghPath} release upload ${tagName} "${asset}" --clobber`, { 
+            execSync(`${this.ghPath} release upload ${tagName} "${asset}" --repo rouges78/GameStringer-releases --clobber`, { 
               encoding: 'utf8', 
               cwd: this.rootDir 
             });
@@ -814,7 +814,7 @@ ${t.support}
       }
 
       log.success(`\n🎉 Release ${tagName} pubblicata su GitHub!`);
-      log.info(`URL: https://github.com/rouges78/GameStringer/releases/tag/${tagName}`);
+      log.info(`URL: https://github.com/rouges78/GameStringer-releases/releases/tag/${tagName}`);
       return true;
 
     } catch (err) {

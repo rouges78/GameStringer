@@ -226,13 +226,15 @@ export function classifyCompatError(err: unknown): string {
   const msg = (err instanceof Error ? err.message : String(err ?? '')).toLowerCase();
   if (!msg) return 'unknown';
   if (/denuvo|vmprotect|drm|anti-?cheat|battleye|easy ?anti|vanguard/.test(msg)) return 'drm';
-  if (/no (translatable )?strings|nessuna stringa|0 strings|empty extraction/.test(msg)) return 'no_strings';
+  // «Nessuna stringa persa» (freno di renpy-translate) NON è un'estrazione vuota:
+  // il pattern elenca solo le frasi che dicono davvero «non c'è niente da tradurre».
+  if (/no (translatable )?strings|nessuna stringa (traducibile|trovata|estraibile|da tradurre)|0 strings|empty extraction/.test(msg)) return 'no_strings';
   if (/encoding|shift[-_]?jis|utf-?(8|16)|mojibake|charset/.test(msg)) return 'encoding';
   if (/permission|access is denied|accesso negato|eacces|eperm/.test(msg)) return 'permissions';
   if (/network|fetch|timeout|timed? out|econn|enotfound|socket|offline/.test(msg)) return 'network';
-  if (/rate limit|429|quota|insufficient_quota/.test(msg)) return 'rate_limit';
+  if (/rate limit|429|quota|insufficient_quota|credito/.test(msg)) return 'rate_limit';
   if (/api key|apikey|401|403|unauthorized|invalid[_ ]key/.test(msg)) return 'auth';
-  if (/ollama|lm studio|model not found|pull/.test(msg)) return 'local_model';
+  if (/ollama|lm studio|model not found|nessun modello|pull/.test(msg)) return 'local_model';
   if (/backup/.test(msg)) return 'backup';
   if (/patch|write|apply/.test(msg)) return 'patch_write';
   if (/parse|unexpected token|invalid (json|xml)|corrupt/.test(msg)) return 'parse';

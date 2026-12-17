@@ -6,7 +6,17 @@
  * ripararla; si scarta solo se nemmeno il fix ripristina i codici.
  */
 import { describe, it, expect } from 'vitest';
-import { acceptOfflineTranslation, withOriginalEdges } from '@/lib/hendrix-translate';
+import { acceptOfflineTranslation, isAssetFileName, withOriginalEdges } from '@/lib/hendrix-translate';
+
+describe('isAssetFileName', () => {
+  it('riconosce i nomi di file, che non vanno tradotti', () => {
+    expect(isAssetFileName('Titlescreen.png')).toBe(true);
+    expect(isAssetFileName(' bgm_01.ogg ')).toBe(true);
+    expect(isAssetFileName('Find the key.')).toBe(false);
+    expect(isAssetFileName('Use the couch in the living room.')).toBe(false);
+    expect(isAssetFileName('Cook \\C[3]\\V[7]\\C[0] with...?')).toBe(false);
+  });
+});
 
 describe('withOriginalEdges', () => {
   it('rimette gli spazi iniziali e finali dell\'originale', () => {
@@ -26,6 +36,8 @@ describe('acceptOfflineTranslation', () => {
   });
 
   it('scarta output vuoto o [ERRORE]', () => {
+    expect(acceptOfflineTranslation('\\C[10]Cursed Mode', '\\[\\\\C[10]\\]')).toBeNull();
+    expect(acceptOfflineTranslation('\\C[10]Cursed Mode', '\\C[10]Modalità Maledetta')).toBe('\\C[10]Modalità Maledetta');
     expect(acceptOfflineTranslation('Hello', '')).toBeNull();
     expect(acceptOfflineTranslation('Hello', '[ERRORE] timeout')).toBeNull();
   });
@@ -53,5 +65,11 @@ describe('acceptOfflineTranslation', () => {
     // codeKey ordina i token: il riordino legittimo non causa scarto.
     const r = acceptOfflineTranslation('\\N[1] found \\I[7]', '\\I[7] trovato da \\N[1]');
     expect(r).toBe('\\I[7] trovato da \\N[1]');
+  });
+
+  it('rimette le graffe originali quando il traduttore traduce il termine dentro', () => {
+    expect(acceptOfflineTranslation('Find \\C[03]{Kitchen Knife}\\C[0].', 'Trova \\C[03]{Coltello da cucina}\\C[0].'))
+      .toBe('Trova \\C[03]{Kitchen Knife}\\C[0].');
+    expect(acceptOfflineTranslation('Find {A} and {B}.', 'Trova {X}.')).toBeNull();
   });
 });

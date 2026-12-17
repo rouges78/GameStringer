@@ -25,6 +25,7 @@ const M_DANGANRONPA: &str = "danganronpa";
 const M_HENDRIX: &str = "hendrix";
 const M_GAMEMAKER: &str = "gamemaker";
 const M_WORKFLOW: &str = "generic-workflow";
+const M_GODOT_PCK: &str = "godot-pck";
 
 /// Cartella dei backup di `file_manager::save_file_with_backup`.
 const FILE_MANAGER_BACKUPS: &str = ".gamestringer_backups";
@@ -84,8 +85,17 @@ enum Op {
     DirBack { backup_dir: PathBuf, target_dir: PathBuf },
     UnityStatic,
     UnrealPaks,
+    /// godot_patcher.rs: traduzione aggiunta in coda al .pck; si rimette il vecchio
+    /// dir_offset e si tronca (nessun backup da 1,8 GB: ne basta il `.gsbak.json`).
+    GodotPck { pck: PathBuf },
     Visionaire { backup: PathBuf },
     Tyrano { backup: PathBuf },
+    /// Sposta un nostro file di lavoro FUORI dal gioco (in AppData), senza
+    /// perderlo; poi toglie la cartella `GameStringer/` se è rimasta vuota.
+    MoveOut { from: PathBuf, to: PathBuf },
+    /// Voci di primo livello che l'installatore di BepInEx + XUnity ha aggiunto
+    /// (cartelle intere comprese), dal marcatore `BepInEx/gamestringer_owned.json`.
+    RemoveOwned { paths: Vec<PathBuf> },
 }
 
 struct Item {
@@ -264,6 +274,20 @@ fn scan_tree(game_dir: &Path, scan: &mut Scan) {
 
 /// danganronpa_patcher.rs:5444 — `<wad>.wad.gsbackup` accanto al WAD, fatto
 /// una volta sola prima del rebuild; `.wad.gsnew` è il suo file temporaneo.
+/// godot_patcher.rs: `<gioco>.pck` + `<gioco>.pck.gsbak.json`.
+fn scan_godot_pck(game_dir: &Path, scan: &mut Scan) {
+    for e in fs::read_dir(game_dir).into_iter().flatten().flatten() {
+        let p = e.path();
+        let name = file_name(&p);
+        if !name.to_ascii_lowercase().ends_with(".pck") || !p.is_file() {
+            continue;
+        }
+        if game_dir.join(format!("{}.gsbak.json", name)).is_file() {
+            scan.items.push(Item { method: M_GODOT_PCK, label: name, op: Op::GodotPck { pck: p } });
+        }
+    }
+}
+
 fn scan_danganronpa(game_dir: &Path, scan: &mut Scan) {
     for e in fs::read_dir(game_dir).into_iter().flatten().flatten() {
         let p = e.path();
@@ -283,7 +307,7 @@ fn scan_danganronpa(game_dir: &Path, scan: &mut Scan) {
 }
 
 /// gamemaker_patcher.rs: `data.win.bak` (1281, anche gm_font_patcher.rs:1137),
-/// `lang/lang_ja*.json.bak` (679), `language/engLanguage.bak/` (1074),
+/// `lang/lang_*.json.bak` (679; `lang_en*` dal 16/12/2026, prima `lang_ja*`), `language/engLanguage.bak/` (1074),
 /// `<exe>.exe.bak` per YYC (1186). Stessi file di `gm_restore_backup` (1467),
 /// che però non consuma i backup e ripristina qualsiasi `.exe.bak`.
 fn scan_gamemaker(game_dir: &Path, scan: &mut Scan) {
@@ -311,7 +335,7 @@ fn scan_gamemaker(game_dir: &Path, scan: &mut Scan) {
         .map(|e| e.path())
         .filter(|p| {
             let n = file_name(p);
-            n.starts_with("lang_ja") && n.ends_with(".json.bak") && p.is_file()
+            n.starts_with("lang_") && n.ends_with(".json.bak") && p.is_file()
         })
         .collect();
     lang_baks.sort();
@@ -447,6 +471,14 @@ fn scan_xunity(game_dir: &Path, scan: &mut Scan) {
     if !bep.is_dir() {
         return;
     }
+    if let Some(paths) = xunity_owned(game_dir) {
+        scan.items.push(Item {
+            method: M_XUNITY,
+            label: "BepInEx + XUnity.AutoTranslator (installati da GameStringer)".to_string(),
+            op: Op::RemoveOwned { paths },
+        });
+        return;
+    }
     let has_xunity = bep.join("config").join("AutoTranslatorConfig.ini").is_file()
         || fs::read_dir(bep.join("plugins"))
             .into_iter()
@@ -463,6 +495,24 @@ fn scan_xunity(game_dir: &Path, scan: &mut Scan) {
                 .to_string(),
         ));
     }
+}
+
+/// Le voci del marcatore, solo nomi semplici di primo livello che esistono:
+/// niente percorsi, `..` o nomi vuoti, e la lista deve comprendere BepInEx.
+fn xunity_owned(game_dir: &Path) -> Option<Vec<PathBuf>> {
+    let text = fs::read_to_string(game_dir.join("BepInEx").join(super::unity_patcher::XUNITY_OWNED_MARKER)).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let names: Vec<String> = v.get("added")?.as_array()?.iter().filter_map(|x| x.as_str().map(String::from)).collect();
+    if !names.iter().any(|n| n == "BepInEx") {
+        return None;
+    }
+    let paths = names
+        .iter()
+        .filter(|n| !n.is_empty() && *n != "." && *n != ".." && !n.contains(['/', '\\', ':']))
+        .map(|n| game_dir.join(n))
+        .filter(|p| p.exists())
+        .collect();
+    Some(paths)
 }
 
 /// unreal_localization.rs:1396 / unreal_iostore.rs:2519 — `*_GameStringer_*_P.pak|utoc|ucas`
@@ -571,15 +621,46 @@ fn scan_workflow(game_dir: &Path, data_root: Option<&Path>, scan: &mut Scan) {
     }
 }
 
+/// `GameStringer/translation_session.json`, scritta dal flusso Unreal
+/// (`game-detail-client.tsx`, `upgradeUEWithAI`) con tutte le traduzioni.
+/// Non si cancella: è un'ora di AI. Si sposta in
+/// `%LOCALAPPDATA%/GameStringer/sessions/<cartella del gioco>/`, così il
+/// gioco torna identico (misurato su DREAD FLATS il 10/12/2026: era l'unico
+/// file rimasto dopo «Ripristina»). Il recupero dei progetti
+/// (`backfill-session-projects.ts`) ha già salvato le stringhe in AppData.
+fn scan_session(game_dir: &Path, data_root: Option<&Path>, stamp: u64, scan: &mut Scan) {
+    let from = game_dir.join("GameStringer").join("translation_session.json");
+    if !from.is_file() {
+        return;
+    }
+    let Some(root) = data_root else {
+        scan.manual.push(manual(
+            M_UNREAL,
+            "GameStringer/translation_session.json resta nel gioco: cartella dati dell'app non trovata.".to_string(),
+        ));
+        return;
+    };
+    let gname = game_dir.file_name().and_then(|n| n.to_str()).unwrap_or("game");
+    let to = root.join("sessions").join(gname).join(format!("translation_session-{}.json", stamp));
+    scan.items.push(Item {
+        method: M_UNREAL,
+        label: "GameStringer/translation_session.json (spostata nei dati dell'app)".to_string(),
+        op: Op::MoveOut { from, to },
+    });
+}
+
 fn scan(game_dir: &Path, data_root: Option<&Path>) -> Scan {
     let mut s = Scan::default();
     scan_unreal(game_dir, &mut s);
+    let stamp = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    scan_session(game_dir, data_root, stamp, &mut s);
     scan_unity_static(game_dir, &mut s);
     scan_xunity(game_dir, &mut s);
     scan_renpy(game_dir, &mut s);
     scan_tree(game_dir, &mut s); // rpgmaker, visionaire, hendrix
     scan_tyrano(game_dir, data_root, &mut s);
     scan_danganronpa(game_dir, &mut s);
+    scan_godot_pck(game_dir, &mut s);
     scan_gamemaker(game_dir, &mut s);
     scan_workflow(game_dir, data_root, &mut s);
     s
@@ -631,7 +712,27 @@ fn execute(game_dir: &Path, op: &Op) -> Result<(), String> {
             }
             fs::remove_dir_all(backup_dir).map_err(|e| format!("rimozione di {}: {}", backup_dir.display(), e))
         }
+        Op::MoveOut { from, to } => {
+            if let Some(dir) = to.parent() {
+                fs::create_dir_all(dir).map_err(|e| format!("cartella {}: {}", dir.display(), e))?;
+            }
+            // Copia + cancella, non rename: il gioco sta spesso su un altro disco.
+            fs::copy(from, to).map_err(|e| format!("copia in {}: {}", to.display(), e))?;
+            fs::remove_file(from).map_err(|e| format!("rimozione di {}: {}", from.display(), e))?;
+            if let Some(dir) = from.parent() {
+                let _ = fs::remove_dir(dir); // solo se vuota
+            }
+            Ok(())
+        }
+        Op::GodotPck { pck } => super::godot_patcher::restore_pck_tail(pck).map(|_| ()),
         Op::UnityStatic => super::unity_static::restore(game_dir).map(|_| ()),
+        Op::RemoveOwned { paths } => {
+            for p in paths {
+                let r = if p.is_dir() { fs::remove_dir_all(p) } else { fs::remove_file(p) };
+                r.map_err(|e| format!("{}: {}", p.display(), e))?;
+            }
+            Ok(())
+        }
         Op::UnrealPaks => {
             tauri::async_runtime::block_on(super::unreal_localization::remove_unreal_translation(game_path)).map(|_| ())
         }
@@ -745,6 +846,152 @@ pub async fn string_it_restore(game_path: String) -> Result<RestoreReport, Strin
         .map_err(|e| e.to_string())
 }
 
+// ── Steam come testimone (IN-03) ─────────────────────────────────────────────
+// Dopo il ripristino, «Verifica con Steam» apre steam://validate/<appid>.
+// Lo StateFlags del manifest resta 4 per tutta la verifica (misurato su Look
+// Outside, 16/12/2026): la fine si legge in logs/content_log.txt.
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SteamAppState {
+    pub app_id: String,
+    pub build_id: Option<String>,
+    pub fully_installed: bool,
+    /// Lingua con cui Steam avvia il gioco (UserConfig.language).
+    pub language: Option<String>,
+    /// Lunghezza di content_log.txt adesso: la verifica si legge da qui in poi.
+    pub log_offset: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SteamValidation {
+    pub started: bool,
+    pub finished: bool,
+    /// Testo di Steam, per esempio «No Error».
+    pub result: Option<String>,
+    /// Righe «Validation: …»: i file che Steam ha corretto.
+    pub fixes: Vec<String>,
+}
+
+/// Valori di un manifest VDF di Steam: chiave in cima o dentro un blocco
+/// (`UserConfig.language`). Basta per appmanifest_*.acf, non è un parser VDF.
+fn acf_values(text: &str) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let mut stack: Vec<String> = Vec::new();
+    let mut pending: Option<String> = None;
+    for line in text.lines() {
+        let t = line.trim();
+        if t == "{" {
+            if let Some(k) = pending.take() { stack.push(k); }
+            continue;
+        }
+        if t == "}" { stack.pop(); continue; }
+        let parts: Vec<&str> = t.split('"').collect();
+        // "key"  "value" -> ["", key, ws, value, ""]
+        match parts.len() {
+            5 => {
+                let mut path = stack.iter().skip(1).cloned().collect::<Vec<_>>();
+                path.push(parts[1].to_string());
+                out.entry(path.join(".")).or_insert_with(|| parts[3].to_string());
+            }
+            3 => pending = Some(parts[1].to_string()),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Il manifest Steam del gioco: `<lib>/steamapps/common/<dir>` ->
+/// `<lib>/steamapps/appmanifest_*.acf` con quell'installdir.
+fn steam_manifest(game_dir: &Path) -> Option<BTreeMap<String, String>> {
+    let common = game_dir.parent()?;
+    if !common.file_name()?.to_str()?.eq_ignore_ascii_case("common") { return None; }
+    let dir_name = game_dir.file_name()?.to_str()?;
+    for entry in fs::read_dir(common.parent()?).ok()?.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !(name.starts_with("appmanifest_") && name.ends_with(".acf")) { continue; }
+        let Ok(text) = fs::read_to_string(entry.path()) else { continue };
+        let v = acf_values(&text);
+        if v.get("installdir").is_some_and(|d| d.eq_ignore_ascii_case(dir_name)) { return Some(v); }
+    }
+    None
+}
+
+fn content_log(manifest: &BTreeMap<String, String>) -> Option<PathBuf> {
+    let raw = manifest.get("LauncherPath")?.replace("\\\\", "\\");
+    // Il manifest è un file del gioco: niente percorsi di rete o di dispositivo,
+    // e dev'essere uno steam.exe che esiste su questo disco.
+    let launcher = PathBuf::from(raw);
+    // Solo «C:\…»: niente UNC, \\?\ o \\.\, comunque siano scritti i separatori.
+    let on_disk = matches!(
+        launcher.components().next(),
+        Some(std::path::Component::Prefix(p)) if matches!(p.kind(), std::path::Prefix::Disk(_))
+    );
+    if !on_disk { return None; }
+    let is_steam = launcher.file_name()?.to_str()?.eq_ignore_ascii_case("steam.exe");
+    if !is_steam || !launcher.is_absolute() || !launcher.is_file() { return None; }
+    Some(launcher.parent()?.join("logs").join("content_log.txt"))
+}
+
+fn steam_state(game_dir: &Path) -> Option<SteamAppState> {
+    let m = steam_manifest(game_dir)?;
+    let log_offset = content_log(&m).and_then(|p| fs::metadata(p).ok()).map_or(0, |md| md.len());
+    Some(SteamAppState {
+        app_id: m.get("appid")?.clone(),
+        build_id: m.get("buildid").cloned(),
+        fully_installed: m.get("StateFlags").and_then(|f| f.parse::<u32>().ok()) == Some(4),
+        language: m.get("UserConfig.language").cloned(),
+        log_offset,
+    })
+}
+
+/// Legge la verifica di `app_id` nel content_log, dalle righe scritte dopo `from`.
+fn parse_validation(log: &str, app_id: &str) -> SteamValidation {
+    let mut v = SteamValidation::default();
+    let start = format!("Start validating appID {} ", app_id);
+    let finish = format!("AppID {} scheduler finished", app_id);
+    for line in log.lines() {
+        if line.contains(&start) { v = SteamValidation { started: true, ..Default::default() }; continue; }
+        if !v.started || v.finished { continue; }
+        if let Some(i) = line.find("Validation: ") {
+            v.fixes.push(line[i + "Validation: ".len()..].trim().to_string());
+        } else if line.contains(&finish) {
+            v.finished = true;
+            v.result = line.split("(result ").nth(1)
+                .and_then(|r| r.split(',').next())
+                .map(|r| r.trim_end_matches(')').trim().to_string());
+        }
+    }
+    v
+}
+
+fn steam_validation(game_dir: &Path, from: u64) -> Option<SteamValidation> {
+    use std::io::{Read, Seek, SeekFrom};
+    let m = steam_manifest(game_dir)?;
+    let mut f = fs::File::open(content_log(&m)?).ok()?;
+    let len = f.metadata().ok()?.len();
+    f.seek(SeekFrom::Start(from.min(len))).ok()?;
+    let mut buf = Vec::new();
+    f.read_to_end(&mut buf).ok()?;
+    Some(parse_validation(&String::from_utf8_lossy(&buf), m.get("appid")?))
+}
+
+/// Il gioco è di Steam? Con quale appid, build e lingua. `None` se non lo è.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn string_it_steam_state(game_path: String) -> Result<Option<SteamAppState>, String> {
+    let dir = game_dir_checked(&game_path)?;
+    tauri::async_runtime::spawn_blocking(move || steam_state(&dir)).await.map_err(|e| e.to_string())
+}
+
+/// Com'è andata la verifica di Steam iniziata dopo `log_offset`.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn string_it_steam_validation(game_path: String, log_offset: u64) -> Result<Option<SteamValidation>, String> {
+    let dir = game_dir_checked(&game_path)?;
+    tauri::async_runtime::spawn_blocking(move || steam_validation(&dir, log_offset)).await.map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -762,6 +1009,28 @@ mod tests {
 
     fn methods(p: &RestoreProbe) -> Vec<String> {
         p.restorable.iter().map(|r| r.method.clone()).collect()
+    }
+
+    #[test]
+    fn string_it_restore_moves_session_out_of_the_game() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = tmp.path().join("DREAD FLATS");
+        let data = tmp.path().join("appdata");
+        write(&game.join("GameStringer/translation_session.json"), b"{\"entries\":[]}");
+        write(&game.join("game.exe"), b"exe");
+
+        assert_eq!(methods(&probe(&game, Some(&data))), vec![M_UNREAL.to_string()]);
+        let report = restore_all(&game, Some(&data));
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+
+        // Il gioco torna com'era: niente cartella GameStringer, l'exe resta.
+        assert!(!game.join("GameStringer").exists());
+        assert!(game.join("game.exe").exists());
+        // La sessione non è persa.
+        let moved: Vec<_> = fs::read_dir(data.join("sessions/DREAD FLATS")).unwrap().flatten().collect();
+        assert_eq!(moved.len(), 1);
+        assert_eq!(fs::read(moved[0].path()).unwrap(), b"{\"entries\":[]}");
+        assert!(probe(&game, Some(&data)).restorable.is_empty());
     }
 
     #[test]
@@ -839,7 +1108,9 @@ mod tests {
         let root = g.path();
         write(&root.join("data.win"), b"patched");
         write(&root.join("data.win.bak"), b"original");
-        write(&root.join("lang/lang_en.json"), b"{}");
+        // Dal 16/12/2026 (FN-02) si scrive nel file inglese; i giri vecchi nel giapponese.
+        write(&root.join("lang/lang_en.json"), b"{\"a\":\"italiano\"}");
+        write(&root.join("lang/lang_en.json.bak"), b"{\"a\":\"english\"}");
         write(&root.join("lang/lang_ja.json"), b"{\"a\":\"tradotto\"}");
         write(&root.join("lang/lang_ja.json.bak"), b"{\"a\":\"jp\"}");
         write(&root.join("language/engLanguage/a.jn"), b"tradotto");
@@ -855,6 +1126,7 @@ mod tests {
         assert!(r.errors.is_empty(), "{:?}", r.errors);
         assert_eq!(fs::read(root.join("data.win")).unwrap(), b"original");
         assert_eq!(fs::read(root.join("lang/lang_ja.json")).unwrap(), b"{\"a\":\"jp\"}");
+        assert_eq!(fs::read(root.join("lang/lang_en.json")).unwrap(), b"{\"a\":\"english\"}");
         assert_eq!(fs::read(root.join("language/engLanguage/a.jn")).unwrap(), b"english");
         assert!(!root.join("data.win.bak").exists());
         assert!(!root.join("language/engLanguage.bak").exists());
@@ -878,6 +1150,23 @@ mod tests {
         assert!(r.errors.is_empty(), "{:?}", r.errors);
         assert_eq!(fs::read(&vis).unwrap(), b"original");
         assert!(probe(g.path(), None).restorable.is_empty());
+    }
+
+    #[test]
+    fn string_it_restore_godot_pck_truncates_back_to_the_original() {
+        let g = tempfile::tempdir().unwrap();
+        let root = g.path();
+        let original = super::super::godot_patcher::test_pck_bytes();
+        let pck = root.join("game.pck");
+        write(&pck, &original);
+        assert!(probe(root, None).restorable.is_empty());
+        super::super::godot_patcher::test_patch_pck(&pck);
+        assert_ne!(fs::read(&pck).unwrap(), original);
+        assert_eq!(methods(&probe(root, None)), vec![M_GODOT_PCK]);
+        let r = restore_all(root, None);
+        assert!(r.errors.is_empty(), "{:?}", r.errors);
+        assert_eq!(fs::read(&pck).unwrap(), original);
+        assert!(probe(root, None).restorable.is_empty());
     }
 
     #[test]
@@ -948,6 +1237,37 @@ mod tests {
     }
 
     #[test]
+    fn string_it_restore_xunity_with_marker_removes_only_what_we_added() {
+        let g = tempfile::tempdir().unwrap();
+        write(&g.path().join("BepInEx/plugins/XUnity.AutoTranslator/x.dll"), b"x");
+        write(&g.path().join("winhttp.dll"), b"x");
+        write(&g.path().join("doorstop_config.ini"), b"x");
+        write(&g.path().join("Game.exe"), b"game");
+        write(
+            &g.path().join("BepInEx/gamestringer_owned.json"),
+            br#"{"added":["BepInEx","winhttp.dll","doorstop_config.ini","..","Game_Data/x","missing.txt"]}"#,
+        );
+        let p = probe(g.path(), None);
+        assert!(p.manual.is_empty());
+        assert_eq!(p.restorable.len(), 1);
+        let r = restore_all(g.path(), None);
+        assert_eq!(r.restored.len(), 1);
+        assert!(!g.path().join("BepInEx").exists());
+        assert!(!g.path().join("winhttp.dll").exists() && !g.path().join("doorstop_config.ini").exists());
+        assert_eq!(fs::read(g.path().join("Game.exe")).unwrap(), b"game");
+    }
+
+    #[test]
+    fn string_it_restore_xunity_marker_without_bepinex_stays_manual() {
+        let g = tempfile::tempdir().unwrap();
+        write(&g.path().join("BepInEx/config/AutoTranslatorConfig.ini"), b"[General]");
+        write(&g.path().join("BepInEx/gamestringer_owned.json"), br#"{"added":["winhttp.dll"]}"#);
+        let p = probe(g.path(), None);
+        assert!(p.restorable.is_empty());
+        assert_eq!(p.manual[0].method, M_XUNITY);
+    }
+
+    #[test]
     fn string_it_restore_untouched_game_has_nothing() {
         let g = tempfile::tempdir().unwrap();
         write(&g.path().join("data.win"), b"x");
@@ -963,5 +1283,46 @@ mod tests {
         assert_eq!(relative_under("C:\\Games\\My Game2\\a.txt", game), None);
         assert_eq!(strip_backup_timestamp("20260101_100000_Map001.json"), Some("Map001.json"));
         assert_eq!(strip_backup_timestamp("notes.txt"), None);
+    }
+
+    #[test]
+    fn steam_manifest_gives_appid_language_and_install_state() {
+        let tmp = tempfile::tempdir().unwrap();
+        let apps = tmp.path().join("steamapps");
+        let game = apps.join("common").join("Look Outside");
+        fs::create_dir_all(&game).unwrap();
+        write(&apps.join("appmanifest_1.acf"), b"\"AppState\"\n{\n\t\"appid\"\t\t\"1\"\n\t\"installdir\"\t\t\"Other\"\n}\n");
+        write(&apps.join("appmanifest_3373660.acf"), b"\"AppState\"\n{\n\t\"appid\"\t\t\"3373660\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Look Outside\"\n\t\"buildid\"\t\t\"22797627\"\n\t\"InstalledDepots\"\n\t{\n\t\t\"3373661\"\n\t\t{\n\t\t\t\"manifest\"\t\t\"9\"\n\t\t}\n\t}\n\t\"UserConfig\"\n\t{\n\t\t\"language\"\t\t\"english\"\n\t}\n}\n");
+        let s = steam_state(&game).unwrap();
+        assert_eq!(s.app_id, "3373660");
+        assert_eq!(s.build_id.as_deref(), Some("22797627"));
+        assert_eq!(s.language.as_deref(), Some("english"));
+        assert!(s.fully_installed);
+        assert!(steam_state(&tmp.path().join("NotSteam")).is_none());
+        let unc = BTreeMap::from([("LauncherPath".to_string(), "\\\\\\\\host\\\\share\\\\steam.exe".to_string())]);
+        assert!(content_log(&unc).is_none());
+        for bad in ["\\\\/host/share/steam.exe", "/\\host\\share\\steam.exe", "\\\\?\\UNC\\host\\s\\steam.exe"] {
+            let m = BTreeMap::from([("LauncherPath".to_string(), bad.to_string())]);
+            assert!(content_log(&m).is_none(), "{bad}");
+        }
+        let other = BTreeMap::from([("LauncherPath".to_string(), tmp.path().join("evil.exe").display().to_string())]);
+        assert!(content_log(&other).is_none());
+    }
+
+    #[test]
+    fn validation_is_read_from_the_content_log() {
+        // Righe vere di content_log.txt (Look Outside, 16/12/2026), più un altro gioco.
+        let log = "[x] Start validating appID 9 on BuildID 1\n\
+[x] AppID 9 scheduler finished : removed from schedule (result No Error, state 0xc)\n\
+[2026-12-16 12:48:56] Start validating appID 3373660 on BuildID 22797627\n\
+[2026-12-16 12:48:57] Validation: truncated unwanted 5548 bytes from file \"debug.log\"  \n\
+[2026-12-16 12:48:59] AppID 3373660 scheduler finished : removed from schedule (result No Error, state 0xc) \n";
+        let v = parse_validation(log, "3373660");
+        assert!(v.started && v.finished);
+        assert_eq!(v.result.as_deref(), Some("No Error"));
+        assert_eq!(v.fixes, vec!["truncated unwanted 5548 bytes from file \"debug.log\"".to_string()]);
+        let running = parse_validation("[x] Start validating appID 3373660 on BuildID 1\n", "3373660");
+        assert!(running.started && !running.finished);
+        assert_eq!(parse_validation("", "3373660"), SteamValidation::default());
     }
 }

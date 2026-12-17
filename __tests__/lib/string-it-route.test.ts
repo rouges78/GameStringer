@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { engineMatches, hasDirectRoute, pageRouteFor } from '@/lib/string-it/route';
+import { engineMatches, pageRouteFor } from '@/lib/string-it/route';
 
 describe('String it: ramo per motore', () => {
   it('riconosce i motori con ramo dedicato, senza badare alle maiuscole', () => {
@@ -20,13 +20,6 @@ describe('String it: ramo per motore', () => {
   it('non confonde motori diversi', () => {
     expect(engineMatches('Unreal Engine', 'unity')).toBe(false);
     expect(engineMatches('GameMaker', 'rpgmaker')).toBe(false);
-  });
-
-  it('i motori senza ramo dedicato vanno al workflow generico', () => {
-    expect(hasDirectRoute('GameMaker')).toBe(false);
-    expect(hasDirectRoute('RE Engine')).toBe(false);
-    expect(hasDirectRoute('')).toBe(false);
-    expect(hasDirectRoute('Unity')).toBe(true);
   });
 
   it('manda Wolf RPG, Bethesda, CRI e Telltale alla loro pagina', () => {

@@ -729,6 +729,9 @@
     "errNoLocStrings": "No localization strings found. Make sure the game has .locres or .pak files.",
     "loadingHendrixExtract": "Hendrix: extracting strings...",
     "loadingHendrixApply": "Hendrix: applying the language column...",
+    "loadingGodotRead": "Godot: reading the texts from the .pck...",
+    "loadingGodotApply": "Godot: writing into the .pck...",
+    "godotFailed": "Godot: translation failed",
     "loadingHendrixEnable": "Hendrix: enabling plugin and language...",
     "errHendrix": "Hendrix: error (is Ollama running?)",
     "errRenpy": "Ren'Py: error (is Ollama running?)",
@@ -741,12 +744,7 @@
     "play": "Play",
     "video": "Video",
     "translateIn": "Translate to",
-    "predictiveAnalysis": "Predictive Analysis",
-    "predictionTool": "Prediction Tool (P.T.)",
-    "recommended": "Recommended:",
-    "ptDesc": "P.T. analyzes the game structure and suggests the optimal configuration for translation.",
     "translateAnyway": "Translate anyway",
-    "runPtFirst": "Run P.T. first",
     "openMetacritic": "Open on Metacritic",
     "legalGateTitle": "Do you own a legal copy?",
     "legalGateBody": "GameStringer only patches games you legally own. By confirming, you declare you have a legitimate copy of this game.",
@@ -6339,10 +6337,16 @@
     "unityStaticDetail": "{strings} strings in {files} files, {skipped} entries left as they were",
     "unityStaticFallback": "The game files cannot be translated directly ({reason}). Moving on to XUnity.",
     "unityStaticHint": "Localization tables found: texts are written into the game files. XUnity only if that is not enough.",
+    "ueLangTableStep": "Texts in the game language table",
+    "ueLangTableWriting": "Writing the _P patch (the game files are not touched)",
+    "ueLangTableDone": "Translated. In the game, keep the language “{language}”.",
+    "ueLangTableDetail": "{strings} texts in {tables} tables",
+    "ueLangTableFallback": "No usable language table ({reason}). Trying the next step.",
     "alreadyHasLanguage": "The game already has {lang} among its languages: pick it in the game options. There is nothing to translate.",
     "xunityAiStep": "Texts captured by XUnity, retranslated with your AI",
     "xunityAiDone": "{changed} texts retranslated with your AI. Restart the game to see them.",
     "xunityAiFailedPart": "{failed} untranslated texts stay as XUnity had translated them.",
+    "xunityAiStopped": "The translators have not answered for several minutes, so the step stopped. The work is saved: press String it again to resume from here.",
     "xunityAiNoCaptures": "XUnity is installed but has not captured any text yet. Launch the game, play for a while, close it and press String it again.",
     "xunityAiFailed": "Your AI did not translate the captured texts ({reason}). The game is unchanged.",
     "xunityAiNext": "After playing for a while, close the game and press String it again: the captured texts will be retranslated with your AI.",
@@ -6365,6 +6369,7 @@
       "unity-loc-tables": "Localization tables ({count})",
       "unity-xunity": "XUnity (while playing)",
       "unreal-locres": "Localization pak",
+      "unreal-language-table": "Language table",
       "rpgmaker-json": "JSON data",
       "generic-workflow": "Game text files",
       "godot-pck": "Godot Translator",
@@ -6374,7 +6379,14 @@
       "telltale": "Telltale Patcher",
       "runtime-hook": "Runtime hook",
       "ocr-overlay": "On-screen OCR"
-    }
+    },
+    "skippedNoGameLocres": "Skipped: the game has no .locres of its own, only engine and plugin ones",
+    "skippedNoRpySources": "Skipped: only compiled scripts (.rpyc), no .rpy to extract from",
+    "skippedNoDataWin": "Skipped: no data.win, the data is inside the executable",
+    "skippedNoText": "Skipped: the method would find no game text",
+    "skippedNoKsScripts": "Skipped: no .ks scripts, not a TyranoScript game",
+    "skippedNoMessagesCsv": "Skipped: game_messages.csv is missing",
+    "skippedNoVisFile": "Skipped: the game's .vis file is missing"
   },
   "stringItResult": {
     "title": "Last String it run",
@@ -6385,7 +6397,20 @@
     "restoreError": "{method}: restore failed",
     "restoreNothing": "No GameStringer changes to undo in this folder.",
     "showAll": "Show all ({n})",
-    "showLess": "Show less"
+    "showLess": "Show less",
+    "howToSeeTitle": "How to see it in the game",
+    "howToSeeSelect": "In the game's language menu, pick “{language}”: it now shows the translation.",
+    "howToSeeSlot": "The translation is in the game's “{language}” language. If the game has a Language option, pick it there; otherwise the game takes it from the Windows language.",
+    "verifySteam": "Verify with Steam",
+    "verifyStarted": "Steam is re-checking the game files…",
+    "verifyDone": "Steam verified the files: {result}.",
+    "verifyFailed": "Steam finished the check with a problem: {result}.",
+    "verifyFixes": "Steam fixed {n} files:",
+    "verifyTimeout": "Steam did not finish the check within 15 minutes. Is it running? Check in Steam: Properties → Installed Files.",
+    "fontFolded": "The game's fonts have no accented letters: in {n} lines they are written as a' e' i' o' u' instead.",
+    "thresholdLabel": "\"Holds up\" threshold (95%)",
+    "thresholdHolds": "{written}/{extracted} written · {pct}% · above the 95% threshold",
+    "thresholdShort": "{written}/{extracted} written · {pct}% · below the 95% threshold"
   },
   "homeGames": {
     "title": "Installed games",
@@ -6395,5 +6420,10 @@
     "connectStores": "Connect stores",
     "more": "{n} more in the library",
     "attractCaption": "Example: String it at work"
+  },
+  "stringItPreflight": {
+    "translatorFailed": "Test on {tried} lines: the translator did not answer. No game file was touched.",
+    "unchanged": "Test on {tried} lines: the translator returned the text unchanged ({accepted} translated). The source language may be wrong. No game file was touched.",
+    "rejected": "Test on {tried} lines: only {accepted} accepted, the others had broken codes or placeholders. No game file was touched."
   }
 }

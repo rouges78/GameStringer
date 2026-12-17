@@ -33,6 +33,8 @@ export interface HeroTrackMeta {
   gameImage?: string;
   sourceLang?: string;
   targetLang: string;
+  /** Backend di traduzione ('ollama' | 'cloud'…): finisce in compat_reports.provider. */
+  provider?: string;
   // Testi già tradotti per l'operazione di progress (dal componente, via t()).
   opTitle?: string;
   opDesc?: string;
@@ -237,6 +239,7 @@ export function startHeroTracking(progress: ProgressState, meta: HeroTrackMeta):
         stringsTranslated: translated,
         sourceLang: meta.sourceLang,
         targetLang: meta.targetLang,
+        provider: meta.provider,
       });
       setPendingBootCheck({
         runId: compatRunId,
@@ -280,6 +283,7 @@ export function startHeroTracking(progress: ProgressState, meta: HeroTrackMeta):
         result: 'failure',
         sourceLang: meta.sourceLang,
         targetLang: meta.targetLang,
+        provider: meta.provider,
         errorCategory: classifyCompatError(err),
       });
       void reportCrash({ error: err, area: 'pipeline', engine: meta.engineId, gameKey: compatGame.key });

@@ -729,6 +729,9 @@
     "errNoLocStrings": "Nessuna stringa di localizzazione trovata. Verifica che il gioco abbia file .locres o .pak.",
     "loadingHendrixExtract": "Hendrix: estrazione stringhe...",
     "loadingHendrixApply": "Hendrix: applico la colonna lingua...",
+    "loadingGodotRead": "Godot: lettura dei testi dal .pck...",
+    "loadingGodotApply": "Godot: scrittura nel .pck...",
+    "godotFailed": "Godot: traduzione non riuscita",
     "loadingHendrixEnable": "Hendrix: abilito plugin e lingua...",
     "errHendrix": "Hendrix: errore (Ollama avviato?)",
     "errRenpy": "Ren'Py: errore (Ollama avviato?)",
@@ -741,12 +744,7 @@
     "play": "Gioca",
     "video": "Video",
     "translateIn": "Traduci in",
-    "predictiveAnalysis": "Analisi Predittiva",
-    "predictionTool": "Strumento di previsione (P.T.)",
-    "recommended": "Consigliato:",
-    "ptDesc": "P.T. analizza la struttura del gioco e suggerisce la configurazione ottimale per la traduzione.",
     "translateAnyway": "Traduci comunque",
-    "runPtFirst": "Esegui P.T. prima",
     "openMetacritic": "Apri su Metacritic",
     "legalGateTitle": "Possiedi una copia legale?",
     "legalGateBody": "GameStringer applica patch solo a giochi che possiedi legalmente. Confermando, dichiari di avere una copia legittima di questo gioco.",
@@ -6339,10 +6337,16 @@
     "unityStaticDetail": "{strings} stringhe in {files} file, {skipped} voci lasciate com'erano",
     "unityStaticFallback": "I file del gioco non si possono tradurre direttamente ({reason}). Passo a XUnity.",
     "unityStaticHint": "Tabelle di localizzazione trovate: i testi si scrivono nei file del gioco. XUnity solo se non basta.",
+    "ueLangTableStep": "Testi nella tabella delle lingue del gioco",
+    "ueLangTableWriting": "Scrivo la patch _P (i file del gioco non si toccano)",
+    "ueLangTableDone": "Tradotto. In gioco tieni la lingua «{language}».",
+    "ueLangTableDetail": "{strings} testi in {tables} tabelle",
+    "ueLangTableFallback": "Nessuna tabella delle lingue utilizzabile ({reason}). Provo il passo successivo.",
     "alreadyHasLanguage": "Il gioco ha già {lang} fra le sue lingue: sceglila nelle opzioni del gioco. Non c'è nulla da tradurre.",
     "xunityAiStep": "Testi catturati da XUnity, ritradotti con la tua AI",
     "xunityAiDone": "{changed} testi ritradotti con la tua AI. Riavvia il gioco per vederli.",
     "xunityAiFailedPart": "{failed} testi non tradotti restano come li aveva tradotti XUnity.",
+    "xunityAiStopped": "I traduttori non rispondono da alcuni minuti e il passo si è fermato. Il lavoro è salvato: premi di nuovo String it per riprendere da qui.",
     "xunityAiNoCaptures": "XUnity è installato ma non ha ancora catturato testi. Avvia il gioco, gioca un po', chiudilo e premi di nuovo String it.",
     "xunityAiFailed": "La tua AI non ha tradotto i testi catturati ({reason}). Il gioco resta com'era.",
     "xunityAiNext": "Dopo aver giocato un po', chiudi il gioco e premi di nuovo String it: i testi catturati verranno ritradotti con la tua AI.",
@@ -6365,6 +6369,7 @@
       "unity-loc-tables": "Tabelle di localizzazione ({count})",
       "unity-xunity": "XUnity (mentre giochi)",
       "unreal-locres": "Pak di localizzazione",
+      "unreal-language-table": "Tabella delle lingue",
       "rpgmaker-json": "Dati JSON",
       "generic-workflow": "File di testo del gioco",
       "godot-pck": "Godot Translator",
@@ -6374,7 +6379,14 @@
       "telltale": "Telltale Patcher",
       "runtime-hook": "Aggancio a runtime",
       "ocr-overlay": "OCR a schermo"
-    }
+    },
+    "skippedNoGameLocres": "Saltato: il gioco non ha .locres suoi, solo di motore e plugin",
+    "skippedNoRpySources": "Saltato: ci sono solo copioni compilati (.rpyc), nessun .rpy da cui estrarre",
+    "skippedNoDataWin": "Saltato: manca il data.win, i dati sono dentro l'eseguibile",
+    "skippedNoText": "Saltato: il metodo non troverebbe testo del gioco",
+    "skippedNoKsScripts": "Saltato: nessun copione .ks, non è un gioco TyranoScript",
+    "skippedNoMessagesCsv": "Saltato: manca game_messages.csv",
+    "skippedNoVisFile": "Saltato: manca il file .vis del gioco"
   },
   "stringItResult": {
     "title": "Ultima corsa di String it",
@@ -6385,7 +6397,20 @@
     "restoreError": "{method}: ripristino non riuscito",
     "restoreNothing": "Nessuna modifica di GameStringer da annullare in questa cartella.",
     "showAll": "Mostra tutti ({n})",
-    "showLess": "Mostra meno"
+    "showLess": "Mostra meno",
+    "howToSeeTitle": "Come vederlo nel gioco",
+    "howToSeeSelect": "Nel menu delle lingue del gioco scegli «{language}»: ora mostra la traduzione.",
+    "howToSeeSlot": "La traduzione è nella lingua «{language}» del gioco. Se il gioco ha una voce Lingua, sceglila lì; altrimenti la prende dalla lingua di Windows.",
+    "verifySteam": "Verifica con Steam",
+    "verifyStarted": "Steam sta ricontrollando i file del gioco…",
+    "verifyDone": "Steam ha verificato i file: {result}.",
+    "verifyFailed": "Steam ha finito la verifica con un problema: {result}.",
+    "verifyFixes": "Steam ha corretto {n} file:",
+    "verifyTimeout": "Steam non ha chiuso la verifica entro 15 minuti. È aperto? Controlla in Steam: Proprietà → File installati.",
+    "fontFolded": "I font del gioco non hanno le lettere accentate: in {n} righe sono scritte come a' e' i' o' u' (perche', citta').",
+    "thresholdLabel": "Soglia «regge» (95%)",
+    "thresholdHolds": "{written}/{extracted} scritte · {pct}% · sopra la soglia del 95%",
+    "thresholdShort": "{written}/{extracted} scritte · {pct}% · sotto la soglia del 95%"
   },
   "homeGames": {
     "title": "Giochi installati",
@@ -6395,5 +6420,10 @@
     "connectStores": "Collega gli store",
     "more": "Altri {n} nella libreria",
     "attractCaption": "Esempio: String it al lavoro"
+  },
+  "stringItPreflight": {
+    "translatorFailed": "Prova su {tried} righe: il traduttore non ha risposto. Nessun file del gioco è stato toccato.",
+    "unchanged": "Prova su {tried} righe: il traduttore ha restituito il testo com'era ({accepted} tradotte). Forse la lingua di partenza è sbagliata. Nessun file del gioco è stato toccato.",
+    "rejected": "Prova su {tried} righe: solo {accepted} accettate, le altre avevano codici o segnaposto rotti. Nessun file del gioco è stato toccato."
   }
 }

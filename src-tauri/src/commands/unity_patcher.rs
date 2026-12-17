@@ -2083,8 +2083,38 @@ EnableBatching=true
     })
 }
 
+/// Marcatore che dice a «Ripristina» cosa ha messo GameStringer nella cartella
+/// del gioco installando BepInEx + XUnity: le voci di primo livello nuove.
+/// Si scrive solo se BepInEx non c'era prima: una BepInEx dell'utente, con le
+/// sue mod, non diventa mai nostra (string_it_restore.rs la segnala soltanto).
+pub const XUNITY_OWNED_MARKER: &str = "gamestringer_owned.json";
+
+fn top_level_names(dir: &Path) -> std::collections::BTreeSet<String> {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect()
+}
+
 #[command]
 pub async fn install_unity_autotranslator(game_path: String, game_exe_name: String, target_lang: Option<String>, translation_mode: Option<String>) -> Result<PatchStatus, String> {
+    let game_dir = Path::new(&game_path);
+    let before = (!game_dir.join("BepInEx").exists()).then(|| top_level_names(game_dir));
+    let status = install_unity_autotranslator_inner(game_path.clone(), game_exe_name, target_lang, translation_mode).await?;
+    if let Some(before) = before {
+        let added: Vec<String> = top_level_names(game_dir).difference(&before).cloned().collect();
+        let bep = game_dir.join("BepInEx");
+        if bep.is_dir() {
+            let json = serde_json::json!({ "added": added });
+            let _ = fs::write(bep.join(XUNITY_OWNED_MARKER), json.to_string());
+        }
+    }
+    Ok(status)
+}
+
+async fn install_unity_autotranslator_inner(game_path: String, game_exe_name: String, target_lang: Option<String>, translation_mode: Option<String>) -> Result<PatchStatus, String> {
     let lang = target_lang.unwrap_or_else(|| "it".to_string());
     let mode = translation_mode.unwrap_or_else(|| "capture".to_string());
     let mut steps = Vec::new();
@@ -3036,6 +3066,27 @@ pub async fn read_captured_translations(game_path: String, lang: String) -> Resu
     Ok(entries)
 }
 
+/// Legge il file di `write_translation_file`. Vuoto se non c'è ancora. Serve
+/// a String it per non ritradurre ciò che ha già tradotto: la pre-traduzione
+/// di un gioco intero dura ore e deve poter riprendere.
+#[command]
+pub async fn read_translation_file(game_path: String, lang: String, game_name: String) -> Result<Vec<TranslationEntry>, String> {
+    let safe_name: String = game_name.chars()
+        .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .collect();
+    let file_path = Path::new(&game_path)
+        .join("BepInEx").join("Translation").join(&lang).join("Text")
+        .join(format!("{}.txt", safe_name));
+    let Ok(content) = fs::read_to_string(&file_path) else { return Ok(Vec::new()) };
+    Ok(content.lines().enumerate()
+        .filter(|(_, l)| { let l = l.trim(); !l.is_empty() && !l.starts_with('#') && !l.starts_with(';') })
+        .filter_map(|(i, line)| {
+            xunity_decode_line(line).map(|(original, translated)| TranslationEntry { original, translated, line_number: i + 1 })
+        })
+        .filter(|e| !e.original.trim().is_empty() && !e.translated.is_empty())
+        .collect())
+}
+
 /// Scrive il file di traduzione statica nel formato XUnity (originale=tradotto)
 /// Percorso: BepInEx/Translation/{lang}/Text/{GameName}.txt
 #[command]
@@ -3057,8 +3108,11 @@ pub async fn write_translation_file(
 
     let mut content = String::with_capacity(entries.len() * 80);
     let mut written = 0usize;
+    // Una riga uguale all'originale si scrive: copre una traduzione sbagliata
+    // del file automatico (Google che traduce `<sprite index=6 tint=1>`).
+    // Decide il chiamante cosa passare.
     for e in &entries {
-        if !e.original.is_empty() && !e.translated.is_empty() && e.original != e.translated {
+        if !e.original.is_empty() && !e.translated.is_empty() {
             content.push_str(&xunity_encode(&e.original));
             content.push('=');
             content.push_str(&xunity_encode(&e.translated));

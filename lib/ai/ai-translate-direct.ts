@@ -25,6 +25,7 @@ import {
   FREE_PROVIDERS,
   LANG_SENSITIVE_PROVIDERS,
   setCooldown,
+  clearProviderFailures,
 } from '@/lib/translation/provider-blocking';
 import {
   type ChainPreset,
@@ -38,6 +39,7 @@ import {
 } from '@/lib/translation/provider-quality-tracker';
 import { applyBenchmarkOrder, recordQaSample } from '@/lib/translation/benchmark-store';
 import { reportBenchmarkSample } from '@/lib/benchmark-telemetry';
+import { rejectBrokenTranslations } from './placeholder-guard';
 import { buildTranslationPrompt } from '@/lib/translation/prompt-builder';
 
 // Re-export everything for backwards compatibility
@@ -1203,7 +1205,12 @@ async function translateWithLMStudio(
   const lmStudioUrl = (() => {
     try {
       const settings = JSON.parse(localStorage.getItem('gameStringerSettings') || '{}');
-      return settings?.translation?.lmStudioUrl || 'http://localhost:1234';
+      const raw = String(settings?.translation?.lmStudioUrl || '').trim();
+      // Le impostazioni accettano anche solo la porta («11500»): senza schema
+      // fetch la tratta come percorso relativo della pagina.
+      if (/^\d+$/.test(raw)) return `http://localhost:${raw}`;
+      if (raw && !/^https?:\/\//i.test(raw)) return `http://${raw}`;
+      return raw || 'http://localhost:1234';
     } catch { return 'http://localhost:1234'; }
   })();
   const lmStudioModel = (() => {
@@ -1399,6 +1406,23 @@ async function translateWithModelWiz(
   return allTranslations;
 }
 
+/**
+ * Il modello che il provider Ollama generico usa per tradurre: quello scelto
+ * dall'utente, altrimenti uno adatto alla localizzazione, altrimenti il primo
+ * che sa generare testo. Da quando «ollama» è primo nella catena gratuita, un
+ * modello di visione (llava) o di embedding scelto a caso tradurrebbe tutto.
+ */
+export function pickOllamaModel(available: string[], preferred?: string): string {
+  if (preferred) {
+    const match = available.find(n => n.startsWith(preferred));
+    if (match) return match;
+  }
+  const NOT_FOR_TEXT = /llava|bakllava|moondream|vision|embed|minilm|bge-|clip/i;
+  const textModels = available.filter(n => !NOT_FOR_TEXT.test(n));
+  const specialized = textModels.find(n => n.includes('tower') || n.includes('aya') || n.includes('qwen') || n.includes('llama3'));
+  return specialized || textModels[0] || available[0];
+}
+
 /** Ollama Generico — qualsiasi modello installato in Ollama (llama3, mistral, towerinstruct, qwen, ecc.) */
 async function translateWithOllamaGeneric(
   _apiKey: string,
@@ -1418,13 +1442,7 @@ async function translateWithOllamaGeneric(
     const available = (tagsData.models || []).map((m: { name: string }) => m.name) as string[];
     if (available.length === 0) throw new Error('Nessun modello Ollama installato');
 
-    // Usa modello preferito se disponibile, altrimenti cerca modelli specializzati in localizzazione (towerinstruct, aya, qwen), altrimenti primo
-    if (preferredModel && available.some(n => n.startsWith(preferredModel))) {
-      selectedModel = available.find(n => n.startsWith(preferredModel))!;
-    } else {
-      const specialized = available.find(n => n.includes('tower') || n.includes('aya') || n.includes('qwen') || n.includes('llama3'));
-      selectedModel = specialized || available[0];
-    }
+    selectedModel = pickOllamaModel(available, preferredModel);
   } catch (err: unknown) {
     blockProvider('ollama', false); // Cooldown
     throw err;
@@ -1525,6 +1543,10 @@ ${opts.context ? `\nContext: ${opts.context}` : ''}`;
             model: selectedModel,
             messages,
             stream: false,
+            // I modelli che ragionano (qwen3.5) spendono tutto num_predict nel
+            // ragionamento e rispondono vuoto: la stringa torna invariata e la
+            // catena scivola su HY-MT. I modelli che non ragionano lo ignorano.
+            think: false,
             options: { ...buildOllamaOptions({ temperature: 0.1 }), num_predict: Math.max(256, inputText.length * 3) },
           }),
           timeoutMs: 60000,
@@ -2162,6 +2184,7 @@ export async function translateWithFallback(
             break; // esce dal retry loop, passa al prossimo provider
           }
           recordProviderQuality(provider.name, opts.targetLanguage, unchangedRatio, true);
+          clearProviderFailures(provider.name);
           clientLogger.debug(`[translateWithFallback] ✅ ${provider.name}: ${translations.length} traduzioni, ${translations.length - unchanged} modificate (es: "${opts.texts[0]?.substring(0, 40)}" → "${translations[0]?.substring(0, 40)}")`);
 
           // Pipeline auto-correttiva (write → reflect → refine): un secondo passaggio
@@ -2200,6 +2223,14 @@ export async function translateWithFallback(
             } catch (e: unknown) {
               clientLogger.warn(`[Reflection] Passaggio saltato per errore: ${String(e)}`);
             }
+          }
+
+          // Ultimo controllo prima del gioco: eco del prompt e segnaposto
+          // inventati tornano all'originale (DREAD FLATS, 10/12/2026).
+          const sane = rejectBrokenTranslations(opts.texts, translations);
+          if (sane.rejected > 0) {
+            clientLogger.warn(`[translateWithFallback] ${provider.name}: ${sane.rejected}/${translations.length} traduzioni rotte (prompt o segnaposto) → originale`);
+            translations = sane.translations;
           }
 
           return { translations, provider: provider.name, success: true, reflection: reflectionStats };

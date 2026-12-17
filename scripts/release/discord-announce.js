@@ -34,7 +34,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const REPO = 'rouges78/GameStringer';
+const REPO = 'rouges78/GameStringer-releases';
 const CHANGELOG = path.join(__dirname, '..', '..', 'CHANGELOG.md');
 
 /** Colore dell'embed: il viola del brand. */

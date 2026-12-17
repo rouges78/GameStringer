@@ -50,6 +50,9 @@ pub struct PlannedMethod {
     pub route: Option<&'static str>,
     /// Se presente il metodo non va eseguito; dice perché (es. "anti-cheat").
     pub blocked_by: Option<String>,
+    /// Se presente la sonda ha visto che il metodo non troverebbe testo del
+    /// gioco (es. "no-game-locres"): resta nel piano, in fondo, ma non si prova.
+    pub skip_reason: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -89,14 +92,41 @@ pub struct Facts {
     pub unity_loc_tables: usize,
     /// Le lingue di quelle tabelle, senza doppioni.
     pub unity_loc_languages: Vec<String>,
+    /// `.locres` del GIOCO (non di motore o plugin) contati negli indici.
+    /// `None` = non si sa (non Unreal, o un contenitore illeggibile).
+    pub unreal_game_locres: Option<usize>,
+    /// Copioni `.rpy` di Ren'Py, sciolti in `game/` o elencati negli `.rpa`.
+    /// `None` = non Ren'Py, o un archivio illeggibile.
+    pub renpy_sources: Option<usize>,
+    /// GameMaker: c'è un `data.win` (o `game.unx`/`game.ios`) da leggere?
+    /// `None` = non GameMaker.
+    pub gm_data_file: Option<bool>,
+    /// Tyrano/Electron: copioni `.ks` nell'indice di `app.asar` o in `app/`.
+    /// `None` = non Tyrano, o un asar illeggibile.
+    pub tyrano_scripts: Option<usize>,
+    /// Hendrix: c'è `game_messages.csv`? `None` = non Hendrix.
+    pub hendrix_csv: Option<bool>,
+    /// Visionaire: c'è il `.vis`? `None` = non Visionaire.
+    pub visionaire_vis: Option<bool>,
+}
+
+/// Il metodo `id` non troverebbe testo: va dopo il runtime, prima dell'OCR, e
+/// non si prova. Così il primo metodo eseguito è uno che ha qualcosa da fare.
+fn demote(methods: &mut Vec<PlannedMethod>, id: &str, reason: &'static str) {
+    if let Some(i) = methods.iter().position(|m| m.id == id) {
+        let mut m = methods.remove(i);
+        m.skip_reason = Some(reason);
+        let before_ocr = methods.len() - 1;
+        methods.insert(before_ocr, m);
+    }
 }
 
 fn method(id: &'static str, kind: MethodKind, automatic: bool) -> PlannedMethod {
-    PlannedMethod { id, kind, automatic, route: None, blocked_by: None }
+    PlannedMethod { id, kind, automatic, route: None, blocked_by: None, skip_reason: None }
 }
 
 fn page(id: &'static str, route: &'static str) -> PlannedMethod {
-    PlannedMethod { id, kind: MethodKind::Page, automatic: false, route: Some(route), blocked_by: None }
+    PlannedMethod { id, kind: MethodKind::Page, automatic: false, route: Some(route), blocked_by: None, skip_reason: None }
 }
 
 /// Il metodo nativo del motore, se ne abbiamo uno. Stessi criteri di
@@ -185,6 +215,35 @@ pub fn build_plan(engine: &str, source: EngineSource, facts: &Facts) -> Translat
     methods.push(method("runtime-hook", MethodKind::Runtime, true));
     methods.push(method("ocr-overlay", MethodKind::Ocr, false));
 
+    // Le sonde hanno visto che il metodo nativo non troverebbe testo.
+    // Unreal: solo `.locres` di motore e plugin (DREAD FLATS, 10/12/2026).
+    // Lì i testi possono stare in un DataTable con una colonna per lingua
+    // (`unreal_language_table.rs`, DREAD FLATS 17/12/2026): si prova per
+    // primo, e se il gioco non ne ha lo dice e si passa al runtime.
+    if facts.unreal_game_locres == Some(0) {
+        demote(&mut methods, "unreal-locres", "no-game-locres");
+        methods.insert(0, method("unreal-language-table", MethodKind::Static, true));
+    }
+    // Ren'Py: solo `.rpyc` compilati, niente copioni da cui estrarre.
+    if facts.renpy_sources == Some(0) {
+        demote(&mut methods, "renpy-tl", "no-rpy-sources");
+    }
+    // GameMaker senza `data.win`: il percorso GameMaker del workflow parte da
+    // lì (es. «single runtime executable», con i dati dentro l'exe).
+    if facts.gm_data_file == Some(false) {
+        demote(&mut methods, "generic-workflow", "no-data-win");
+    }
+    // Electron/NW.js senza copioni `.ks`: un'app web qualunque, non Tyrano.
+    if facts.tyrano_scripts == Some(0) {
+        demote(&mut methods, "tyrano-asar", "no-ks-scripts");
+    }
+    if facts.hendrix_csv == Some(false) {
+        demote(&mut methods, "hendrix-csv", "no-messages-csv");
+    }
+    if facts.visionaire_vis == Some(false) {
+        demote(&mut methods, "visionaire-vis", "no-vis-file");
+    }
+
     // Con un anti-cheat non si inietta nulla nel processo: rischio di ban.
     if let Some(name) = &facts.anti_cheat {
         for m in methods.iter_mut().filter(|m| m.kind == MethodKind::Runtime) {
@@ -230,7 +289,72 @@ fn probe(dir: &Path, engine: &str) -> Facts {
     let mut unity_loc_languages: Vec<String> = tables.iter().flat_map(|t| t.recognized.languages.iter().cloned()).collect();
     unity_loc_languages.sort();
     unity_loc_languages.dedup();
-    Facts { anti_cheat, rpgmaker: rpgmaker_flavor(dir), unity_loc_tables: tables.len(), unity_loc_languages }
+    // Solo gli indici dei contenitori: niente dati, niente decompressione.
+    // Un conteggio incompleto vale come «non si sa», salvo che abbia già
+    // trovato `.locres` del gioco.
+    let unreal_game_locres = if engine.to_lowercase().contains("unreal") {
+        let census = super::unreal_iostore::census_locres(dir);
+        (census.unreadable == 0 || census.game > 0).then_some(census.game)
+    } else {
+        None
+    };
+    let lower = engine.to_lowercase();
+    let renpy_sources = (lower.contains("renpy") || lower.contains("ren'py")).then(|| renpy_source_count(dir)).flatten();
+    let gm_data_file = (lower.contains("gamemaker") || lower.contains("game maker"))
+        .then(|| super::gamemaker_patcher::find_data_win(&dir.to_string_lossy()).is_some());
+    let tyrano_scripts = (lower.contains("tyrano") || lower.contains("nw.js") || lower.contains("electron"))
+        .then(|| super::tyranoscript_patcher::ks_script_count(dir))
+        .flatten();
+    let hendrix_csv = lower.contains("hendrix").then(|| super::hendrix_csv_patcher::find_csv(dir).is_some());
+    let visionaire_vis = lower.contains("visionaire")
+        .then(|| super::visionaire_patcher::find_vis_file(&dir.to_string_lossy()).is_some());
+    Facts {
+        anti_cheat,
+        rpgmaker: rpgmaker_flavor(dir),
+        unity_loc_tables: tables.len(),
+        unity_loc_languages,
+        unreal_game_locres,
+        renpy_sources,
+        gm_data_file,
+        tyrano_scripts,
+        hendrix_csv,
+        visionaire_vis,
+    }
+}
+
+/// I copioni `.rpy` che `renpy-tl` può leggere: sciolti sotto `game/` (non le
+/// traduzioni in `tl/`, non i nostri `gs_*`) più quelli elencati negli indici
+/// di `game/*.rpa`. Senza copioni l'estrazione non ha nulla, anche se i
+/// `.rpyc` ci sono. `None` se un archivio non si legge e non s'è trovato nulla.
+fn renpy_source_count(dir: &Path) -> Option<usize> {
+    let game = dir.join("game");
+    let is_rpy = |name: &str| name.to_lowercase().ends_with(".rpy");
+    let mut count = walkdir::WalkDir::new(&game)
+        .max_depth(12)
+        .into_iter()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().is_file())
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy();
+            is_rpy(&name) && !name.starts_with("gs_")
+                && !e.path().strip_prefix(&game).map_or(false, |rel| rel.starts_with("tl"))
+        })
+        .count();
+    let mut unreadable = 0;
+    for entry in std::fs::read_dir(&game).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if !path.extension().map_or(false, |x| x.eq_ignore_ascii_case("rpa")) {
+            continue;
+        }
+        match super::rpa_extractor::rpa_names(&path) {
+            Ok(names) => count += names.iter().filter(|n| is_rpy(n)).count(),
+            Err(e) => {
+                log::warn!("sonda Ren'Py: {} illeggibile: {}", path.display(), e);
+                unreadable += 1;
+            }
+        }
+    }
+    (unreadable == 0 || count > 0).then_some(count)
 }
 
 /// Piano di traduzione per un gioco installato.
@@ -345,6 +469,59 @@ mod tests {
     }
 
     #[test]
+    fn unreal_without_game_locres_goes_after_runtime_and_is_skipped() {
+        let none = Facts { unreal_game_locres: Some(0), ..Facts::default() };
+        let plan = build_plan("Unreal Engine", EngineSource::Files, &none);
+        assert_eq!(ids(&plan), vec!["unreal-language-table", "runtime-hook", "unreal-locres", "ocr-overlay"]);
+        assert_eq!(plan.methods[2].skip_reason, Some("no-game-locres"));
+
+        // Con testo del gioco, o se non si sa, l'ordine resta quello di prima.
+        for facts in [Facts { unreal_game_locres: Some(4), ..Facts::default() }, Facts::default()] {
+            let plan = build_plan("Unreal Engine", EngineSource::Files, &facts);
+            assert_eq!(ids(&plan), vec!["unreal-locres", "runtime-hook", "ocr-overlay"]);
+            assert!(plan.methods.iter().all(|m| m.skip_reason.is_none()));
+            // la tabella delle lingue si cerca solo quando i .locres del gioco mancano
+            assert!(!ids(&plan).contains(&"unreal-language-table"));
+        }
+    }
+
+    #[test]
+    fn renpy_without_scripts_and_gamemaker_without_data_win_go_after_runtime() {
+        let renpy = Facts { renpy_sources: Some(0), ..Facts::default() };
+        let plan = build_plan("Ren'Py", EngineSource::Files, &renpy);
+        assert_eq!(ids(&plan), vec!["runtime-hook", "renpy-tl", "ocr-overlay"]);
+        assert_eq!(plan.methods[1].skip_reason, Some("no-rpy-sources"));
+
+        let gm = Facts { gm_data_file: Some(false), ..Facts::default() };
+        let plan = build_plan("GameMaker", EngineSource::Files, &gm);
+        assert_eq!(ids(&plan), vec!["runtime-hook", "generic-workflow", "ocr-overlay"]);
+        assert_eq!(plan.methods[1].skip_reason, Some("no-data-win"));
+
+        // Con i copioni o il data.win, nessun cambio.
+        let plan = build_plan("Ren'Py", EngineSource::Files, &Facts { renpy_sources: Some(3), ..Facts::default() });
+        assert_eq!(ids(&plan)[0], "renpy-tl");
+        let plan = build_plan("GameMaker", EngineSource::Files, &Facts { gm_data_file: Some(true), ..Facts::default() });
+        assert_eq!(ids(&plan)[0], "generic-workflow");
+    }
+
+    #[test]
+    fn renpy_source_count_reads_loose_scripts_but_not_translations() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let game = tmp.path().join("game");
+        std::fs::create_dir_all(game.join("tl/italian")).unwrap();
+        std::fs::write(game.join("script.rpyc"), b"x").unwrap();
+        std::fs::write(game.join("tl/italian/script.rpy"), b"x").unwrap();
+        std::fs::write(game.join("gs_language.rpy"), b"x").unwrap();
+        assert_eq!(renpy_source_count(tmp.path()), Some(0), "solo .rpyc, traduzioni e file nostri");
+        std::fs::write(game.join("script.rpy"), b"x").unwrap();
+        assert_eq!(renpy_source_count(tmp.path()), Some(1));
+        std::fs::write(game.join("archive.rpa"), b"non un rpa").unwrap();
+        assert_eq!(renpy_source_count(tmp.path()), Some(1), "un archivio rotto non toglie quel che s'è visto");
+        std::fs::remove_file(game.join("script.rpy")).unwrap();
+        assert_eq!(renpy_source_count(tmp.path()), None, "archivio illeggibile e niente copioni: non si sa");
+    }
+
+    #[test]
     fn rpg_maker_flavor_changes_the_method() {
         let plan = |flavor| {
             let facts = Facts { rpgmaker: flavor, ..Facts::default() };
@@ -405,6 +582,36 @@ mod tests {
         std::fs::write(ace.path().join("Game.rgss3a"), "").unwrap();
         assert_eq!(rpgmaker_flavor(ace.path()), Some(RpgMakerFlavor::Rgss));
     }
+    #[test]
+    fn tyrano_hendrix_and_visionaire_without_their_files_go_after_runtime() {
+        for (engine, facts, id, reason) in [
+            ("Electron", Facts { tyrano_scripts: Some(0), ..Facts::default() }, "tyrano-asar", "no-ks-scripts"),
+            ("Hendrix Localization", Facts { hendrix_csv: Some(false), ..Facts::default() }, "hendrix-csv", "no-messages-csv"),
+            ("Visionaire Studio", Facts { visionaire_vis: Some(false), ..Facts::default() }, "visionaire-vis", "no-vis-file"),
+        ] {
+            let plan = build_plan(engine, EngineSource::Files, &facts);
+            assert_eq!(ids(&plan), vec!["runtime-hook", id, "ocr-overlay"], "{engine}");
+            assert_eq!(plan.methods[1].skip_reason, Some(reason));
+            // Se il file c'è, o non si sa, il metodo nativo resta primo.
+            assert_eq!(ids(&build_plan(engine, EngineSource::Files, &Facts::default()))[0], id);
+        }
+    }
+
+    #[test]
+    fn probe_counts_ks_scripts_and_finds_hendrix_and_vis_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("resources/app/data/scenario");
+        std::fs::create_dir_all(&app).unwrap();
+        assert_eq!(probe(dir.path(), "Electron").tyrano_scripts, Some(0));
+        std::fs::write(app.join("first.ks"), "[cm]").unwrap();
+        assert_eq!(probe(dir.path(), "TyranoScript").tyrano_scripts, Some(1));
+        assert_eq!(probe(dir.path(), "Hendrix").hendrix_csv, Some(false));
+        std::fs::write(dir.path().join("game_messages.csv"), "Context,Original\n").unwrap();
+        assert_eq!(probe(dir.path(), "Hendrix").hendrix_csv, Some(true));
+        assert_eq!(probe(dir.path(), "Visionaire Studio").visionaire_vis, Some(false));
+        assert_eq!(probe(dir.path(), "Unity").tyrano_scripts, None);
+    }
+
 }
 
 /// Banco di prova su giochi VERI, in sola lettura: per ogni gioco installato,

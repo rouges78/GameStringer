@@ -141,12 +141,18 @@ pub mod rss_proxy;
 // Pianificatore di String it: ordina i metodi di traduzione per un gioco
 pub mod translation_plan;
 pub mod string_it_restore;
+pub mod run_report;
+pub mod write_guard;
 // Lettore ad accesso casuale dei bundle UnityFS (data.unity3d)
 pub mod unity_fs;
 // Stringhe dentro gli oggetti dei file serializzati Unity (scene comprese)
 pub mod unity_strings;
 // Traduzione statica dei testi incorporati nelle scene Unity (metodo di String it)
 pub mod unity_static;
+// Tabelle delle lingue (DataTable) dei giochi Unreal senza .locres (metodo di String it)
+pub mod unreal_language_table;
+// Testi degli script di un gioco Unity, per la pre-traduzione di String it
+pub mod unity_texts;
 // Riconoscitore delle tabelle di localizzazione nei TextAsset Unity
 pub mod unity_loc_tables;
 // Rilevamento lingue gioco da file di localizzazione

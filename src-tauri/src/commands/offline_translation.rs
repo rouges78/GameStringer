@@ -324,7 +324,7 @@ async fn get_installed_models(base: &str) -> Vec<String> {
     }
 }
 
-fn pick_best_translation_model(installed: &[String]) -> String {
+pub(crate) fn pick_best_translation_model(installed: &[String]) -> String {
     // Priorità AGGIORNATE 03/08/2026: la lista vecchia (gemma3>qwen3>llama3)
     // non corrispondeva a NESSUNO dei modelli nuovi e ripiegava sul "primo
     // della lista" — su Foolish Mortals ha scelto un 8B generico invece dello
@@ -361,6 +361,10 @@ async fn call_ollama_raw(prompt: &str, model: &str, num_predict: u32, base: &str
         "model": model,
         "prompt": prompt,
         "stream": false,
+        // Niente ragionamento nascosto: gemma4 «pensa» prima di tradurre e
+        // su Scarlet Hollow (16/12/2026) faceva 3 s a riga invece di 0,55.
+        // I modelli che non ragionano ignorano l'opzione.
+        "think": false,
         "options": { "temperature": 0.3, "top_p": 0.9, "num_predict": num_predict }
     });
 
@@ -409,6 +413,10 @@ async fn call_ollama_translate(
         "model": model,
         "prompt": prompt,
         "stream": false,
+        // Niente ragionamento nascosto: gemma4 «pensa» prima di tradurre e
+        // su Scarlet Hollow (16/12/2026) faceva 3 s a riga invece di 0,55.
+        // I modelli che non ragionano ignorano l'opzione.
+        "think": false,
         "options": {
             "temperature": 0.3,
             "top_p": 0.9,
@@ -522,11 +530,26 @@ pub async fn offline_translate_batch_context(
     base_url: Option<String>,
 ) -> Result<Vec<OfflineTranslationResult>, String> {
     let base = ollama_base_url(base_url.as_deref());
-    if !check_ollama_running(&base).await {
+    // Questo comando gira una volta per blocco di 30 stringhe: un solo ping
+    // lento (2 s) o una /api/tags lenta (3 s) su migliaia di blocchi bastava a
+    // far cadere l'intera run (BlackRose, 03/12/2026: 4 run perse così). Si
+    // ritenta prima di arrendersi; un Ollama davvero spento fallisce lo stesso.
+    let mut installed = Vec::new();
+    for attempt in 0..3 {
+        if attempt > 0 {
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        }
+        if check_ollama_running(&base).await {
+            installed = get_installed_models(&base).await;
+            if !installed.is_empty() {
+                break;
+            }
+        }
+    }
+    if installed.is_empty() && !check_ollama_running(&base).await {
         return Err("Ollama non è in esecuzione.".to_string());
     }
 
-    let installed = get_installed_models(&base).await;
     let model_name = resolve_model(model, &installed);
     if model_name.is_empty() {
         return Err("Nessun modello installato.".to_string());
@@ -575,6 +598,10 @@ async fn call_ollama_with_prompt(prompt: &str, model: &str, base: &str) -> Resul
         "model": model,
         "prompt": prompt,
         "stream": false,
+        // Niente ragionamento nascosto: gemma4 «pensa» prima di tradurre e
+        // su Scarlet Hollow (16/12/2026) faceva 3 s a riga invece di 0,55.
+        // I modelli che non ragionano ignorano l'opzione.
+        "think": false,
         "options": { "temperature": 0.3, "top_p": 0.9, "num_predict": 2048 }
     });
 

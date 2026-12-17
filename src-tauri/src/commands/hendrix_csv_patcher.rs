@@ -159,7 +159,7 @@ fn is_marker(original: &str) -> bool {
 // LOCALIZZAZIONE FILE
 // ============================================================================
 
-fn find_csv(game_path: &Path) -> Option<PathBuf> {
+pub(crate) fn find_csv(game_path: &Path) -> Option<PathBuf> {
     let root = game_path.join(CSV_NAME);
     if root.exists() {
         return Some(root);
@@ -280,6 +280,18 @@ pub fn is_hendrix_game(game_path: &Path) -> bool {
 // ESTRAZIONE (Original unici)
 // ============================================================================
 
+/// Le righe `…VAR` sono valori assegnati a variabili: alcune sono testo da
+/// mostrare, altre chiavi che il gioco confronta (`gamemode`, `fridge`,
+/// `DoorKnock_Strong`). Tradotta `gamemode`, Look Outside non trovava più gli
+/// oggetti della categoria e la scelta della modalità restava vuota
+/// (13/12/2026). Una sola parola senza spazi in una riga VAR è una chiave.
+fn is_variable_key(original: &str, context: &str) -> bool {
+    let t = original.trim();
+    context.contains("VAR")
+        && t.chars().next().map_or(false, |c| c.is_ascii_alphabetic() || c == '_')
+        && t.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 /// Estrae le stringhe `Original` uniche e traducibili dal CSV.
 #[command]
 pub fn extract_hendrix_strings(game_path: String) -> Result<ExtractionResult, String> {
@@ -308,15 +320,18 @@ pub fn extract_hendrix_strings(game_path: String) -> Result<ExtractionResult, St
         if trimmed.is_empty() || is_marker(&original) {
             continue;
         }
+        let context = ctx_idx
+            .and_then(|i| r.get(i))
+            .cloned()
+            .unwrap_or_default();
+        if is_variable_key(&original, &context) {
+            continue;
+        }
         if seen.contains(&original) {
             continue;
         }
         seen.insert(original.clone());
         counter += 1;
-        let context = ctx_idx
-            .and_then(|i| r.get(i))
-            .cloned()
-            .unwrap_or_default();
         strings.push(HendrixString {
             id: counter.to_string(),
             original,
@@ -351,7 +366,16 @@ pub fn apply_hendrix_translations(
     output_path: String,
 ) -> Result<ApplyResult, String> {
     let src = Path::new(&csv_path);
-    let content = fs::read_to_string(src)
+    // Si riparte sempre dall'originale (.gsbak) quando c'è: applicando sopra il
+    // CSV già scritto, una riga che non si traduce più teneva il valore vecchio
+    // (Look Outside, «TitoliSchermo.png» restava anche dopo la correzione).
+    let bak_path = format!("{}.gsbak", csv_path);
+    let read_from = if Path::new(&output_path) == src && Path::new(&bak_path).exists() {
+        Path::new(&bak_path)
+    } else {
+        src
+    };
+    let content = fs::read_to_string(read_from)
         .map_err(|e| format!("Impossibile leggere il CSV: {}", e))?;
     let mut rows = parse_csv(&content);
     if rows.is_empty() {
@@ -366,13 +390,14 @@ pub fn apply_hendrix_translations(
     // Header: trova indici e (se serve) aggiunge la colonna lingua.
     // Calcolo gli indici in uno scope chiuso così il prestito immutabile dell'header
     // termina prima delle mutazioni su `rows` (evita conflitti col borrow checker).
-    let (orig_idx, ncols, existing_lang_idx) = {
+    let (orig_idx, ctx_idx, ncols, existing_lang_idx) = {
         let header = &rows[0];
         let orig_idx = header
             .iter()
             .position(|h| h.trim() == "Original")
             .ok_or("Colonna Original mancante")?;
-        (orig_idx, header.len(), header.iter().position(|h| h.trim() == lang))
+        let ctx_idx = header.iter().position(|h| h.trim() == "Context");
+        (orig_idx, ctx_idx, header.len(), header.iter().position(|h| h.trim() == lang))
     };
 
     let mut language_added = false;
@@ -403,6 +428,10 @@ pub fn apply_hendrix_translations(
             Some(o) => o.clone(),
             None => continue,
         };
+        let context = ctx_idx.and_then(|i| r.get(i)).map(String::as_str).unwrap_or("");
+        if is_variable_key(&original, context) {
+            continue;
+        }
         if let Some(tr) = translations.get(&original) {
             if !tr.is_empty() {
                 r[lang_idx] = tr.clone();
@@ -591,4 +620,53 @@ pub fn enable_hendrix_localization(
     }
 
     Ok(report.join("; "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Una riga che non si traduce più torna all'originale: si applica dal
+    /// .gsbak, non sopra il CSV già scritto (Look Outside, «TitoliSchermo.png»).
+    #[test]
+    fn reapplying_starts_from_the_pristine_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let csv = dir.path().join("game_messages.csv");
+        let csv_s = csv.to_string_lossy().to_string();
+        fs::write(&csv, "UniqueID,Original,en,it\nA,Titlescreen.png,,\nB,Leave it.,,\n").unwrap();
+
+        let mut first = HashMap::new();
+        first.insert("Titlescreen.png".to_string(), "TitoliSchermo.png".to_string());
+        first.insert("Leave it.".to_string(), "Lascialo stare.".to_string());
+        apply_hendrix_translations(csv_s.clone(), first, "it".into(), csv_s.clone()).unwrap();
+        assert!(fs::read_to_string(&csv).unwrap().contains("TitoliSchermo.png"));
+
+        let mut second = HashMap::new();
+        second.insert("Leave it.".to_string(), "Lascialo stare.".to_string());
+        apply_hendrix_translations(csv_s.clone(), second, "it".into(), csv_s).unwrap();
+        let out = fs::read_to_string(&csv).unwrap();
+        assert!(!out.contains("TitoliSchermo.png"), "{out}");
+        assert!(out.contains("Lascialo stare."));
+    }
+
+    /// Le chiavi nelle righe VAR non si scrivono, il testo nelle righe VAR sì.
+    #[test]
+    fn variable_keys_stay_untranslated() {
+        assert!(is_variable_key("gamemode", "VR_MAP5ev2pg0VAR"));
+        assert!(is_variable_key("DoorKnock_Strong", "VCE7VAR"));
+        assert!(!is_variable_key("You eat some pizza bites.", "VCE61VAR"));
+        assert!(!is_variable_key("Game Mode : ", "VR_MAP274ev1pg0VAR"));
+        assert!(!is_variable_key("Leave", "MAP5ev2pg0|TX"));
+
+        let dir = tempfile::tempdir().unwrap();
+        let csv = dir.path().join("game_messages.csv");
+        let csv_s = csv.to_string_lossy().to_string();
+        fs::write(&csv, "UniqueID,Context,Original,it\nA,VR_MAP5ev2pg0VAR,gamemode,\nB,MAP1|TX,gamemode,\n").unwrap();
+        let mut tr = HashMap::new();
+        tr.insert("gamemode".to_string(), "modalità".to_string());
+        apply_hendrix_translations(csv_s.clone(), tr, "it".into(), csv_s).unwrap();
+        let out = fs::read_to_string(&csv).unwrap();
+        assert!(out.contains("A,VR_MAP5ev2pg0VAR,gamemode,\r\n"), "{out}");
+        assert!(out.contains("B,MAP1|TX,gamemode,modalità"), "{out}");
+    }
 }

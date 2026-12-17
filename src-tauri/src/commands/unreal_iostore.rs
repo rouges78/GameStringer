@@ -1133,13 +1133,27 @@ fn extract_file_from_ucas(
     if toc_entry_index >= offset_lengths.len() {
         return Err(format!("TocEntry index {} fuori range ({})", toc_entry_index, offset_lengths.len()));
     }
-    
+
     let oal = &offset_lengths[toc_entry_index];
-    let file_offset = oal.offset;
-    let file_length = oal.length;
-    
-    log::info!("📦 Estrazione file: offset={}, length={}", file_offset, file_length);
-    
+    log::info!("📦 Estrazione file: offset={}, length={}", oal.offset, oal.length);
+    extract_range_from_ucas(ucas_path, oal.offset, oal.length, compressed_blocks, compression_methods, block_size, oodle)
+}
+
+/// I byte `[file_offset, file_offset + file_length)` dello spazio non
+/// compresso di un `.ucas`: decomprime solo i blocchi che li contengono.
+fn extract_range_from_ucas(
+    ucas_path: &Path,
+    file_offset: u64,
+    file_length: u64,
+    compressed_blocks: &[CompressedBlockEntry],
+    compression_methods: &[String],
+    block_size: u32,
+    oodle: &Option<OodleLib>,
+) -> Result<Vec<u8>, String> {
+    if file_length == 0 {
+        return Ok(Vec::new());
+    }
+
     // Trova i compressed blocks che contengono i dati di questo file
     let bs = block_size as u64;
     let first_block = (file_offset / bs) as usize;
@@ -1269,6 +1283,239 @@ fn find_pak_files(game_path: &Path) -> Vec<PathBuf> {
             !name.contains("gamestringer") && !name.ends_with("_p.pak")
         })
         .collect()
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// CENSIMENTO DEI .locres — solo indici, per il piano di String it
+// ═══════════════════════════════════════════════════════════════════
+
+/// Quanti `.locres` ha un gioco Unreal, e quanti sono del gioco e non del
+/// motore o di un plugin. Legge solo gli indici: i `.utoc` (piccoli) e
+/// l'indice in coda a ogni `.pak`, mai i dati.
+///
+/// Serve al piano (`translation_plan.rs`): su DREAD FLATS (10/12/2026) il pak
+/// aveva solo `Engine.locres` e plugin, e String it lo scopriva dopo aver
+/// letto tutti i pak; ora il piano lo sa prima e mette `unreal-locres` dopo
+/// il runtime.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct LocresCensus {
+    pub total: usize,
+    pub game: usize,
+    /// Contenitori il cui indice non si è potuto leggere (cifrato, formato
+    /// inatteso): se > 0 il conteggio non è completo.
+    pub unreadable: usize,
+}
+
+impl LocresCensus {
+    fn add_path(&mut self, path: &str) {
+        self.total += 1;
+        if !is_engine_locres(path) {
+            self.game += 1;
+        }
+    }
+}
+
+pub fn census_locres(game_dir: &Path) -> LocresCensus {
+    let mut census = LocresCensus::default();
+    for loose in super::unreal_localization::find_loose_locres(game_dir) {
+        census.add_path(&loose.to_string_lossy().replace('\\', "/"));
+    }
+    for utoc in find_utoc_files(game_dir) {
+        let listed = fs::read(&utoc).map_err(|e| e.to_string()).and_then(|data| {
+            let header = parse_utoc_header(&data)?;
+            let (_, _, _, files) = parse_utoc_data(&data, &header)?;
+            Ok(files.into_iter().map(|f| f.path).filter(|p| p.ends_with(".locres")).collect::<Vec<_>>())
+        });
+        match listed {
+            Ok(paths) => paths.iter().for_each(|p| census.add_path(p)),
+            Err(e) => {
+                log::warn!("censimento .locres: {} illeggibile: {}", utoc.display(), e);
+                census.unreadable += 1;
+            }
+        }
+    }
+    for pak in find_pak_files(game_dir) {
+        match pak_list_paths(&pak, ".locres") {
+            Ok(paths) => paths.iter().for_each(|p| census.add_path(p)),
+            Err(e) => {
+                log::warn!("censimento .locres: {} illeggibile: {}", pak.display(), e);
+                census.unreadable += 1;
+            }
+        }
+    }
+    census
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// SCANSIONE DEI PACCHETTI PER CLASSE — per `unreal_language_table`
+// ═══════════════════════════════════════════════════════════════════
+
+/// Indice Zen di una classe di script (`FPackageObjectIndex::FromScriptPath`):
+/// CityHash64 del percorso in minuscolo con `.` e `:` resi `/`, in UTF-16LE,
+/// con il tipo «import di script» nei due bit alti.
+pub(crate) fn script_import_index(class_path: &str) -> u64 {
+    let norm: String = class_path.to_lowercase().chars().map(|c| if c == '.' || c == ':' { '/' } else { c }).collect();
+    let bytes: Vec<u8> = norm.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+    (city_hash_64(&bytes) & ((1u64 << 62) - 1)) | (1u64 << 62)
+}
+
+/// Quanto ha visto una scansione dei pacchetti.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct PackageScan {
+    pub containers: usize,
+    /// `.uasset` del gioco guardati (solo l'intestazione).
+    pub packages: usize,
+    /// Quelli che avevano `needle` nell'intestazione e sono stati letti interi.
+    pub matched: usize,
+    /// Pacchetti che non si sono potuti leggere (es. Oodle assente).
+    pub unreadable: usize,
+}
+
+/// Visita i `.uasset` del gioco (non del motore, non dei nostri `_P`) nella
+/// cui intestazione Zen compaiono gli 8 byte di `needle`, per esempio
+/// l'indice della classe DataTable: di quelli passa a `visit` il percorso e
+/// il pacchetto intero. Degli altri legge solo l'intestazione, così un
+/// contenitore di 13 GB (DREAD FLATS) non si decomprime tutto.
+pub(crate) fn scan_packages_with(game_dir: &Path, needle: u64, mut visit: impl FnMut(&str, Vec<u8>)) -> PackageScan {
+    let oodle = OodleLib::load().ok();
+    let needle = needle.to_le_bytes();
+    let mut scan = PackageScan::default();
+    for utoc_path in find_utoc_files(game_dir) {
+        let name = utoc_path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+        if name.contains("gamestringer") {
+            continue;
+        }
+        let ucas_path = utoc_path.with_extension("ucas");
+        let Ok(data) = fs::read(&utoc_path) else { continue };
+        let Ok(header) = parse_utoc_header(&data) else { continue };
+        let Ok((offs, blocks, methods, files)) = parse_utoc_data(&data, &header) else { continue };
+        scan.containers += 1;
+        let bs = header.compression_block_size;
+        for f in files.iter().filter(|f| f.path.ends_with(".uasset") && !f.path.contains("/Engine/")) {
+            let Some(oal) = offs.get(f.toc_entry_index as usize) else { continue };
+            scan.packages += 1;
+            // Intestazione: `HeaderSize` è il secondo u32 del pacchetto Zen.
+            let first = (oal.length).min(bs as u64);
+            let head = match extract_range_from_ucas(&ucas_path, oal.offset, first, &blocks, &methods, bs, &oodle) {
+                Ok(h) => h,
+                Err(_) => { scan.unreadable += 1; continue; }
+            };
+            if head.len() < 8 {
+                continue;
+            }
+            let header_size = (u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as u64).min(oal.length);
+            let head = if header_size as usize > head.len() {
+                match extract_range_from_ucas(&ucas_path, oal.offset, header_size, &blocks, &methods, bs, &oodle) {
+                    Ok(h) => h,
+                    Err(_) => { scan.unreadable += 1; continue; }
+                }
+            } else {
+                head
+            };
+            let hs = (header_size as usize).min(head.len());
+            if !head[..hs].windows(8).any(|w| w == needle) {
+                continue;
+            }
+            match extract_range_from_ucas(&ucas_path, oal.offset, oal.length, &blocks, &methods, bs, &oodle) {
+                Ok(full) => { scan.matched += 1; visit(&f.path, full); }
+                Err(_) => scan.unreadable += 1,
+            }
+        }
+    }
+    scan
+}
+
+/// Tutti i `.uasset` di un contenitore (`.utoc` + `.ucas` accanto), interi:
+/// per rileggere quello che `retoc to-zen` ha appena scritto.
+pub(crate) fn read_container_packages(utoc_path: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let data = fs::read(utoc_path).map_err(|e| format!("{}: {}", utoc_path.display(), e))?;
+    let header = parse_utoc_header(&data)?;
+    let (offs, blocks, methods, files) = parse_utoc_data(&data, &header)?;
+    let oodle = OodleLib::load().ok();
+    let ucas = utoc_path.with_extension("ucas");
+    files
+        .iter()
+        .filter(|f| f.path.ends_with(".uasset"))
+        .map(|f| {
+            extract_file_from_ucas(&ucas, f.toc_entry_index as usize, &offs, &blocks, &methods, header.compression_block_size, &oodle)
+                .map(|b| (f.path.clone(), b))
+        })
+        .collect()
+}
+
+/// I percorsi con estensione `ext` dentro un `.pak`, leggendo solo il footer,
+/// l'indice e (dalla v10) il Full Directory Index. Un indice cifrato è un
+/// errore: senza chiave non si sa cosa c'è dentro.
+fn pak_list_paths(pak_path: &Path, ext: &str) -> Result<Vec<String>, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = fs::File::open(pak_path).map_err(|e| e.to_string())?;
+    let len = file.metadata().map_err(|e| e.to_string())?.len();
+    let read_at = |file: &mut fs::File, off: u64, size: u64| -> Result<Vec<u8>, String> {
+        if off.checked_add(size).map_or(true, |end| end > len) || size > 512 * 1024 * 1024 {
+            return Err("regione dell'indice oltre la fine del file".into());
+        }
+        let mut buf = vec![0u8; size as usize];
+        file.seek(SeekFrom::Start(off)).map_err(|e| e.to_string())?;
+        file.read_exact(&mut buf).map_err(|e| e.to_string())?;
+        Ok(buf)
+    };
+    let tail_len = len.min(1024);
+    let tail = read_at(&mut file, len - tail_len, tail_len)?;
+    let footer = pak_read_footer(&tail)?;
+    if footer.encrypted_index {
+        return Err("indice cifrato".into());
+    }
+    let idx = read_at(&mut file, footer.index_offset, footer.index_size)?;
+    let wanted = |p: &str| p.to_lowercase().ends_with(ext);
+    let mut out = Vec::new();
+    let mut p = 0usize;
+    let _mount = pak_read_fstring(&idx, &mut p)?;
+
+    if footer.version < 10 {
+        // Stesso formato letto da `extract_files_by_ext_from_pak_for_game`.
+        let n = rd_i32(&idx, &mut p)?;
+        if !(0..=500_000).contains(&n) { return Err(format!("num entry legacy assurdo: {}", n)); }
+        for _ in 0..n {
+            let path = pak_read_fstring(&idx, &mut p)?;
+            p += 8 + 8 + 8; // offset, size, uncompressed
+            let method_index = rd_u32(&idx, &mut p)?;
+            p += 20; // hash
+            if method_index != 0 {
+                let nb = rd_i32(&idx, &mut p)?;
+                if !(0..=100_000).contains(&nb) { return Err("indice legacy: block count assurdo".into()); }
+                p += (nb as usize) * 16;
+            }
+            p += 1 + 4; // encrypted flag, block size
+            if p > idx.len() { return Err("indice legacy: EOF".into()); }
+            if wanted(&path) { out.push(path); }
+        }
+        return Ok(out);
+    }
+
+    let _num_entries = rd_u32(&idx, &mut p)?;
+    let _seed = rd_u64(&idx, &mut p)?;
+    if rd_u32(&idx, &mut p)? != 0 {
+        p += 8 + 8 + 20; // path hash index: offset, size, hash
+    }
+    if rd_u32(&idx, &mut p)? == 0 {
+        return Err(format!("pak v{} senza Full Directory Index", footer.version));
+    }
+    let fdi_off = rd_u64(&idx, &mut p)?;
+    let fdi_size = rd_u64(&idx, &mut p)?;
+    let fdi = read_at(&mut file, fdi_off, fdi_size)?;
+    let mut fp = 0usize;
+    let num_dirs = rd_u32(&fdi, &mut fp)?;
+    if num_dirs > 1_000_000 { return Err(format!("num_dirs assurdo: {}", num_dirs)); }
+    for _ in 0..num_dirs {
+        let dir = pak_read_fstring(&fdi, &mut fp)?;
+        let num_files = rd_u32(&fdi, &mut fp)?;
+        for _ in 0..num_files {
+            let name = pak_read_fstring(&fdi, &mut fp)?;
+            let _enc_off = rd_u32(&fdi, &mut fp)?;
+            if wanted(&name) { out.push(format!("{}{}", dir, name)); }
+        }
+    }
+    Ok(out)
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -1420,15 +1667,9 @@ pub async fn extract_iostore_localization(game_path: String) -> Result<Extractio
     // ── Scelta e AGGREGAZIONE dei .locres raccolti da tutti i container ──────
     // Obiettivo: i dialoghi del gioco (Game.locres), non i .locres di plugin.
     if !locres_candidates.is_empty() {
-        let is_engine = |p: &str| {
-            let l = p.to_lowercase();
-            l.contains("engine/") || l.contains("engine\\")
-                || l.contains("/plugins/") || l.contains("\\plugins\\")
-        };
-        // 1) preferisci i .locres NON di motore/plugin (i dialoghi stanno lì);
-        //    se non ne restano, ripiega su tutti.
-        let non_engine: Vec<_> = locres_candidates.iter().filter(|(_, f)| !is_engine(&f.path)).cloned().collect();
-        let pool = if non_engine.is_empty() { locres_candidates.clone() } else { non_engine };
+        // 1) solo i .locres del gioco: quelli di motore/plugin non si traducono
+        //    (vedi `game_locres_only`).
+        let pool = game_locres_only(locres_candidates.clone(), |(_, f)| f.path.as_str());
         // 2) una sola cultura: preferisci /en/ (il gioco è in inglese di base),
         //    così non si mescolano lingue diverse dello stesso testo.
         let is_en = |p: &str| { let l = p.to_lowercase(); l.contains("/en/") || l.contains("\\en\\") || l.ends_with("/en") };
@@ -1500,7 +1741,6 @@ pub async fn extract_iostore_localization(game_path: String) -> Result<Extractio
         let pak_files = find_pak_files(game_dir);
         if !pak_files.is_empty() {
             log::info!("📦 Cerco .locres in {} .pak classici", pak_files.len());
-            let is_engine = |p: &str| { let l = p.to_lowercase(); l.contains("engine/") || l.contains("engine\\") || l.contains("/plugins/") || l.contains("\\plugins\\") };
             let is_en = |p: &str| { let l = p.to_lowercase(); l.contains("/en/") || l.contains("\\en\\") };
             let mut all_entries: Vec<super::unreal_localization::LocEntry> = Vec::new();
             let mut seen = std::collections::HashSet::new();
@@ -1520,8 +1760,7 @@ pub async fn extract_iostore_localization(game_path: String) -> Result<Extractio
                         continue;
                     }
                 };
-                let non_engine: Vec<_> = locres_list.iter().filter(|l| !is_engine(&l.path)).collect();
-                let pool = if non_engine.is_empty() { locres_list.iter().collect::<Vec<_>>() } else { non_engine };
+                let pool = game_locres_only(locres_list.iter().collect(), |l| l.path.as_str());
                 let has_en = pool.iter().any(|l| is_en(&l.path));
                 for l in pool {
                     if has_en && !is_en(&l.path) { continue; }
@@ -2808,6 +3047,29 @@ fn extract_locres_from_pak(pak_path: &Path, oodle: &Option<OodleLib>) -> Result<
 /// Variante che sa a quale gioco appartiene il pak: serve solo per ritrovare la
 /// chiave AES salvata, se l'indice è cifrato. Gli altri chiamanti (e i test)
 /// restano sulla firma senza game_path.
+/// `.locres` del motore Unreal o di un plugin (`Engine/...`, `.../Plugins/...`).
+fn is_engine_locres(p: &str) -> bool {
+    let l = p.to_lowercase();
+    l.contains("engine/") || l.contains("engine\\") || l.contains("/plugins/") || l.contains("\\plugins\\")
+}
+
+/// Tiene solo i `.locres` del gioco e scarta quelli di motore e plugin.
+///
+/// Prima, se il gioco non aveva `.locres` suoi, si ripiegava su TUTTI: su
+/// DREAD FLATS (10/12/2026) il pak aveva solo `Engine.locres` e i plugin
+/// online, e String it ha tradotto 35.824 voci dell'editor (UnrealEd,
+/// ContentBrowser, Niagara…) che il giocatore non vede mai: un'ora di AI e
+/// zero testo del gioco. Senza `.locres` del gioco la risposta giusta è
+/// «niente qui», così il piano passa al metodo successivo.
+fn game_locres_only<T>(items: Vec<T>, path: impl Fn(&T) -> &str) -> Vec<T> {
+    let total = items.len();
+    let kept: Vec<T> = items.into_iter().filter(|it| !is_engine_locres(path(it))).collect();
+    if kept.is_empty() && total > 0 {
+        log::warn!("⚠️ {} .locres trovati, tutti di motore/plugin: il gioco non ha .locres propri", total);
+    }
+    kept
+}
+
 fn extract_locres_from_pak_for_game(
     pak_path: &Path,
     oodle: &Option<OodleLib>,
@@ -2964,11 +3226,6 @@ pub fn read_game_locmeta(game_dir: &Path) -> Option<(String, Vec<u8>)> {
     if oodle.is_none() {
         log::warn!("⚠️ locmeta: Oodle non caricato — se il .locmeta è compresso non si estrarrà");
     }
-    let is_engine = |p: &str| {
-        let l = p.to_lowercase();
-        l.contains("engine/") || l.contains("engine\\") || l.contains("/plugins/") || l.contains("\\plugins\\")
-    };
-
     let mut best: Option<(String, Vec<u8>)> = None;
     for pak in find_pak_files(game_dir) {
         // I nostri override si chiamano *_GameStringer_*_P.pak: leggerli qui
@@ -2982,7 +3239,7 @@ pub fn read_game_locmeta(game_dir: &Path) -> Option<(String, Vec<u8>)> {
             Err(e) => { log::warn!("⚠️ locmeta: pak {}: {}", pak.display(), e); continue; }
         };
         for f in list {
-            if is_engine(&f.path) { continue; }
+            if is_engine_locres(&f.path) { continue; }
             let lp = f.path.to_lowercase();
             let is_game_target = lp.ends_with("/game.locmeta") || lp.ends_with("\\game.locmeta");
             // Primo candidato qualsiasi; poi un Game.locmeta scalza un non-Game.
@@ -3154,6 +3411,25 @@ fn pak_decompress_block(comp: &[u8], want: usize, method: &str, oodle: &Option<O
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn game_locres_only_drops_engine_and_plugins_without_fallback() {
+        // Il pak di DREAD FLATS: solo motore e plugin, nessun Game.locres.
+        let solo_motore = vec![
+            "Engine/Content/Localization/Engine/en/Engine.locres",
+            "Engine/Plugins/Online/OnlineSubsystem/Content/Localization/OnlineSubsystem/en/OnlineSubsystem.locres",
+        ];
+        assert!(game_locres_only(solo_motore, |p| p).is_empty());
+
+        let misto = vec![
+            "Engine/Content/Localization/Engine/en/Engine.locres",
+            "project_A/Content/Localization/Game/en/Game.locres",
+        ];
+        assert_eq!(
+            game_locres_only(misto, |p| p),
+            vec!["project_A/Content/Localization/Game/en/Game.locres"]
+        );
+    }
 
     // ── Helpers ─────────────────────────────────────────────────────────
     fn put_fstring(buf: &mut Vec<u8>, s: &str) {
@@ -3565,6 +3841,31 @@ mod tests {
         let found = find_pak_files(tmp.path());
         assert_eq!(found.len(), 1, "solo il pak originale del gioco");
         assert!(found[0].to_string_lossy().ends_with("Gioco-Windows.pak"));
+    }
+
+    #[test]
+    fn census_tells_engine_only_paks_apart_from_game_locres() {
+        use super::super::unreal_localization::create_pak_v4;
+        let tmp = TempDir::new().unwrap();
+        let paks = tmp.path().join("DreadFlats/Content/Paks");
+        fs::create_dir_all(&paks).unwrap();
+        // Il caso DREAD FLATS: solo motore e plugin.
+        let engine_only = create_pak_v4(&[
+            ("Engine/Content/Localization/Engine/en/Engine.locres", b"x"),
+            ("Engine/Plugins/Online/OnlineSubsystem/Content/Localization/OnlineSubsystem/en/OnlineSubsystem.locres", b"y"),
+            ("DreadFlats/Content/Maps/Main.umap", b"z"),
+        ]);
+        fs::write(paks.join("DreadFlats-Windows.pak"), &engine_only).unwrap();
+        assert_eq!(census_locres(tmp.path()), LocresCensus { total: 2, game: 0, unreadable: 0 });
+
+        // Un gioco con il suo Game.locres.
+        let with_game = create_pak_v4(&[("DreadFlats/Content/Localization/Game/en/Game.locres", b"g")]);
+        fs::write(paks.join("pakchunk1-Windows.pak"), &with_game).unwrap();
+        assert_eq!(census_locres(tmp.path()), LocresCensus { total: 3, game: 1, unreadable: 0 });
+
+        // Un pak che non si legge rende il conteggio incompleto, non zero.
+        fs::write(paks.join("pakchunk2-Windows.pak"), b"non un pak").unwrap();
+        assert_eq!(census_locres(tmp.path()).unreadable, 1);
     }
 
     // ── WRITE PATH ──────────────────────────────────────────────────────

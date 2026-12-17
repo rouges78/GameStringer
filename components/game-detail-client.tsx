@@ -5,7 +5,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { invoke } from '@/lib/tauri-api';
-import { fetchTranslationPlan, findMethod, methodAfterRuntime, resolveEngine, type TranslationPlan } from '@/lib/string-it/plan';
+import { PreflightError } from '@/lib/string-it/preflight';
+import { fetchTranslationPlan, findMethod, methodAfterRuntime, ocrTranslatorHref, resolveEngine, type TranslationPlan } from '@/lib/string-it/plan';
 import { StringItPlan } from '@/components/game-detail/string-it-plan';
 
 import { Button } from '@/components/ui/button';
@@ -34,13 +35,16 @@ import { GameMakerTranslator } from '@/components/gamemaker-translator';
 import { clientLogger } from '@/lib/client-logger';
 import { translateWithFallback, translateWithFallbackBatched, getChainFailureSince } from '@/lib/ai/ai-translate-direct';
 import { runUnityStaticTranslation } from '@/lib/string-it/unity-static';
+import { runUnrealLanguageTable } from '@/lib/string-it/unreal-language-table';
 import { runXUnityAiTranslation } from '@/lib/string-it/xunity-ai';
-import { ENGINE_PAGE_ROUTES, engineMatches, hasDirectRoute } from '@/lib/string-it/route';
-import { appendEntry, loadRunResult, recordingToast, saveRunResult, type RunResult } from '@/lib/string-it/run-log';
+import { ENGINE_PAGE_ROUTES, engineMatches } from '@/lib/string-it/route';
+import type { DisplayHint } from '@/lib/string-it/display-hint';
+import { appendEntry, linkAction, loadLatestRunResult, loadRunResult, recordingToast, saveRunResult, type RunResult } from '@/lib/string-it/run-log';
 import { StringItResultPanel } from '@/components/game-detail/string-it-result-panel';
 import { projectService } from '@/lib/services/translation-projects';
 import { gamePathKey } from '@/lib/game-path';
 import { runHendrixTranslation } from '@/lib/hendrix-translate';
+import { runGodotTranslation } from '@/lib/godot-translate';
 import { runRenpyTranslation } from '@/lib/renpy-translate';
 import { runDanganronpaTranslation, requestDanganronpaStop } from '@/lib/danganronpa-translate';
 import { BackendPicker } from '@/components/translation/backend-picker';
@@ -320,7 +324,17 @@ export default function GameDetailPage() {
   const [pendingStringIt, setPendingStringIt] = useState(false);
   // Esito dell'ultima corsa di String it (pannello persistente sotto il bottone).
   const [lastRun, setLastRun] = useState<RunResult | null>(null);
-  useEffect(() => { setLastRun(gameId ? loadRunResult(gameId) : null); }, [gameId]);
+  useEffect(() => {
+    setLastRun(gameId ? loadRunResult(gameId) : null);
+    if (!gameId) return;
+    let alive = true;
+    // Il referto su disco sopravvive al ripristino e ai dati del browser cancellati.
+    // Si applica solo se nel frattempo non è partita una corsa più recente.
+    loadLatestRunResult(gameId).then(run => {
+      if (alive && run) setLastRun(prev => (prev && prev.startedAt > run.startedAt ? prev : run));
+    });
+    return () => { alive = false; };
+  }, [gameId]);
   const [highlightStringIt, setHighlightStringIt] = useState(false);
   const firstGameHandledRef = useRef(false);
 
@@ -601,12 +615,6 @@ export default function GameDetailPage() {
   const [isUntrackingGame, setIsUntrackingGame] = useState(false);
   
   // P.T. confirmation dialog
-  const [ptConfirmDialog, setPtConfirmDialog] = useState<{
-    open: boolean;
-    expired: boolean;
-    ageHours: number;
-    ptUrl: string;
-  }>({ open: false, expired: false, ageHours: 0, ptUrl: '' });
   
   // Ref guards per StrictMode — traccia quale gameId è stato caricato
   const gameDataLoadedRef = useRef<string | null>(null);
@@ -2070,9 +2078,7 @@ export default function GameDetailPage() {
     }
   };
 
-  // ═══ STRING IT! — smart entry point con gate P.T. ═══
-  // Se il gioco non è stato ancora analizzato da P.T. (o la cache è scaduta),
-  // chiediamo all'utente se vuole eseguire prima l'analisi. Altrimenti parte diretto.
+  // ═══ STRING IT! — entry point: controlli di copia legale, publisher e lingua, poi parte ═══
   const handleStringIt = async () => {
     if (!game?.installPath) {
       toast.error(t('common.percorsoDiInstallazioneNonDisponibile'));
@@ -2120,42 +2126,12 @@ export default function GameDetailPage() {
       langPresentAckRef.current = false;
     }
 
-    // Motori con percorso DIRETTO (branch dedicato in startAutoTranslate: hero
-    // file-based o instradamento esplicito). Il gate P.T. serve solo al workflow
-    // generico (execute_complete_workflow) → per questi niente dialog, si parte.
-    {
-      const engDirect = currentEngine().toLowerCase();
-      if (hasDirectRoute(engDirect) || ENGINE_PAGE_ROUTES.some(r => r.match(engDirect))) {
-        startAutoTranslate();
-        return;
-      }
-    }
-
-    try {
-      const info = await invoke<{ cached: boolean; expired: boolean; age_minutes: number; difficulty_score: number | null }>(
-        'has_cached_prediction',
-        { installPath: game.installPath, gameTitle: game.title || game.name || '' }
-      );
-
-      if (info.cached && !info.expired) {
-        // Già analizzato di recente → parti diretto
-        startAutoTranslate();
-        return;
-      }
-
-      // Nessuna cache valida → mostra dialog conferma
-      const ptUrl = `/prediction-tool?name=${encodeURIComponent(game.title || game.name || '')}&installDir=${encodeURIComponent(game.installPath)}&engine=${encodeURIComponent(engineInfo?.engine || '')}&headerImage=${encodeURIComponent(game.headerImage || game.coverImage || '')}`;
-      setPtConfirmDialog({
-        open: true,
-        expired: info.expired,
-        ageHours: Math.floor(info.age_minutes / 60),
-        ptUrl,
-      });
-    } catch (e: unknown) {
-      clientLogger.warn('[StringIt] cache check failed:', String(e));
-      // Fallback: parti diretto se il check fallisce
-      startAutoTranslate();
-    }
+    // Nessun dialogo «Analisi Predittiva» qui: il workflow generico
+    // (`execute_complete_workflow`) rifà comunque l'analisi come primo passo,
+    // e un clic in più dentro il clic unico (DELTARUNE, 13/12/2026: «analisi
+    // scaduta (662h fa)») non cambiava il risultato. La pagina P.T. resta
+    // raggiungibile dalla scheda del gioco.
+    startAutoTranslate();
   };
   // Sempre l'ultima versione (stato aggiornato) per l'avvio da ?stringit=1.
   stringItRef.current = handleStringIt;
@@ -2184,23 +2160,39 @@ export default function GameDetailPage() {
     const next = methodAfterRuntime(translationPlanRef.current);
     if (!next || !game) return;
     if (next.kind === 'ocr') {
-      const params = new URLSearchParams({
-        game: game.title || game.name || '',
-        tgt: targetLang || language || 'it',
-        autostart: '1',
-      });
-      toast(t('stringItPlan.ocrOffer'), {
+      const href = ocrTranslatorHref(
+        game.title || game.name || '',
+        mergeGameLanguages(detectedLanguages, storeLanguages(game)),
+        targetLang || language || 'it',
+      );
+      runToast(t('stringItPlan.ocrOffer'), {
         description: t('stringItPlan.ocrOfferDesc'),
         duration: 15000,
-        action: { label: t('stringItPlan.openOcr'), onClick: () => router.push(`/ocr-translator?${params.toString()}`) },
+        action: linkAction(t('stringItPlan.openOcr'), href, router.push),
       });
     } else if (next.route) {
       const route = next.route;
-      toast(t(`stringItPlan.methods.${next.id}`), {
+      runToast(t(`stringItPlan.methods.${next.id}`), {
         duration: 15000,
         action: { label: t(`stringItPlan.methods.${next.id}`), onClick: () => router.push(route) },
       });
     }
+  };
+
+  // La prova a secco (lib/string-it/preflight.ts) ferma il giro prima di
+  // scrivere: il suo esito va detto con il verdetto, non con il testo tecnico.
+  const PREFLIGHT_KEY = {
+    'translator-failed': 'stringItPreflight.translatorFailed',
+    unchanged: 'stringItPreflight.unchanged',
+    rejected: 'stringItPreflight.rejected',
+  } as const;
+  const runErrorText = (e: unknown): string => {
+    if (!(e instanceof PreflightError) || !e.verdict.reason) return e instanceof Error ? e.message : String(e);
+    const v = e.verdict;
+    return t(PREFLIGHT_KEY[v.reason!])
+      .replace('{tried}', String(v.tried))
+      .replace('{accepted}', String(v.accepted))
+      + (v.error ? ` (${v.error})` : '');
   };
 
   const tryRuntimeFallback = async (
@@ -2284,7 +2276,7 @@ export default function GameDetailPage() {
 
     if (plan.action === 'unavailable' || plan.action === 'await-launch') {
       showRuntimeStep();
-      toast.info(t(report.nextStepKey));
+      runToast.info(t(report.nextStepKey));
       offerMethodAfterRuntime();
       return report;
     }
@@ -2303,9 +2295,9 @@ export default function GameDetailPage() {
       });
       showRuntimeStep(res.success);
       if (res.success) {
-        toast.success(t('gameDetail.runtimeFallbackReady'), { id: 'gs-runtime-fallback' });
+        runToast.success(t('gameDetail.runtimeFallbackReady'), { id: 'gs-runtime-fallback' });
       } else {
-        toast.error(t('gameDetail.runtimeFallbackFailed'), {
+        runToast.error(t('gameDetail.runtimeFallbackFailed'), {
           id: 'gs-runtime-fallback',
           description: res.message.slice(0, 180),
         });
@@ -2313,7 +2305,7 @@ export default function GameDetailPage() {
       }
     } catch (e: unknown) {
       showRuntimeStep(false);
-      toast.error(t('gameDetail.runtimeFallbackFailed'), {
+      runToast.error(t('gameDetail.runtimeFallbackFailed'), {
         id: 'gs-runtime-fallback',
         description: String(e).slice(0, 180),
       });
@@ -2332,6 +2324,34 @@ export default function GameDetailPage() {
       return next;
     });
   });
+
+  // Come vedere la traduzione nel gioco: resta nel referto della corsa.
+  const recordDisplayHint = (display: DisplayHint) => {
+    setLastRun(prev => {
+      const next = { ...(prev ?? { startedAt: Date.now(), entries: [] }), display };
+      if (gameId) saveRunResult(gameId, next);
+      return next;
+    });
+  };
+
+  // I numeri della corsa vanno nel referto, che li mostra contro la soglia del
+  // 95% (UI-01). Quasi tutti i rami chiudono con setAutoTranslateResult;
+  // Danganronpa, Hendrix, Godot e i metodi statici Unity e Unreal (tabella
+  // delle lingue) no, e chiamano recordRunCounts da sé.
+  const recordRunCounts = (extracted: number, written: number) => {
+    if (!(extracted > 0)) return;
+    setLastRun(prev => {
+      const next = { ...(prev ?? { startedAt: Date.now(), entries: [] }), counts: { extracted, written } };
+      if (gameId) saveRunResult(gameId, next);
+      return next;
+    });
+  };
+  useEffect(() => {
+    const r = autoTranslateResult;
+    if (!r || r.verification?.runtimeOnly) return;
+    recordRunCounts(r.verification?.stringsTotal ?? r.stringsTotal, r.verification?.stringsWritten ?? r.stringsTranslated);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoTranslateResult, gameId]);
 
   const startAutoTranslate = async () => {
     if (!game?.installPath) {
@@ -2408,6 +2428,7 @@ export default function GameDetailPage() {
             },
           });
           await dTracker.done(r.totalTranslated, r.total);
+          recordRunCounts(r.total, r.totalTranslated);
           const detail = r.rebuild
             ? `${r.totalTranslated}/${r.total} · ${r.rebuild.wads_rebuilt.join(', ')} · ${r.rebuild.strings_written} nel WAD · verifica ${r.rebuild.verified_sample}/${r.rebuild.verified_sample_total}`
             : `${r.totalTranslated}/${r.total}`;
@@ -2418,7 +2439,7 @@ export default function GameDetailPage() {
           }
         } catch (e) {
           await dTracker.fail(e);
-          runToast.error(t('gameDetail.dr1Error'), { id: toastId, description: String(e).slice(0, 180) });
+          runToast.error(t('gameDetail.dr1Error'), { id: toastId, description: runErrorText(e).slice(0, 180) });
           void tryRuntimeFallback('failure', {}, 'run-failed');
         } finally {
           setAutoTranslateBusy(false);
@@ -2464,11 +2485,12 @@ export default function GameDetailPage() {
               else if (p.phase === 'enable') runToast.loading(t('gameDetail.loadingHendrixEnable'), { id: toastId });
             },
           });
-          await hTracker.done(r.applied, r.total);
-          runToast.success(`Tradotto: ${r.applied}/${r.total} stringhe in ${tgtName[tgt] || tgt}. Rilancia il gioco.`, { id: toastId });
+          await hTracker.done(r.translated, r.total);
+          recordRunCounts(r.total, r.translated);
+          runToast.success(`Tradotto: ${r.translated}/${r.total} stringhe in ${tgtName[tgt] || tgt}. Rilancia il gioco.`, { id: toastId });
         } catch (e) {
           await hTracker.fail(e);
-          runToast.error(t('gameDetail.errHendrix'), { id: toastId, description: String(e) });
+          runToast.error(t('gameDetail.errHendrix'), { id: toastId, description: runErrorText(e) });
           void tryRuntimeFallback('failure', {}, 'run-failed');
         } finally {
           setAutoTranslateBusy(false);
@@ -2487,6 +2509,14 @@ export default function GameDetailPage() {
     {
       const engR = currentEngine().toLowerCase();
       if (engineMatches(engR, 'renpy')) {
+        // La sonda del piano non ha trovato copioni .rpy (solo .rpyc
+        // compilati): l'estrazione non avrebbe nulla. Si va al runtime.
+        if (findMethod(translationPlanRef.current, 'renpy-tl')?.skip_reason) {
+          runToast.info(t('stringItPlan.skippedNoRpySources'));
+          setAutoTranslateBusy(false); autoTranslateRunningRef.current = false;
+          void tryRuntimeFallback('failure', {}, 'engine-unsupported');
+          return;
+        }
         const tgt = (targetLang || language || 'it').toLowerCase();
         const t0 = Date.now();
         // Esperienza "hero": stati chiari nel pannello stepper (non solo toast).
@@ -2502,7 +2532,7 @@ export default function GameDetailPage() {
         const rpTracker = startHeroTracking(progress, {
           engineId: 'renpy', engineLabel: "Ren'Py", gamePath: game.installPath,
           gameId: game.id || game.appid?.toString() || gameId, gameName: game.name || game.title,
-          gameImage: game.headerImage || game.coverUrl, sourceLang: 'en', targetLang: tgt,
+          gameImage: game.headerImage || game.coverUrl, sourceLang: 'en', targetLang: tgt, provider: renpyBackend,
           opTitle: t('heroJob.jobTitle').replace('{name}', game.name || game.title || "Ren'Py"),
           opDesc: t('heroJob.jobDescBg').replace('{engine}', "Ren'Py"),
           // Annulla sul widget globale: sopravvive al cambio pagina, come per
@@ -2724,14 +2754,14 @@ export default function GameDetailPage() {
           await visTracker.done(r.translated, r.total);
           runToast.success(t('heroJob.visDone').replace('{n}', String(r.translated)).replace('{total}', String(r.total)));
         } catch (e) {
-          vStep(2, 'error', String(e));
+          vStep(2, 'error', runErrorText(e));
           const hint = visBackend === 'cloud' ? t('heroJob.hintApiKey') : t('heroJob.hintOllama');
-          const _detail = (e instanceof Error ? e.message : String(e)) || '';
+          const _detail = runErrorText(e) || '';
           const _full = `${t('heroJob.visError').replace('{hint}', hint)}${_detail ? ' — ' + _detail : ''}`;
           clientLogger.error('[Visionaire] traduzione fallita:', e);
           setAutoTranslateError(_full);
           await visTracker.fail(new Error(_full));
-          runToast.error(t('heroJob.visError').replace('{hint}', hint), { description: String(e) });
+          runToast.error(t('heroJob.visError').replace('{hint}', hint), { description: runErrorText(e) });
           void tryRuntimeFallback('failure', {}, 'run-failed');
         } finally {
           setAutoTranslateBusy(false);
@@ -2822,7 +2852,9 @@ export default function GameDetailPage() {
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
           // Errori "parlanti" dell'orchestratore → messaggi onesti e specifici.
-          const friendly = msg.includes(TYRANO_ERR_NO_ASAR)
+          const friendly = e instanceof PreflightError
+            ? runErrorText(e)
+            : msg.includes(TYRANO_ERR_NO_ASAR)
             ? t('heroJob.tyranoNoAsar')
             : msg.includes(TYRANO_ERR_NO_STRINGS)
               ? t('heroJob.tyranoNoStrings')
@@ -2905,6 +2937,8 @@ export default function GameDetailPage() {
               .replace('{skipped}', String(outcome.report.entries_skipped));
             setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: `${done} ${detail}` }]);
             runToast.success(done, { description: detail, duration: 20000 });
+            recordDisplayHint({ kind: 'select-language', language: outcome.report.select_language });
+            recordRunCounts(outcome.total, outcome.translated);
             void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), `${done} ${detail}`);
             setAutoTranslateBusy(false);
             setAutoTranslateProgress('');
@@ -2924,30 +2958,40 @@ export default function GameDetailPage() {
         const xuStatus = await invoke<{ bepinex_installed: boolean; translation_dir_exists: boolean; captured_strings: number }>(
           'get_translation_status', { gamePath: game.installPath, lang: xuLang, gameName: xuGameName },
         ).catch(() => null);
-        if (xuStatus?.bepinex_installed && xuStatus.translation_dir_exists) {
+        // Passo AI: ritraduce le catture e traduce in anticipo i testi dei
+        // file del gioco. Gira anche subito dopo l'installazione, perché i
+        // testi dei file non aspettano che si giochi.
+        const xuPath = game.installPath;
+        const runXUnityAiStep = async () => {
           const stepLabel = `🧠 ${t('stringItPlan.xunityAiStep')}`;
           setAutoTranslateSteps([{ label: stepLabel, status: 'running' }]);
           const outcome = await runXUnityAiTranslation({
-            gamePath: game.installPath,
+            gamePath: xuPath,
             lang: xuLang,
             gameName: xuGameName,
-            translate: async texts => {
+            translate: async (texts, context, bulk) => {
               const res = await translateWithFallbackBatched(
-                { texts, targetLanguage: tgt, sourceLanguage: 'en', gameId: game.id || game.appid?.toString() || gameId },
+                {
+                  texts, context, targetLanguage: tgt, sourceLanguage: 'en', gameId: game.id || game.appid?.toString() || gameId,
+                  // Testi dei file del gioco: su Blake Manor il critico prendeva
+                  // il 73% del tempo, ~20 ore per 21.500 testi.
+                  ...(bulk ? { reflection: 'off' as const } : {}),
+                },
                 20,
-                (done, total) => setAutoTranslateSteps([{
-                  label: stepLabel, status: 'running',
-                  detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(done)).replace('{total}', String(total)),
-                }]),
               );
               return res.success ? res.translations : texts.map(() => null);
             },
+            onProgress: (done, total) => setAutoTranslateSteps([{
+              label: stepLabel, status: 'running',
+              detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(done)).replace('{total}', String(total)),
+            }]),
           });
           if (outcome.status === 'done') {
             const done = t('stringItPlan.xunityAiDone').replace('{changed}', String(outcome.changed));
-            const detail = outcome.failed > 0
+            const failedPart = outcome.failed > 0
               ? `${done} ${t('stringItPlan.xunityAiFailedPart').replace('{failed}', String(outcome.failed))}`
               : done;
+            const detail = outcome.stopped ? `${failedPart} ${t('stringItPlan.xunityAiStopped')}` : failedPart;
             setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail }]);
             runToast.success(done, { description: detail === done ? undefined : detail, duration: 20000 });
             void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), detail);
@@ -2961,6 +3005,9 @@ export default function GameDetailPage() {
             setAutoTranslateError(msg);
             runToast.error(msg);
           }
+        };
+        if (xuStatus?.bepinex_installed && xuStatus.translation_dir_exists) {
+          await runXUnityAiStep();
           setAutoTranslateBusy(false);
           setAutoTranslateProgress('');
           autoTranslateRunningRef.current = false;
@@ -2982,6 +3029,7 @@ export default function GameDetailPage() {
           if (ok) {
             setAutoTranslateSteps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'done', detail: `${t('heroJob.unityRouteDone')} ${t('stringItPlan.xunityAiNext')}` }]);
             runToast.success(t('heroJob.unityRouteDone'));
+            await runXUnityAiStep();
           } else {
             setAutoTranslateSteps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'error', detail: t('heroJob.unityRouteFail') }]);
             setAutoTranslateError(t('heroJob.unityRouteFail'));
@@ -3034,7 +3082,13 @@ export default function GameDetailPage() {
           // container (IoStore .utoc/.ucas) o dentro il .pak, compressi Oodle.
           // I giochi IoStore sono così: 0 file sciolti, tutte le stringhe nel pak. Prima ci si
           // fermava qui dichiarando "nessuna localizzazione estraibile" — falso.
-          if (quanti === 0) {
+          // Il piano ha già contato i .locres negli indici dei contenitori: se
+          // sono tutti di motore e plugin (DREAD FLATS) l'estrazione leggerebbe
+          // tutti i pak per niente. Si passa subito al metodo successivo.
+          const senzaLocresDelGioco = Boolean(findMethod(translationPlanRef.current, 'unreal-locres')?.skip_reason);
+          if (quanti === 0 && senzaLocresDelGioco) {
+            runToast.info(t('stringItPlan.skippedNoGameLocres'));
+          } else if (quanti === 0) {
             const daContainer = await invoke<{ entries?: unknown[] }>(
               'extract_iostore_localization', { gamePath: game.installPath }
             ).catch((err: unknown) => {
@@ -3045,6 +3099,52 @@ export default function GameDetailPage() {
             });
             const n = daContainer?.entries?.length ?? 0;
             if (n > 0) { quanti = n; dove = `${n} stringhe nel pak`; }
+          }
+
+          // Niente .locres del gioco: i testi possono stare in un DataTable
+          // con una colonna per lingua (DREAD FLATS, 17/12/2026). Si scrive
+          // la traduzione nella colonna inglese, in un _P; se il gioco non ne
+          // ha, il metodo lo dice e si prosegue come prima.
+          if (quanti === 0 && !serveChiaveAes && !chiaveAesSbagliata
+            && findMethod(translationPlanRef.current, 'unreal-language-table')) {
+            const tgt = targetLang || language || 'it';
+            const stepLabel = `🌐 ${t('stringItPlan.ueLangTableStep')}`;
+            setAutoTranslateSteps([{ label: stepLabel, status: 'running' }]);
+            const outcome = await runUnrealLanguageTable({
+              gamePath: game.installPath,
+              targetLang: tgt,
+              translate: async (texts, source) => {
+                const res = await translateWithFallbackBatched(
+                  { texts, targetLanguage: tgt, sourceLanguage: source, gameId: game.id || game.appid?.toString() || gameId },
+                  20,
+                  (done, total) => setAutoTranslateSteps([{
+                    label: stepLabel, status: 'running',
+                    detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(done)).replace('{total}', String(total)),
+                  }]),
+                );
+                return res.success ? res.translations : texts.map(() => null);
+              },
+              onPhase: phase => {
+                if (phase === 'writing') {
+                  setAutoTranslateSteps([{ label: stepLabel, status: 'running', detail: t('stringItPlan.ueLangTableWriting') }]);
+                }
+              },
+            });
+            if (outcome.status === 'done') {
+              const done = t('stringItPlan.ueLangTableDone').replace('{language}', outcome.report.select_language);
+              const detail = t('stringItPlan.ueLangTableDetail')
+                .replace('{strings}', String(outcome.report.strings_replaced))
+                .replace('{tables}', String(outcome.report.tables_changed));
+              setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: `${done} ${detail}` }]);
+              runToast.success(done, { description: detail, duration: 20000 });
+              recordDisplayHint({ kind: 'select-language', language: outcome.report.select_language });
+              recordRunCounts(outcome.total, outcome.translated);
+              void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), `${done} ${detail}`);
+              return;
+            }
+            clientLogger.info(`[StringIt] tabella delle lingue Unreal ${outcome.status}: ${outcome.reason}`);
+            runToast.info(t('stringItPlan.ueLangTableFallback').replace('{reason}', outcome.reason.slice(0, 160)));
+            setAutoTranslateSteps([...ueSteps]);
           }
 
           if (quanti > 0) {
@@ -3122,10 +3222,11 @@ export default function GameDetailPage() {
             setAutoTranslateSteps([{ ...ueSteps[0], status: 'error', detail: t('heroJob.unrealNoLocres') }]);
             setAutoTranslateError(t('heroJob.unrealNoLocresShort'));
             runToast.error(t('heroJob.unrealNoLocresShort'), {
-              action: {
-                label: t('heroJob.tryLiveOcr'),
-                onClick: () => router.push(`/ocr-translator?gamePath=${encodeURIComponent(game.installPath || '')}`),
-              },
+              action: linkAction(t('heroJob.tryLiveOcr'), ocrTranslatorHref(
+                game.title || game.name || '',
+                mergeGameLanguages(detectedLanguages, storeLanguages(game)),
+                targetLang || language || 'it',
+              ), router.push),
               duration: 10000,
             });
             void tryRuntimeFallback('failure', { injected: 0 });
@@ -3139,12 +3240,56 @@ export default function GameDetailPage() {
       }
     }
 
-    // ── Godot → pagina dedicata (niente dirottamento silenzioso) ────────
-    // Come per RPG Maker classico: messaggio onesto + azione esplicita verso
-    // il Godot Translator (che ora si precompila via ?gamePath=).
+    // ── Godot ───────────────────────────────────────────────────────────
+    // 1) Se nel .pck c'è un *.en.translation: traduzione automatica, il .translation
+    //    italiano viene aggiunto in coda al .pck (godot_patcher.rs). 2) Altrimenti
+    //    pagina dedicata (niente dirottamento silenzioso) + discesa del piano.
     {
       const engG = currentEngine().toLowerCase();
       if (engineMatches(engG, 'godot')) {
+        const gTgt = (targetLang || language || 'it').toLowerCase();
+        const gTracker = startHeroTracking(progress, {
+          engineId: 'godot', engineLabel: 'Godot', gamePath: game.installPath,
+          gameId: game.id || game.appid?.toString() || gameId, gameName: game.name || game.title,
+          gameImage: game.headerImage || game.coverUrl, sourceLang: 'en', targetLang: gTgt,
+          opTitle: t('heroJob.jobTitle').replace('{name}', game.name || game.title || 'Godot'),
+          opDesc: t('heroJob.jobDescBg').replace('{engine}', 'Godot'),
+        });
+        if (!gTracker) {
+          runToast.info(t('heroJob.alreadyRunning'));
+          setAutoTranslateBusy(false); autoTranslateRunningRef.current = false;
+          return;
+        }
+        const gToastId = runToast.loading(t('gameDetail.loadingGodotRead'));
+        try {
+          const r = await runGodotTranslation({
+            gamePath: game.installPath,
+            targetLang: gTgt,
+            gameId: game.id || (game.appid ? String(game.appid) : undefined),
+            onProgress: (p) => {
+              if (p.phase === 'translate') { runToast.loading(`Godot: traduzione ${p.done}/${p.total}... (ripresa salvata)`, { id: gToastId }); gTracker.onProgress(p.done, p.total); }
+              else if (p.phase === 'apply') runToast.loading(t('gameDetail.loadingGodotApply'), { id: gToastId });
+            },
+          });
+          await gTracker.done(r.applied, r.total);
+          recordRunCounts(r.total, r.applied);
+          runToast.success(`Tradotto: ${r.applied}/${r.total} stringhe. Rilancia il gioco.`, { id: gToastId });
+          setAutoTranslateBusy(false);
+          setAutoTranslateProgress('');
+          autoTranslateRunningRef.current = false;
+          return;
+        } catch (e) {
+          await gTracker.fail(e);
+          // Un errore vero (gioco aperto, AI spenta) si mostra; solo l'assenza del
+          // .translation inglese rimanda alla pagina dedicata.
+          if (!String(e).includes('en.translation')) {
+            runToast.error(t('gameDetail.godotFailed'), { id: gToastId, description: String(e).slice(0, 220) });
+            setAutoTranslateBusy(false);
+            setAutoTranslateProgress('');
+            autoTranslateRunningRef.current = false;
+            return;
+          }
+        }
         const godotUrl = `/godot-translator?gamePath=${encodeURIComponent(game.installPath)}&gameName=${encodeURIComponent(game.title || game.name || '')}`;
         setAutoTranslateActive(true);
         setAutoTranslateError(t('heroJob.godotRouteMsg'));
@@ -3153,6 +3298,10 @@ export default function GameDetailPage() {
           description: t('gameDetail.godotBridgeDesc'),
           action: { label: t('gameDetail.openGodotTranslator'), onClick: () => router.push(godotUrl) },
         });
+        // Il primo metodo del piano (godot-pck) è una pagina e non parte da solo:
+        // il pulsante scende al successivo, l'aggancio a runtime (e da lì l'OCR),
+        // invece di fermarsi (Galley House, 13/12/2026).
+        void tryRuntimeFallback('failure', { injected: 0 });
         setAutoTranslateBusy(false);
         setAutoTranslateProgress('');
         autoTranslateRunningRef.current = false;
@@ -3295,10 +3444,10 @@ export default function GameDetailPage() {
             await rmTracker.done(r.translated, r.total);
             runToast.success(`RPG Maker ${r.version.toUpperCase()}: ${r.translated}/${r.total} stringhe applicate a ${r.files} file. Rilancia il gioco.`);
           } catch (e) {
-            rmStep(3, 'error', String(e));
-            setAutoTranslateError(`RPG Maker: ${String(e)} — Ollama è avviato?`);
+            rmStep(3, 'error', runErrorText(e));
+            setAutoTranslateError(e instanceof PreflightError ? runErrorText(e) : `RPG Maker: ${String(e)} — Ollama è avviato?`);
             await rmTracker.fail(e);
-            runToast.error(t('gameDetail.errRpgMaker'), { description: String(e) });
+            runToast.error(t('gameDetail.errRpgMaker'), { description: runErrorText(e) });
             void tryRuntimeFallback('failure', {}, 'run-failed');
           } finally {
             setAutoTranslateBusy(false);
@@ -3308,6 +3457,15 @@ export default function GameDetailPage() {
           return;
         }
       } catch { /* detect fallito → prosegui col workflow file-based normale */ }
+    }
+
+    // GameMaker senza data.win (dati dentro l'exe): il percorso GameMaker del
+    // workflow parte da quel file, quindi la sonda del piano lo esclude.
+    if (findMethod(translationPlanRef.current, 'generic-workflow')?.skip_reason) {
+      runToast.info(t('stringItPlan.skippedNoDataWin'));
+      setAutoTranslateBusy(false); autoTranslateRunningRef.current = false;
+      void tryRuntimeFallback('failure', {}, 'engine-unsupported');
+      return;
     }
 
     setAutoTranslateActive(true);
@@ -3381,6 +3539,8 @@ export default function GameDetailPage() {
       const executionResult = await invoke<{
         successRate?: number; totalDurationMinutes?: number; finalStatus?: string;
         deliverables?: unknown[]; errors?: unknown[]; nextSteps?: string[];
+        /** Righe scritte con a' e' perché i font del gioco non hanno gli accenti (FN-03). */
+        foldedStrings?: number;
         // Dal 15/08 il Rust manda davvero questi campi. Prima erano dichiarati
         // qui e non esistevano dall'altra parte: `undefined || 0` → 0, e la
         // telemetria archiviava 12 «riuscito» su 12 senza una sola stringa.
@@ -3388,6 +3548,8 @@ export default function GameDetailPage() {
         // l'assenza si distingue dallo zero (vedi decidePatchOutcome).
         translatedStrings?: number; totalStrings?: number;
         injectedStrings?: number; runtimeTranslation?: boolean;
+        /** Lingua del gioco in cui è finita la traduzione (es. "ja" per GameMaker). */
+        displaySlot?: string | null;
       }>('execute_complete_workflow', {
         installPath: game.installPath,
         gameTitle: game.title || game.name || 'Unknown Game',
@@ -3400,6 +3562,10 @@ export default function GameDetailPage() {
       // Cleanup listener
       if (unlistenWorkflow) unlistenWorkflow();
 
+      if (executionResult?.displaySlot) recordDisplayHint({ kind: 'language-slot', slot: executionResult.displaySlot });
+      if ((executionResult?.foldedStrings ?? 0) > 0) {
+        runToast.info(t('stringItResult.fontFolded').replace('{n}', String(executionResult?.foldedStrings)));
+      }
       const success = executionResult?.successRate || 0;
       const duration = executionResult?.totalDurationMinutes || 0;
       const finalStatus = executionResult?.finalStatus;
@@ -3713,12 +3879,14 @@ export default function GameDetailPage() {
         const parts = await traduciConSplit(batch.map(e => e.original), lang);
         batch.forEach((e, idx) => {
           const tr = parts[idx];
-          if (tr && tr !== e.original) cambiateOra++; else fallitiOra++;
-          translated.push({
-            original: e.original,
-            translated: tr || e.original,
-            line_number: e.line_number,
-          });
+          // Una non tradotta non si passa: write_translation_file scrive anche
+          // le righe uguali all'originale, e l'inglese coprirebbe Google.
+          if (tr && tr !== e.original) {
+            cambiateOra++;
+            translated.push({ original: e.original, translated: tr, line_number: e.line_number });
+          } else {
+            fallitiOra++;
+          }
         });
 
         setAiUpgradeProgress({ current: Math.min(i + BATCH, total), total });
@@ -3734,12 +3902,19 @@ export default function GameDetailPage() {
         return;
       }
 
-      // 4. Scrivi file di traduzione statica
+      // 4. Scrivi file di traduzione statica, sopra quello che c'è già: il
+      // file è lo stesso di String it, che può contenere ore di
+      // pre-traduzione. Le righe nuove dell'AI vincono, quelle di String it
+      // vincono su Google.
+      const own = await invoke<CapturedEntry[]>('read_translation_file', { gamePath: game.installPath, lang, gameName })
+        .catch((): CapturedEntry[] => []);
+      const merged = new Map<string, CapturedEntry>();
+      for (const e of [...alreadyTranslated, ...own, ...translated.slice(alreadyTranslated.length)]) merged.set(e.original, e);
       const resultPath = await invoke<string>('write_translation_file', {
         gamePath: game.installPath,
         lang,
         gameName,
-        entries: translated,
+        entries: Array.from(merged.values()),
       });
 
       if (fallitiOra > 0) {
@@ -4702,63 +4877,6 @@ export default function GameDetailPage() {
       )}
       
       {/* P.T. Confirmation Dialog */}
-      {ptConfirmDialog.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="bg-noir-900 border border-noir-700/50 rounded-2xl shadow-2xl max-w-md w-full mx-4 overflow-hidden"
-          >
-            {/* Header */}
-            <div className="bg-gradient-to-r from-amber-500/20 to-orange-500/20 border-b border-amber-500/20 p-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-500/20 flex items-center justify-center">
-                  <Brain className="w-5 h-5 text-amber-400" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-white">{t('gameDetail.predictiveAnalysis')}</h3>
-                  <p className="text-xs text-amber-200/70">{t('gameDetail.predictionTool')}</p>
-                </div>
-              </div>
-            </div>
-            
-            {/* Content */}
-            <div className="p-5">
-              <p className="text-sm text-noir-300 mb-4">
-                {ptConfirmDialog.expired
-                  ? `L'analisi precedente è scaduta (${ptConfirmDialog.ageHours}h fa). Rianalizzare migliora le stime di tempo e qualità.`
-                  : 'Eseguire prima P.T. permette di scegliere la chain LLM migliore e stimare tempi/costi con precisione.'}
-              </p>
-              
-              <div className="bg-noir-800/50 rounded-xl p-3 mb-4 border border-noir-700/30">
-                <p className="text-xs text-noir-400">
-                  <span className="text-amber-400 font-semibold">{t('gameDetail.recommended')}</span> {t('gameDetail.ptDesc')}</p>
-              </div>
-            </div>
-            
-            {/* Actions */}
-            <div className="flex gap-3 p-4 pt-0">
-              <button
-                onClick={() => {
-                  setPtConfirmDialog({ ...ptConfirmDialog, open: false });
-                  startAutoTranslate();
-                }}
-                className="flex-1 h-10 rounded-xl text-sm font-medium bg-noir-800 hover:bg-noir-700 text-noir-300 border border-noir-600/50 transition-all"
-              >
-                {t('gameDetail.translateAnyway')}</button>
-              <button
-                onClick={() => {
-                  setPtConfirmDialog({ ...ptConfirmDialog, open: false });
-                  router.push(ptConfirmDialog.ptUrl);
-                }}
-                className="flex-1 h-10 rounded-xl text-sm font-bold bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white shadow-lg shadow-amber-500/25 transition-all"
-              >
-                {t('gameDetail.runPtFirst')}</button>
-            </div>
-          </motion.div>
-        </div>
-      )}
-
       {/* Avviso: il gioco ha già la lingua di destinazione */}
       {langPresentGateOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">

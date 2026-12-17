@@ -4,6 +4,13 @@
 // secondi e non dicono più cosa è stato tradotto, cosa no e come tornare
 // indietro. Qui ogni messaggio della corsa viene anche registrato, e la scheda
 // del gioco lo mostra in un pannello che resta.
+//
+// Il pannello vive in localStorage, ma ogni salvataggio va anche su disco
+// (`run_report.rs`, %LOCALAPPDATA%/GameStringer/runs/): «Ripristina» non lo
+// tocca e il referto resta leggibile anche fuori dall'app.
+
+import { invoke, isTauri } from '@/lib/tauri-api';
+import type { DisplayHint } from '@/lib/string-it/display-hint';
 
 export type RunLogLevel = 'success' | 'error' | 'info' | 'warning';
 
@@ -11,12 +18,24 @@ export interface RunLogEntry {
   level: RunLogLevel;
   message: string;
   description?: string;
+  /** Pagina da aprire per il passo successivo (es. l'OCR): il toast sparisce, il pannello no. */
+  link?: { label: string; href: string };
   at: number;
+}
+
+/** Quante stringhe la corsa ha estratto e quante sono entrate nel gioco. */
+export interface RunCounts {
+  extracted: number;
+  written: number;
 }
 
 export interface RunResult {
   startedAt: number;
   entries: RunLogEntry[];
+  /** Come vedere la traduzione nel gioco, se avviarlo non basta. */
+  display?: DisplayHint;
+  /** Assente nelle corse a runtime e in quelle che non misurano (vedi threshold.ts). */
+  counts?: RunCounts;
 }
 
 const KEY_PREFIX = 'gs.stringit.lastRun.';
@@ -39,6 +58,28 @@ export function saveRunResult(gameKey: string, result: RunResult): void {
   } catch {
     // localStorage pieno o non disponibile: il pannello resta solo in memoria.
   }
+  if (isTauri()) {
+    invoke('save_run_report', { gameKey, report: result }).catch(() => {
+      // Disco non scrivibile: resta la copia in localStorage.
+    });
+  }
+}
+
+/**
+ * L'ultima corsa: il referto su disco se è almeno recente quanto la copia in
+ * localStorage (che può mancare, es. dati del browser cancellati), altrimenti
+ * la copia locale.
+ */
+export async function loadLatestRunResult(gameKey: string): Promise<RunResult | null> {
+  const local = loadRunResult(gameKey);
+  if (!isTauri()) return local;
+  try {
+    const disk = await invoke<RunResult | null>('load_last_run_report', { gameKey });
+    if (disk && Array.isArray(disk.entries) && (!local || disk.startedAt >= local.startedAt)) return disk;
+  } catch {
+    // Comando non disponibile o file illeggibile: vale la copia locale.
+  }
+  return local;
 }
 
 export function appendEntry(result: RunResult, entry: RunLogEntry): RunResult {
@@ -49,6 +90,21 @@ function toText(value: unknown): string {
   if (typeof value === 'string') return value;
   if (typeof value === 'number') return String(value);
   return '';
+}
+
+/**
+ * Azione di toast che porta a una pagina e che il pannello sa ripetere: oltre a
+ * `label`/`onClick` (quello che sonner legge) porta con sé `href`, che
+ * `recordingToast` salva nella riga della corsa.
+ */
+export function linkAction(label: string, href: string, navigate: (href: string) => void): { label: string; onClick: () => void } {
+  return Object.assign({ label, onClick: () => navigate(href) }, { href });
+}
+
+function toLink(action: unknown): RunLogEntry['link'] {
+  if (!action || typeof action !== 'object') return undefined;
+  const { label, href } = action as { label?: unknown; href?: unknown };
+  return typeof label === 'string' && typeof href === 'string' ? { label, href } : undefined;
 }
 
 type ToastFn = (message: unknown, options?: { description?: unknown; [k: string]: unknown }) => unknown;
@@ -71,11 +127,12 @@ export function recordingToast<T extends object>(baseToast: T, record: (entry: R
   // Le firme di sonner sono più strette di ToastLike (messaggio ReactNode): qui
   // interessa solo inoltrare gli argomenti così come arrivano.
   const base = baseToast as unknown as ToastLike;
-  const note = (level: RunLogLevel, message: unknown, options?: { description?: unknown }) => {
+  const note = (level: RunLogLevel, message: unknown, options?: { description?: unknown; action?: unknown }) => {
     const text = toText(message);
     if (!text) return;
     const description = toText(options?.description);
-    record({ level, message: text, ...(description ? { description } : {}), at: Date.now() });
+    const link = toLink(options?.action);
+    record({ level, message: text, ...(description ? { description } : {}), ...(link ? { link } : {}), at: Date.now() });
   };
   const wrap = (level: RunLogLevel): ToastFn => (message, options) => {
     note(level, message, options);

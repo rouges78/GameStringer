@@ -190,6 +190,42 @@ pub fn unmask_gm_codes(text: &str, codes: &[String]) -> String {
     out
 }
 
+/// Divide il testo in codici iniziali, corpo e codici finali.
+///
+/// DELTARUNE (16/12/2026): su 200 righe scartate perché il modello aveva perso
+/// un segnaposto, la maggior parte dei codici persi stava ai bordi: `\E1` del
+/// ritratto in testa, `/`, `%`, `/%` di fine messaggio in coda. Ai bordi la
+/// posizione è certa, quindi non serve chiederla al modello: si tolgono prima
+/// e si rimettono dopo. In coda si tolgono solo terminatori, pause e codici
+/// `\X`, con gli spazi fra loro; `&` resta nel corpo, perché in coda va a capo
+/// prima del terminatore e il suo posto conta.
+pub fn split_edge_codes(text: &str) -> (String, String, String) {
+    let codes = extract_gm_codes(text);
+    let mut start = 0usize;
+    for gc in &codes {
+        if gc.start != start {
+            break;
+        }
+        start += gc.code.len();
+    }
+    let mut end = text.len();
+    for gc in codes.iter().rev() {
+        let stop = gc.start + gc.code.len();
+        if stop > end || gc.start < start || !text[stop..end].trim().is_empty() {
+            break;
+        }
+        let tail = matches!(gc.code.as_str(), "/" | "%" | "/%") || gc.code.starts_with('\\') || gc.code.starts_with('^');
+        if !tail {
+            break;
+        }
+        end = gc.start;
+    }
+    if end < start {
+        end = start;
+    }
+    (text[..start].to_string(), text[start..end].to_string(), text[end..].to_string())
+}
+
 /// I codici sopravvissuti sono gli stessi dell'originale (stesso multiinsieme)?
 ///
 /// Confronta i codici ORDINATI: la posizione può cambiare legittimamente,
@@ -257,6 +293,26 @@ mod tests {
         let (_, codes) = mask_gm_codes("A&B");
         assert_eq!(unmask_gm_codes("A[[ 0 ]]B", &codes), "A&B");
         assert_eq!(unmask_gm_codes("A[0]B", &codes), "A&B");
+    }
+
+    #[test]
+    fn i_codici_ai_bordi_escono_e_rientrano_senza_il_modello() {
+        let src = "\\E1* What^1?&* There's a Dark World inside the school?/";
+        let (pre, body, post) = split_edge_codes(src);
+        assert_eq!(pre, "\\E1");
+        assert_eq!(body, "* What^1?&* There's a Dark World inside the school?");
+        assert_eq!(post, "/");
+        assert_eq!(format!("{}{}{}", pre, body, post), src);
+
+        let (pre, body, post) = split_edge_codes("* (Kris^1, let's NOT follow Lancer^1, OK?)/%");
+        assert_eq!((pre.as_str(), post.as_str()), ("", "/%"));
+        assert!(body.ends_with("OK?)"));
+
+        // `&` in coda resta nel corpo; un testo di soli codici resta intero
+        let (_, body, post) = split_edge_codes("Yes&/");
+        assert_eq!((body.as_str(), post.as_str()), ("Yes&", "/"));
+        let (pre, body, post) = split_edge_codes("^1/%");
+        assert_eq!(format!("{}{}{}", pre, body, post), "^1/%");
     }
 
     // ── I falsi positivi: il testo normale NON si tocca ──────────────────

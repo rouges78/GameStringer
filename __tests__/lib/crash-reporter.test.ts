@@ -66,6 +66,10 @@ describe('classifyCompatError', () => {
     ['fetch failed: ECONNREFUSED', 'network'],
     ['invalid api key (401 Unauthorized)', 'auth'],
     ['No translatable strings found', 'no_strings'],
+    ['Nessuna stringa traducibile trovata (.rpy)', 'no_strings'],
+    ['Nessun modello installato.', 'local_model'],
+    ['Traduzione interrotta: 3 blocchi consecutivi (backend "ollama", 10/100 completate e salvate). Nessuna stringa persa: riavvia. Causa probabile: controlla che Ollama sia avviato', 'local_model'],
+    ['Traduzione interrotta: 3 blocchi consecutivi (backend "cloud", 0/100 completate e salvate). Nessuna stringa persa: riavvia. Causa probabile: controlla credito e chiave API nelle Impostazioni', 'rate_limit'],
     ['qualcosa di ignoto', 'other'],
   ])('%s → %s', (msg, expected) => {
     expect(classifyCompatError(new Error(msg))).toBe(expected);

@@ -40,6 +40,12 @@ pub struct DetectedText {
     pub y: i32,
     pub width: i32,
     pub height: i32,
+    /// Dimensione dell'immagine catturata: l'overlay ricava da qui la scala,
+    /// senza fidarsi della scala di Windows (giochi DPI-unaware al 150%).
+    #[serde(default)]
+    pub frame_width: i32,
+    #[serde(default)]
+    pub frame_height: i32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -98,6 +104,57 @@ pub async fn start_ocr_translator(app: tauri::AppHandle, config: OcrConfig) -> R
     });
     
     Ok(format!("OCR Translator avviato ({} → {})", config.language, config.target_language))
+}
+
+/// Tasto di emergenza Ctrl+Alt+Q, registrato con Windows all'avvio: ferma
+/// l'OCR e nasconde ogni finestra aperta sopra il gioco. Le hotkey di
+/// `global_hotkeys.rs` sono solo un elenco (nessuna RegisterHotKey), quindi
+/// Ctrl+Alt+O non faceva nulla e l'overlay restava sopra il gioco.
+#[cfg(target_os = "windows")]
+pub fn start_panic_hotkey(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        #[repr(C)]
+        struct Msg { hwnd: isize, message: u32, wparam: usize, lparam: isize, time: u32, pt: [i32; 2], private: u32 }
+        #[link(name = "user32")]
+        extern "system" {
+            fn RegisterHotKey(hwnd: isize, id: i32, modifiers: u32, vk: u32) -> i32;
+            fn GetMessageW(msg: *mut Msg, hwnd: isize, min: u32, max: u32) -> i32;
+        }
+        const MOD_ALT: u32 = 0x1;
+        const MOD_CONTROL: u32 = 0x2;
+        const MOD_NOREPEAT: u32 = 0x4000;
+        const WM_HOTKEY: u32 = 0x0312;
+        if unsafe { RegisterHotKey(0, 0x6753, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'Q' as u32) } == 0 {
+            log::warn!("⌨️ Ctrl+Alt+Q già usato da un altro programma: tasto di emergenza non attivo");
+            return;
+        }
+        log::info!("⌨️ Tasto di emergenza attivo: Ctrl+Alt+Q chiude OCR e overlay");
+        let mut msg: Msg = unsafe { std::mem::zeroed() };
+        while unsafe { GetMessageW(&mut msg, 0, 0, 0) } > 0 {
+            if msg.message == WM_HOTKEY {
+                panic_close(&app);
+            }
+        }
+    });
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn start_panic_hotkey(_app: tauri::AppHandle) {}
+
+fn panic_close(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    OCR_RUNNING.store(false, Ordering::SeqCst);
+    for label in ["ocr-overlay", "gs-overlay"] {
+        if let Some(w) = app.get_webview_window(label) {
+            let _ = w.hide();
+        }
+    }
+    if let Some(w) = app.get_webview_window("region-select") {
+        let _ = w.close();
+    }
+    let _ = app.emit("overlay-visibility", false);
+    let _ = app.emit("ocr-panic-stop", ());
+    log::info!("🛑 Ctrl+Alt+Q: OCR fermato, overlay nascosti");
 }
 
 /// Ferma il sistema OCR translator
@@ -249,10 +306,31 @@ pub async fn position_overlay_on_window(_app: tauri::AppHandle, _hwnd: isize) ->
 
 fn run_ocr_loop(app: tauri::AppHandle, config: OcrConfig) {
     log::info!("📷 OCR loop avviato (target_window: {:?})", config.target_window);
+    let mut target_window = config.target_window;
+    let mut overlay_rect: Option<(i32, i32, i32, i32)> = None;
+    // Classe della finestra scelta: se il gioco la ricrea (riavvio, cambio
+    // risoluzione) l'HWND muore e si ritrova la nuova finestra della stessa classe.
+    let target_class = target_window.and_then(|h| {
+        screen_capture::list_windows().into_iter().find(|w| w.hwnd == h).map(|w| w.class_name)
+    });
     
     while OCR_RUNNING.load(Ordering::SeqCst) {
         // 1. Cattura schermo o finestra specifica
-        let capture_result = if let Some(hwnd) = config.target_window {
+        // L'overlay segue la finestra del gioco: se all'avvio era ridotta a
+        // icona finiva a -48000, e se il gioco si sposta restava indietro.
+        if let Some(hwnd) = target_window {
+            use tauri::Manager;
+            let rect = screen_capture::visible_window_rect(hwnd);
+            if rect.is_some() && rect != overlay_rect {
+                if let (Some((x, y, w, h)), Some(win)) = (rect, app.get_webview_window("ocr-overlay")) {
+                    let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
+                    let _ = win.set_size(tauri::PhysicalSize::new(w as u32, h as u32));
+                    log::info!("🪟 Overlay sulla finestra del gioco: {}x{} @ ({},{})", w, h, x, y);
+                }
+                overlay_rect = rect;
+            }
+        }
+        let capture_result = if let Some(hwnd) = target_window {
             screen_capture::capture_window(hwnd)
         } else {
             screen_capture::capture_screen(&config.region)
@@ -263,6 +341,18 @@ fn run_ocr_loop(app: tauri::AppHandle, config: OcrConfig) {
                 // 2. OCR
                 match ocr_engine::recognize_text(&image_data, &config.language) {
                     Ok(mut filtered) => {
+                        // Gioco DPI-unaware: riporta le coordinate sullo schermo.
+                        if let Some(hwnd) = target_window {
+                            let s = screen_capture::window_content_scale(hwnd);
+                            if s > 1.0 {
+                                for t in filtered.iter_mut() {
+                                    t.x = (t.x as f32 * s) as i32;
+                                    t.y = (t.y as f32 * s) as i32;
+                                    t.width = (t.width as f32 * s) as i32;
+                                    t.height = (t.height as f32 * s) as i32;
+                                }
+                            }
+                        }
                         // 3. Traduci i testi localmente via TM
                         translate_detected_texts(&mut filtered, &config.target_language);
                         
@@ -284,6 +374,16 @@ fn run_ocr_loop(app: tauri::AppHandle, config: OcrConfig) {
             }
             Err(e) => {
                 log::warn!("Screen capture error: {}", e);
+                if let (Some(hwnd), Some(class)) = (target_window, target_class.as_deref()) {
+                    let wins = screen_capture::list_windows();
+                    if !wins.iter().any(|w| w.hwnd == hwnd) {
+                        let same: Vec<_> = wins.iter().filter(|w| w.class_name == class).collect();
+                        if same.len() == 1 {
+                            log::info!("📷 Finestra ricreata: {} → {}", hwnd, same[0].hwnd);
+                            target_window = Some(same[0].hwnd);
+                        }
+                    }
+                }
             }
         }
         

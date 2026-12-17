@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 
 import {
   drainOnce,
+  fillTemplate,
+  numericTemplate,
   TranslationBridgeDrain,
   type DrainDeps,
   type DrainStats,
@@ -256,5 +258,76 @@ describe('TranslationBridgeDrain', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('stringhe che cambiano solo nei numeri', () => {
+  it('numericTemplate e fillTemplate fanno il giro completo', () => {
+    expect(numericTemplate('134.3 fps')).toEqual({ template: '{0} fps', numbers: ['134.3'] });
+    expect(numericTemplate('Continue')).toBeNull();
+    expect(fillTemplate('{0} fotogrammi al secondo', ['213.3'])).toBe('213.3 fotogrammi al secondo');
+    // segnaposto perso, duplicato o inventato: niente composizione
+    expect(fillTemplate('fotogrammi al secondo', ['1'])).toBeNull();
+    expect(fillTemplate('{0} e {0}', ['1'])).toBeNull();
+    expect(fillTemplate('{0} di {1}', ['1'])).toBeNull();
+  });
+
+  it('traduce il modello una volta e compone gli altri valori senza provider', async () => {
+    const deps = makeDeps([
+      ['134.3 fps', '213.3 fps', 'New Game'],
+      ['165.1 fps'],
+    ]);
+    const stats = freshStats();
+    const templates = new Map<string, string>();
+
+    await drainOnce(deps, stats, OPTS, templates);
+    expect(deps.translate).toHaveBeenCalledTimes(1);
+    expect(deps.translate).toHaveBeenCalledWith(['New Game', '{0} fps']);
+    expect(deps.added).toEqual([
+      ['New Game', 'IT:New Game'],
+      ['134.3 fps', 'IT:134.3 fps'],
+      ['213.3 fps', 'IT:213.3 fps'],
+    ]);
+
+    // Giro successivo: modello già noto, nessuna chiamata al provider.
+    await drainOnce(deps, stats, OPTS, templates);
+    expect(deps.translate).toHaveBeenCalledTimes(1);
+    expect(deps.added.at(-1)).toEqual(['165.1 fps', 'IT:165.1 fps']);
+    expect(stats.learned).toBe(4);
+    expect(stats.templated).toBe(2);
+  });
+
+  it('i valori composti non consumano il tetto di sessione', async () => {
+    const deps = makeDeps([['1 fps', '2 fps', '3 fps', '4 fps']]);
+    const stats = freshStats();
+
+    await drainOnce(deps, stats, { ...OPTS, maxTranslationsPerSession: 1 }, new Map());
+
+    expect(stats.learned).toBe(4);
+    expect(stats.budgetExhausted).toBe(true); // 1 sola traduzione vera: tetto pieno
+  });
+
+  it('se il provider perde il segnaposto i valori restano miss', async () => {
+    const deps = makeDeps([['134.3 fps']], {
+      translate: async () => ({ translations: ['fotogrammi al secondo'], success: true }),
+    });
+    const stats = freshStats();
+    const templates = new Map<string, string>();
+
+    await drainOnce(deps, stats, OPTS, templates);
+
+    expect(deps.added).toEqual([]);
+    expect(stats.failed).toBe(1);
+    expect(templates.size).toBe(0);
+  });
+
+  it('salta i testi senza lettere', async () => {
+    const deps = makeDeps([['103', '12:30']]);
+    const stats = freshStats();
+
+    await drainOnce(deps, stats, OPTS);
+
+    expect(deps.translate).not.toHaveBeenCalled();
+    expect(deps.added).toEqual([]);
   });
 });

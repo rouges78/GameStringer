@@ -9,6 +9,7 @@
 // orchestratore lib/<engine>-translate.ts + ramo in startAutoTranslate.
 
 import { invoke } from '@/lib/tauri-api';
+import { runPreflight } from '@/lib/string-it/preflight';
 import { get, set, del } from 'idb-keyval';
 import { gamePathKey } from '@/lib/game-path';
 import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
@@ -248,8 +249,26 @@ export async function runVisionaireTranslation(opts: {
     if (rows.length > 0) await set(ckptKey, translations).catch(() => {});
   } catch { /* nessun checkpoint su disco */ }
 
+  // Accetta solo se i codici combaciano e la stringa è effettivamente cambiata
+  // (evita di marcare come "fatte" stringhe rimaste in lingua originale).
+  const accept = (orig: string, out: string) => (out !== orig && codeKey(out) === codeKey(orig) ? out : null);
+  const daFare = (s: { text: string; index: number }) => Boolean(s.text && s.text.trim() && translations[s.index] === undefined);
+
+  // Prova a secco: 20 righe prima di tutto il resto. Questo flusso applica
+  // al gioco a ogni salvataggio, quindi un traduttore che non va va fermato qui.
+  const prova = await runPreflight(
+    all.filter(daFare).map(s => s.text),
+    (texts) => translateChunk(texts, tgt, backend, model),
+    accept,
+    all.filter(s => s.text && s.text.trim() && translations[s.index] !== undefined).map(s => s.text),
+  );
+  for (const s of all) {
+    const t = daFare(s) ? prova.translated.get(s.text) : undefined;
+    if (t) { translations[s.index] = t; sources[s.index] = s.text; }
+  }
+
   // Da tradurre: testo non vuoto e indice non già nel checkpoint
-  const todo = all.filter(s => s.text && s.text.trim() && translations[s.index] === undefined);
+  const todo = all.filter(daFare);
   let done = total - todo.length;
   report({ phase: 'translate', done, total });
 
@@ -293,9 +312,7 @@ export async function runVisionaireTranslation(opts: {
       const src = slice[k];
       const out = (raw || '').trim();
       const bad = !out || out.startsWith('[ERRORE]');
-      // Accetta solo se i codici combaciano e la stringa è effettivamente cambiata
-      // (evita di marcare come "fatte" stringhe rimaste in lingua originale).
-      if (!bad && out !== src.text && codeKey(out) === codeKey(src.text)) {
+      if (!bad && accept(src.text, out) !== null) {
         translations[src.index] = out;
         sources[src.index] = src.text;
       }

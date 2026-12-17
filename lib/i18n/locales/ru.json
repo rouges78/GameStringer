@@ -729,6 +729,9 @@
     "errNoLocStrings": "Строки локализации не найдены. Убедитесь, что в игре есть файлы .locres или .pak.",
     "loadingHendrixExtract": "Hendrix: извлечение строк...",
     "loadingHendrixApply": "Hendrix: применение столбца языка...",
+    "loadingGodotRead": "Godot: чтение текстов из .pck...",
+    "loadingGodotApply": "Godot: запись в .pck...",
+    "godotFailed": "Godot: перевод не удался",
     "loadingHendrixEnable": "Hendrix: включение плагина и языка...",
     "errHendrix": "Hendrix: ошибка (Ollama запущена?)",
     "errRenpy": "Ren'Py: ошибка (Ollama запущена?)",
@@ -741,12 +744,7 @@
     "play": "Играть",
     "video": "Видео",
     "translateIn": "Перевести на",
-    "predictiveAnalysis": "Предиктивный анализ",
-    "predictionTool": "Инструмент прогноза (P.T.)",
-    "recommended": "Рекомендуется:",
-    "ptDesc": "P.T. анализирует структуру игры и предлагает оптимальную конфигурацию для перевода.",
     "translateAnyway": "Перевести всё равно",
-    "runPtFirst": "Сначала запустите P.T.",
     "openMetacritic": "Открыть на Metacritic",
     "legalGateTitle": "У вас есть легальная копия?",
     "legalGateBody": "GameStringer применяет патчи только к играм, которыми вы владеете легально. Подтверждая, вы заявляете, что у вас есть законная копия этой игры.",
@@ -6339,10 +6337,16 @@
     "unityStaticDetail": "{strings} строк в {files} файлах, {skipped} записей без изменений",
     "unityStaticFallback": "Файлы игры нельзя перевести напрямую ({reason}). Перехожу к XUnity.",
     "unityStaticHint": "Найдены таблицы локализации: тексты записываются в файлы игры. XUnity — только если этого недостаточно.",
+    "ueLangTableStep": "Тексты в таблице языков игры",
+    "ueLangTableWriting": "Записываю патч _P (файлы игры не изменяются)",
+    "ueLangTableDone": "Переведено. В игре оставьте язык «{language}».",
+    "ueLangTableDetail": "Текстов: {strings}, таблиц: {tables}",
+    "ueLangTableFallback": "Подходящей таблицы языков нет ({reason}). Пробую следующий шаг.",
     "alreadyHasLanguage": "В игре уже есть {lang} среди языков: выберите его в настройках игры. Переводить нечего.",
     "xunityAiStep": "Тексты, собранные XUnity, переведены заново твоим ИИ",
     "xunityAiDone": "Переведено заново твоим ИИ: {changed} текстов. Перезапусти игру, чтобы их увидеть.",
     "xunityAiFailedPart": "Непереведённые тексты ({failed}) остаются в переводе XUnity.",
+    "xunityAiStopped": "Переводчики не отвечают уже несколько минут, поэтому шаг остановлен. Работа сохранена: нажмите String it ещё раз, чтобы продолжить с этого места.",
     "xunityAiNoCaptures": "XUnity установлен, но ещё не собрал тексты. Запусти игру, поиграй немного, закрой её и снова нажми String it.",
     "xunityAiFailed": "Твой ИИ не перевёл собранные тексты ({reason}). Игра не изменилась.",
     "xunityAiNext": "Поиграв немного, закрой игру и снова нажми String it: собранные тексты будут переведены заново твоим ИИ.",
@@ -6365,6 +6369,7 @@
       "unity-loc-tables": "Таблицы локализации ({count})",
       "unity-xunity": "XUnity (во время игры)",
       "unreal-locres": "Pak локализации",
+      "unreal-language-table": "Таблица языков",
       "rpgmaker-json": "Данные JSON",
       "generic-workflow": "Текстовые файлы игры",
       "godot-pck": "Godot Translator",
@@ -6374,7 +6379,14 @@
       "telltale": "Telltale Patcher",
       "runtime-hook": "Перехват во время работы",
       "ocr-overlay": "Экранный OCR"
-    }
+    },
+    "skippedNoGameLocres": "Пропущено: у игры нет своих .locres, только движка и плагинов",
+    "skippedNoRpySources": "Пропущено: только скомпилированные скрипты (.rpyc), нет .rpy для извлечения",
+    "skippedNoDataWin": "Пропущено: нет data.win, данные внутри исполняемого файла",
+    "skippedNoText": "Пропущено: метод не нашёл бы текст игры",
+    "skippedNoKsScripts": "Пропущено: нет сценариев .ks, это не игра на TyranoScript",
+    "skippedNoMessagesCsv": "Пропущено: нет game_messages.csv",
+    "skippedNoVisFile": "Пропущено: нет файла .vis игры"
   },
   "stringItResult": {
     "title": "Последний запуск String it",
@@ -6385,7 +6397,20 @@
     "restoreError": "{method}: не удалось восстановить",
     "restoreNothing": "В этой папке нет изменений GameStringer для отмены.",
     "showAll": "Показать все ({n})",
-    "showLess": "Свернуть"
+    "showLess": "Свернуть",
+    "howToSeeTitle": "Как увидеть это в игре",
+    "howToSeeSelect": "В меню языков игры выбери «{language}»: теперь там перевод.",
+    "howToSeeSlot": "Перевод находится в языке игры «{language}». Если в игре есть настройка языка, выбери его там; иначе игра берёт язык Windows.",
+    "verifySteam": "Проверить через Steam",
+    "verifyStarted": "Steam перепроверяет файлы игры…",
+    "verifyDone": "Steam проверил файлы: {result}.",
+    "verifyFailed": "Steam завершил проверку с проблемой: {result}.",
+    "verifyFixes": "Steam исправил файлов: {n}:",
+    "verifyTimeout": "Steam не завершил проверку за 15 минут. Он запущен? Проверьте в Steam: Свойства → Установленные файлы.",
+    "fontFolded": "В шрифтах игры нет букв с диакритикой: в {n} строках они записаны как a' e' i' o' u'.",
+    "thresholdLabel": "Порог «держит» (95%)",
+    "thresholdHolds": "Записано {written}/{extracted} · {pct}% · выше порога 95%",
+    "thresholdShort": "Записано {written}/{extracted} · {pct}% · ниже порога 95%"
   },
   "homeGames": {
     "title": "Установленные игры",
@@ -6395,5 +6420,10 @@
     "connectStores": "Подключить магазины",
     "more": "Ещё {n} в библиотеке",
     "attractCaption": "Пример: String it в работе"
+  },
+  "stringItPreflight": {
+    "translatorFailed": "Проверка на {tried} строках: переводчик не ответил. Файлы игры не изменены.",
+    "unchanged": "Проверка на {tried} строках: переводчик вернул текст без изменений (переведено {accepted}). Возможно, неверно указан исходный язык. Файлы игры не изменены.",
+    "rejected": "Проверка на {tried} строках: принято только {accepted}, в остальных повреждены коды или заполнители. Файлы игры не изменены."
   }
 }

@@ -729,6 +729,9 @@
     "errNoLocStrings": "로컬라이제이션 문자열을 찾을 수 없습니다. 게임에 .locres 또는 .pak 파일이 있는지 확인하세요.",
     "loadingHendrixExtract": "Hendrix: 문자열 추출 중...",
     "loadingHendrixApply": "Hendrix: 언어 열 적용 중...",
+    "loadingGodotRead": "Godot: .pck에서 텍스트를 읽는 중...",
+    "loadingGodotApply": "Godot: .pck에 쓰는 중...",
+    "godotFailed": "Godot: 번역 실패",
     "loadingHendrixEnable": "Hendrix: 플러그인 및 언어 활성화 중...",
     "errHendrix": "Hendrix: 오류 (Ollama가 실행 중인가요?)",
     "errRenpy": "Ren'Py: 오류 (Ollama가 실행 중인가요?)",
@@ -741,12 +744,7 @@
     "play": "플레이",
     "video": "동영상",
     "translateIn": "다음 언어로 번역",
-    "predictiveAnalysis": "예측 분석",
-    "predictionTool": "예측 도구 (P.T.)",
-    "recommended": "권장:",
-    "ptDesc": "P.T.는 게임 구조를 분석하고 번역을 위한 최적의 구성을 제안합니다.",
     "translateAnyway": "그래도 번역",
-    "runPtFirst": "먼저 P.T.를 실행하세요",
     "openMetacritic": "Metacritic에서 열기",
     "legalGateTitle": "정품을 소유하고 있나요?",
     "legalGateBody": "GameStringer는 합법적으로 소유한 게임에만 패치를 적용합니다. 확인하면 이 게임의 정품을 소유하고 있음을 선언하는 것입니다.",
@@ -6339,10 +6337,16 @@
     "unityStaticDetail": "{files}개 파일의 문자열 {strings}개, {skipped}개 항목은 그대로",
     "unityStaticFallback": "게임 파일을 직접 번역할 수 없습니다({reason}). XUnity로 넘어갑니다.",
     "unityStaticHint": "현지화 표를 찾았습니다. 텍스트를 게임 파일에 기록합니다. 부족할 때만 XUnity를 사용합니다.",
+    "ueLangTableStep": "게임 언어 테이블의 텍스트",
+    "ueLangTableWriting": "_P 패치 작성 중 (게임 파일은 건드리지 않음)",
+    "ueLangTableDone": "번역 완료. 게임에서 언어를 “{language}”(으)로 유지하세요.",
+    "ueLangTableDetail": "테이블 {tables}개에 텍스트 {strings}개",
+    "ueLangTableFallback": "사용할 수 있는 언어 테이블이 없습니다 ({reason}). 다음 단계를 시도합니다.",
     "alreadyHasLanguage": "이 게임에는 이미 {lang}이(가) 있습니다. 게임 옵션에서 선택하세요. 번역할 내용이 없습니다.",
     "xunityAiStep": "XUnity가 수집한 텍스트를 AI로 재번역",
     "xunityAiDone": "{changed}개 텍스트를 AI로 재번역했습니다. 게임을 다시 시작하면 보입니다.",
     "xunityAiFailedPart": "번역되지 않은 {failed}개 텍스트는 XUnity 번역 그대로 남습니다.",
+    "xunityAiStopped": "몇 분 동안 번역기가 응답하지 않아 이 단계를 멈췄습니다. 작업은 저장되었습니다. String it을 다시 누르면 여기서부터 이어집니다.",
     "xunityAiNoCaptures": "XUnity가 설치되어 있지만 아직 수집한 텍스트가 없습니다. 게임을 실행해 잠시 플레이한 뒤 종료하고 String it을 다시 누르세요.",
     "xunityAiFailed": "AI가 수집된 텍스트를 번역하지 못했습니다 ({reason}). 게임은 변경되지 않았습니다.",
     "xunityAiNext": "잠시 플레이한 뒤 게임을 종료하고 String it을 다시 누르세요. 수집된 텍스트가 AI로 재번역됩니다.",
@@ -6365,6 +6369,7 @@
       "unity-loc-tables": "현지화 테이블({count})",
       "unity-xunity": "XUnity(플레이 중)",
       "unreal-locres": "현지화 pak",
+      "unreal-language-table": "언어 테이블",
       "rpgmaker-json": "JSON 데이터",
       "generic-workflow": "게임 텍스트 파일",
       "godot-pck": "Godot Translator",
@@ -6374,7 +6379,14 @@
       "telltale": "Telltale Patcher",
       "runtime-hook": "런타임 후크",
       "ocr-overlay": "화면 OCR"
-    }
+    },
+    "skippedNoGameLocres": "건너뜀: 게임 자체 .locres가 없고 엔진과 플러그인 것만 있습니다",
+    "skippedNoRpySources": "건너뜀: 컴파일된 스크립트(.rpyc)만 있고 추출할 .rpy가 없습니다",
+    "skippedNoDataWin": "건너뜀: data.win이 없고 데이터가 실행 파일 안에 있습니다",
+    "skippedNoText": "건너뜀: 이 방법으로는 게임 텍스트를 찾을 수 없습니다",
+    "skippedNoKsScripts": "건너뜀: .ks 스크립트가 없어 TyranoScript 게임이 아닙니다",
+    "skippedNoMessagesCsv": "건너뜀: game_messages.csv가 없습니다",
+    "skippedNoVisFile": "건너뜀: 게임의 .vis 파일이 없습니다"
   },
   "stringItResult": {
     "title": "마지막 String it 실행",
@@ -6385,7 +6397,20 @@
     "restoreError": "{method}: 복원 실패",
     "restoreNothing": "이 폴더에는 되돌릴 GameStringer 변경 사항이 없습니다.",
     "showAll": "모두 보기 ({n})",
-    "showLess": "간단히 보기"
+    "showLess": "간단히 보기",
+    "howToSeeTitle": "게임에서 확인하는 방법",
+    "howToSeeSelect": "게임의 언어 메뉴에서 “{language}”를 선택하세요. 이제 번역이 표시됩니다.",
+    "howToSeeSlot": "번역은 게임의 “{language}” 언어에 들어 있습니다. 게임에 언어 옵션이 있으면 거기서 고르고, 없으면 Windows 언어를 따릅니다.",
+    "verifySteam": "Steam으로 검사",
+    "verifyStarted": "Steam이 게임 파일을 다시 확인하는 중…",
+    "verifyDone": "Steam이 파일을 검사했습니다: {result}.",
+    "verifyFailed": "Steam 검사가 문제와 함께 끝났습니다: {result}.",
+    "verifyFixes": "Steam이 파일 {n}개를 수정했습니다:",
+    "verifyTimeout": "Steam이 15분 안에 검사를 끝내지 않았습니다. 실행 중인가요? Steam에서 확인: 속성 → 설치된 파일.",
+    "fontFolded": "게임 글꼴에 악센트 문자가 없습니다: {n}줄에서 a' e' i' o' u'로 적었습니다.",
+    "thresholdLabel": "'유지' 기준 (95%)",
+    "thresholdHolds": "{written}/{extracted} 기록 · {pct}% · 95% 기준 이상",
+    "thresholdShort": "{written}/{extracted} 기록 · {pct}% · 95% 기준 미만"
   },
   "homeGames": {
     "title": "설치된 게임",
@@ -6395,5 +6420,10 @@
     "connectStores": "스토어 연결",
     "more": "라이브러리에 {n}개 더",
     "attractCaption": "예시: 작동 중인 String it"
+  },
+  "stringItPreflight": {
+    "translatorFailed": "{tried}줄 테스트: 번역기가 응답하지 않았습니다. 게임 파일은 건드리지 않았습니다.",
+    "unchanged": "{tried}줄 테스트: 번역기가 텍스트를 그대로 돌려주었습니다(번역 {accepted}줄). 원본 언어가 잘못되었을 수 있습니다. 게임 파일은 건드리지 않았습니다.",
+    "rejected": "{tried}줄 테스트: {accepted}줄만 통과했고 나머지는 코드나 자리표시자가 깨졌습니다. 게임 파일은 건드리지 않았습니다."
   }
 }

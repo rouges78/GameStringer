@@ -72,7 +72,8 @@ export function useProgressUI() {
         // Notifica di errore
         addNotification({
           title: 'Operazione fallita',
-          message: `${operation.title}: ${operation.error?.message || 'Errore sconosciuto'}`,
+          // event.data carries the error: `operation` is read before the reducer stores it
+          message: `${operation.title}: ${(event.data instanceof Error ? event.data.message : operation.error?.message) || 'Errore sconosciuto'}`,
           type: 'error',
           autoHide: false, // Non nascondere automaticamente gli errori
           actions: [{

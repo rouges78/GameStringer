@@ -80,6 +80,20 @@ function codeKey(s: string): string {
 }
 
 /**
+ * Tag che aprono la riga ({i}, {b}…) e tag che la chiudono ({/i}…) escono dal
+ * modello e rientrano dopo: la loro posizione è certa. Su Scarlet Hollow
+ * (16/12/2026) il modello toglieva proprio questi, e la riga intera restava in
+ * inglese (4.262 righe, quasi tutte narrazione in corsivo).
+ */
+export function splitEdgeTags(raw: string): [string, string, string] {
+  const pre = raw.match(/^(?:\{[^}/][^}]*\})+/)?.[0] ?? '';
+  const post = raw.slice(pre.length).match(/(?:\{\/[^}]*\})+$/)?.[0] ?? '';
+  const body = raw.slice(pre.length, raw.length - post.length);
+  if (!body.trim()) return ['', raw, ''];
+  return [pre, body, post];
+}
+
+/**
  * ANTI-ECO: distinguere l'identità LEGITTIMA dall'eco del modello.
  *
  * Il problema (misurato l'08/08/2026 su Scarlet Hollow). La guardia scartava
@@ -479,6 +493,8 @@ export async function runRenpyTranslation(opts: {
     const slice = pendingOriginals.slice(i, i + CHUNK);
     attemptedOriginals.push(...slice);
     const raws = slice.map(orig => unescapeRenpy(orig));
+    const edges = raws.map(splitEdgeTags);
+    const bodies = edges.map(e => e[1]);
     // Contesto per riga: descrittore voce ricco se il parlante ha un profilo,
     // altrimenti il solo nome del parlante (o null per narrazione/UI senza parlante).
     const contexts = slice.map(orig => {
@@ -492,7 +508,7 @@ export async function runRenpyTranslation(opts: {
       // parlanti del blocco (la granularità per-riga resta al ramo Ollama).
       const speakers = Array.from(new Set(contexts.filter(Boolean) as string[])).slice(0, 4);
       const res = await translateWithFallbackBatched({
-        texts: raws,
+        texts: bodies,
         targetLanguage: tgt,
         sourceLanguage: src,
         gameId: opts.gameId,
@@ -505,7 +521,7 @@ export async function runRenpyTranslation(opts: {
       outs = res.translations;
     } else {
       const res = await invoke<{ translated: string }[]>('offline_translate_batch_context', {
-        texts: raws, contexts, glossary, sourceLang: src, targetLang: tgt, model, ...ollamaArgs(),
+        texts: bodies, contexts, glossary, sourceLang: src, targetLang: tgt, model, ...ollamaArgs(),
       });
       outs = res.map(r => r.translated);
     }
@@ -531,7 +547,8 @@ export async function runRenpyTranslation(opts: {
     let realAcceptedHere = 0;
     const identityPending: Array<[string, string]> = [];
     outs.forEach((translatedText, k) => {
-      const out = (translatedText || '').trim();
+      const body = (translatedText || '').trim();
+      const out = body && !body.startsWith('[ERRORE]') ? edges[k][0] + body + edges[k][2] : body;
       const legitIdentity = isLegitimateIdentity(raws[k], typeOf.get(slice[k]));
       const echoed = out === raws[k] && !legitIdentity;
       const bad = !out || out.startsWith('[ERRORE]') || echoed;

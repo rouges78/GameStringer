@@ -729,6 +729,9 @@
     "errNoLocStrings": "未找到本地化字符串。请确认游戏是否包含 .locres 或 .pak 文件。",
     "loadingHendrixExtract": "Hendrix：正在提取字符串……",
     "loadingHendrixApply": "Hendrix：正在应用语言列……",
+    "loadingGodotRead": "Godot：正在从 .pck 读取文本...",
+    "loadingGodotApply": "Godot：正在写入 .pck...",
+    "godotFailed": "Godot：翻译失败",
     "loadingHendrixEnable": "Hendrix：正在启用插件和语言……",
     "errHendrix": "Hendrix：错误（Ollama 是否已启动？）",
     "errRenpy": "Ren'Py：错误（Ollama 是否已启动？）",
@@ -741,12 +744,7 @@
     "play": "开始游戏",
     "video": "视频",
     "translateIn": "翻译为",
-    "predictiveAnalysis": "预测分析",
-    "predictionTool": "预测工具 (P.T.)",
-    "recommended": "推荐：",
-    "ptDesc": "P.T. 会分析游戏结构，并为翻译建议最佳配置。",
     "translateAnyway": "仍然翻译",
-    "runPtFirst": "请先运行 P.T.",
     "openMetacritic": "在 Metacritic 上打开",
     "legalGateTitle": "你拥有正版吗？",
     "legalGateBody": "GameStringer 只为你合法拥有的游戏打补丁。确认即表示你声明拥有本游戏的正版。",
@@ -6339,10 +6337,16 @@
     "unityStaticDetail": "{files} 个文件中的 {strings} 个字符串,{skipped} 条保持不变",
     "unityStaticFallback": "无法直接翻译游戏文件({reason})。改用 XUnity。",
     "unityStaticHint": "已找到本地化表：文本将写入游戏文件。仅在不够时才使用 XUnity。",
+    "ueLangTableStep": "游戏语言表中的文本",
+    "ueLangTableWriting": "正在写入 _P 补丁（不改动游戏文件）",
+    "ueLangTableDone": "已翻译。游戏中请保持语言“{language}”。",
+    "ueLangTableDetail": "{tables} 个表中的 {strings} 条文本",
+    "ueLangTableFallback": "没有可用的语言表（{reason}）。尝试下一步。",
     "alreadyHasLanguage": "游戏已包含 {lang}：请在游戏选项中选择它。没有需要翻译的内容。",
     "xunityAiStep": "XUnity 捕获的文本,用你的 AI 重新翻译",
     "xunityAiDone": "已用你的 AI 重新翻译 {changed} 条文本。重启游戏即可看到。",
     "xunityAiFailedPart": "{failed} 条未翻译的文本保留 XUnity 的翻译。",
+    "xunityAiStopped": "翻译器已有几分钟没有响应，此步骤已停止。工作已保存：再次按 String it 即可从这里继续。",
     "xunityAiNoCaptures": "XUnity 已安装,但还没有捕获到文本。启动游戏玩一会儿,关闭后再次点击 String it。",
     "xunityAiFailed": "你的 AI 未能翻译捕获的文本({reason})。游戏保持不变。",
     "xunityAiNext": "玩一会儿后关闭游戏,再次点击 String it:捕获的文本将用你的 AI 重新翻译。",
@@ -6365,6 +6369,7 @@
       "unity-loc-tables": "本地化表({count})",
       "unity-xunity": "XUnity(游玩时)",
       "unreal-locres": "本地化 pak",
+      "unreal-language-table": "语言表",
       "rpgmaker-json": "JSON 数据",
       "generic-workflow": "游戏文本文件",
       "godot-pck": "Godot Translator",
@@ -6374,7 +6379,14 @@
       "telltale": "Telltale Patcher",
       "runtime-hook": "运行时挂钩",
       "ocr-overlay": "屏幕 OCR"
-    }
+    },
+    "skippedNoGameLocres": "已跳过：游戏没有自己的 .locres，只有引擎和插件的",
+    "skippedNoRpySources": "已跳过：只有编译后的脚本（.rpyc），没有可提取的 .rpy",
+    "skippedNoDataWin": "已跳过：没有 data.win，数据在可执行文件里",
+    "skippedNoText": "已跳过：该方法找不到游戏文本",
+    "skippedNoKsScripts": "已跳过：没有 .ks 脚本，不是 TyranoScript 游戏",
+    "skippedNoMessagesCsv": "已跳过：缺少 game_messages.csv",
+    "skippedNoVisFile": "已跳过：缺少游戏的 .vis 文件"
   },
   "stringItResult": {
     "title": "上次 String it 运行",
@@ -6385,7 +6397,20 @@
     "restoreError": "{method}：恢复失败",
     "restoreNothing": "此文件夹中没有需要撤销的 GameStringer 更改。",
     "showAll": "全部显示（{n}）",
-    "showLess": "收起"
+    "showLess": "收起",
+    "howToSeeTitle": "如何在游戏中看到",
+    "howToSeeSelect": "在游戏的语言菜单中选择“{language}”：现在会显示译文。",
+    "howToSeeSlot": "译文位于游戏的“{language}”语言中。如果游戏有语言选项，请在那里选择；否则游戏会使用 Windows 的语言。",
+    "verifySteam": "用 Steam 验证",
+    "verifyStarted": "Steam 正在重新检查游戏文件…",
+    "verifyDone": "Steam 已验证文件：{result}。",
+    "verifyFailed": "Steam 验证结束但有问题：{result}。",
+    "verifyFixes": "Steam 修复了 {n} 个文件：",
+    "verifyTimeout": "Steam 未在 15 分钟内完成验证。Steam 是否在运行？请在 Steam 中检查：属性 → 已安装文件。",
+    "fontFolded": "游戏字体没有带重音的字母：{n} 行中改写为 a' e' i' o' u'。",
+    "thresholdLabel": "“达标”阈值 (95%)",
+    "thresholdHolds": "已写入 {written}/{extracted} · {pct}% · 高于 95% 阈值",
+    "thresholdShort": "已写入 {written}/{extracted} · {pct}% · 低于 95% 阈值"
   },
   "homeGames": {
     "title": "已安装的游戏",
@@ -6395,5 +6420,10 @@
     "connectStores": "连接商店",
     "more": "游戏库中还有 {n} 个",
     "attractCaption": "示例：String it 工作中"
+  },
+  "stringItPreflight": {
+    "translatorFailed": "用 {tried} 行测试：翻译器没有响应。没有改动任何游戏文件。",
+    "unchanged": "用 {tried} 行测试：翻译器原样返回了文本（已翻译 {accepted} 行）。源语言可能不对。没有改动任何游戏文件。",
+    "rejected": "用 {tried} 行测试：只接受了 {accepted} 行，其余的代码或占位符被破坏。没有改动任何游戏文件。"
   }
 }

@@ -13,8 +13,9 @@ import { VlmTranslator } from '@/lib/ocr/vlm-translator';
 import { translateSingleSmart, translateWithFallback } from '@/lib/ai/ai-translate-direct';
 import { clientLogger } from '@/lib/client-logger';
 import { ollamaFetch } from '@/lib/ai/ollama-http';
+import { pickInstalledModel } from '@/lib/ai/ollama-model-name';
 import { TARGET_LANGUAGES } from '@/lib/translation/target-languages';
-import { isOcrLanguageMissing, toOverlayTexts, OCR_OVERLAY_TEXTS_EVENT } from '@/lib/ocr-overlay-payload';
+import { isOcrLanguageMissing, isGameTitleText, toOverlayTexts, OCR_OVERLAY_TEXTS_EVENT } from '@/lib/ocr-overlay-payload';
 
 // Niente `confidence`: Windows OCR non la fornisce (il backend mandava 0.9 fisso).
 interface DetectedText {
@@ -99,7 +100,18 @@ export default function OcrTranslatorPage() {
   // L'autostart gira in una closure del primo render: legge il provider da qui,
   // non dallo stato, che lì resterebbe fermo a 'libre'.
   const ocrProviderRef = useRef(ocrProvider);
+  // Nome del gioco dal deep-link: il suo titolo/logo a schermo non si traduce.
+  const gameNameRef = useRef<string | null>(null);
   useEffect(() => { ocrProviderRef.current = ocrProvider; }, [ocrProvider]);
+
+  // Ctrl+Alt+Q (tasto di emergenza in Rust) ha già fermato OCR e overlay.
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    import('@tauri-apps/api/event').then(({ listen }) =>
+      listen('ocr-panic-stop', () => { setIsRunning(false); setOverlayOpen(false); }),
+    ).then(fn => { off = fn; }).catch(() => {});
+    return () => off?.();
+  }, []);
   const [ollamaModel, setOllamaModel] = useState('deepseek-ocr');
   const [lastTranslationTime, setLastTranslationTime] = useState(0);
   const [overlayOpen, setOverlayOpen] = useState(false);
@@ -156,6 +168,7 @@ export default function OcrTranslatorPage() {
     if (typeof window === 'undefined') return;
     const sp = new URLSearchParams(window.location.search);
     const gameName = sp.get('game');
+    gameNameRef.current = gameName;
     if (!gameName) return;
     const src = sp.get('src');
     const tgt = sp.get('tgt');
@@ -169,9 +182,14 @@ export default function OcrTranslatorPage() {
 
       const norm = (s: string) => s.toLowerCase().trim();
       const g = norm(gameName);
+      // Unreal titola la finestra col nome interno o con un nome localizzato
+      // (DREAD FLATS → «凶寓»): se il titolo non combacia, ma c'è una sola
+      // finestra di classe UnrealWindow, è quella del gioco.
+      const unrealWins = wins.filter(w => w.class_name === 'UnrealWindow');
       const match =
         wins.find(w => norm(w.title).includes(g)) ||
-        wins.find(w => w.title.length > 3 && g.includes(norm(w.title)));
+        wins.find(w => w.title.length > 3 && g.includes(norm(w.title))) ||
+        (unrealWins.length === 1 ? unrealWins[0] : undefined);
 
       const nextCfg: OcrConfig = {
         language: src || 'ja',
@@ -228,12 +246,20 @@ export default function OcrTranslatorPage() {
     clientLogger.debug('[OCR] Traduzione con provider:', ocrProvider);
     try {
       // Per Ollama con deepseek-ocr, usa l'endpoint locale
-      if (ocrProvider === 'ollama') {
+      const viaOllama = async (): Promise<string | null> => {
+        // Il modello predefinito (deepseek-ocr) spesso non c'è: se manca,
+        // prendi translategemma o il primo modello installato.
+        let model = ollamaModel;
+        const tags = await ollamaFetch('/api/tags', { method: 'GET', timeoutMs: 3000 });
+        if (tags.ok) {
+          const installed: string[] = ((await tags.json()).models || []).map((m: { name: string }) => m.name);
+          model = pickInstalledModel(installed, ollamaModel) ?? pickInstalledModel(installed, 'translategemma') ?? installed[0] ?? ollamaModel;
+        }
         const ollamaResponse = await ollamaFetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            model: ollamaModel,
+            model,
             messages: [
               { role: 'system', content: 'You are a translator. Translate the following text accurately. Reply ONLY with the translation.' },
               { role: 'user', content: `Translate from ${config.language} to ${config.target_language}: "${text}"` }
@@ -251,7 +277,9 @@ export default function OcrTranslatorPage() {
           }
         }
         return null;
-      }
+      };
+
+      if (ocrProvider === 'ollama') return await viaOllama();
       
       // 'libre' = traduzione gratuita: vai DIRETTO ai provider web (MyMemory/Lingva)
       // con priorità (preferWebApis), senza passare dalla catena cloud che senza chiavi
@@ -266,6 +294,9 @@ export default function OcrTranslatorPage() {
           setTranslationError(null);
           return r.translations[0];
         }
+        // MyMemory/Lingva giù o a quota: se Ollama è acceso, usa quello.
+        const local = await viaOllama().catch(() => null);
+        if (local) return local;
         setTranslationError('Traduzione gratuita non disponibile (MyMemory/Lingva irraggiungibili o quota esaurita). Usa Ollama o configura una chiave API.');
         return null;
       }
@@ -355,22 +386,29 @@ export default function OcrTranslatorPage() {
         unlisten = await listen<DetectedText[]>('ocr_text_detected', async (event) => {
           const texts = event.payload;
           
-          const untranslated = texts.filter(t => !t.translated && t.text.length > 2);
-          if (untranslated.length > 0) {
-            setIsTranslating(true);
-            const toTranslate = untranslated.slice(0, 3);
-            await Promise.all(toTranslate.map(async (t) => {
-              const translated = await translateWithAi(t.text);
-              if (translated) t.translated = translated;
-            }));
-            setIsTranslating(false);
-          }
-          
+          // Prima la memoria, poi si sceglie cosa tradurre: prima si prendevano
+          // sempre i primi 3 testi (già in memoria) e «DREAD FLATS: Continued»,
+          // più in basso, non veniva mai tradotto. Senza lettere (versioni,
+          // numeri) non c'è niente da tradurre.
           texts.forEach(t => {
+            if (isGameTitleText(t.text, gameNameRef.current)) {
+              t.translated = null;
+              return;
+            }
             if (!t.translated && translationCache.has(t.text)) {
               t.translated = translationCache.get(t.text) || null;
             }
           });
+          const untranslated = texts.filter(t => !t.translated && t.text.length > 2 && /\p{L}/u.test(t.text) && !isGameTitleText(t.text, gameNameRef.current));
+          if (untranslated.length > 0) {
+            setIsTranslating(true);
+            // Una alla volta (translateWithAi scarta le chiamate a meno di 500ms),
+            // a caso: un testo che fallisce sempre non blocca gli altri.
+            const t = untranslated[Math.floor(Math.random() * untranslated.length)];
+            const translated = await translateWithAi(t.text);
+            if (translated) t.translated = translated;
+            setIsTranslating(false);
+          }
           
           setDetectedTexts(texts);
         });
@@ -404,6 +442,8 @@ export default function OcrTranslatorPage() {
     try {
       if (isRunning) {
         await invoke('stop_ocr_translator');
+        await invoke('toggle_ocr_overlay', { show: false }).catch(() => {});
+        setOverlayOpen(false);
         // Salva traduzioni quando si ferma l'OCR
         const saved = await invoke<number>('save_ocr_translations');
         setIsRunning(false);
@@ -421,6 +461,13 @@ export default function OcrTranslatorPage() {
         }
         setIsRunning(true);
         toast.success(t('ocrTranslator.startCapture'));
+        // Senza overlay le traduzioni restano solo in questa pagina, dietro il
+        // gioco: aprirlo con l'avvio, come fa già il deep-link di String it.
+        try {
+          await openOverlay(config);
+        } catch (e: unknown) {
+          clientLogger.warn('[OCR] Overlay non aperto', e);
+        }
       }
     } catch (e: unknown) {
       toast.error(isOcrLanguageMissing(e)

@@ -648,6 +648,7 @@ fn main() {
             commands::unity_patcher::save_xunity_translation,
             commands::unity_patcher::read_captured_translations,
             commands::unity_patcher::write_translation_file,
+            commands::unity_patcher::read_translation_file,
             commands::unity_patcher::get_translation_status,
 
             // Unity .assets file manager (UABEA integration)
@@ -675,8 +676,15 @@ fn main() {
             commands::unity_static::unity_static_probe,
             commands::unity_static::unity_static_apply,
             commands::unity_static::unity_static_restore,
+            commands::unreal_language_table::unreal_language_table_probe,
+            commands::unreal_language_table::unreal_language_table_apply,
+            commands::unity_texts::unity_script_texts,
             commands::string_it_restore::string_it_restore,
             commands::string_it_restore::string_it_restore_probe,
+            commands::string_it_restore::string_it_steam_state,
+            commands::string_it_restore::string_it_steam_validation,
+            commands::run_report::save_run_report,
+            commands::run_report::load_last_run_report,
 
             // Godot Engine PCK patcher
             commands::godot_patcher::detect_godot_engine,
@@ -685,6 +693,9 @@ fn main() {
             commands::godot_patcher::extract_godot_pck,
             commands::godot_patcher::create_godot_translation_pck,
             commands::godot_patcher::remove_godot_translation,
+            commands::godot_patcher::extract_godot_translation_strings,
+            commands::godot_patcher::apply_godot_translation,
+            commands::godot_patcher::restore_godot_pck,
 
             // GameMaker data.win patcher
             commands::gamemaker_patcher::gm_scan_data_win,
@@ -1087,7 +1098,6 @@ fn main() {
             commands::prediction_tool::export_prediction_report,
             commands::prediction_tool::execute_complete_workflow,
             commands::prediction_tool::dry_run_scan_all_games,
-            commands::prediction_tool::has_cached_prediction,
             // Global Hotkeys System
             commands::global_hotkeys::init_global_hotkeys,
             commands::global_hotkeys::register_global_hotkey,
@@ -1321,6 +1331,7 @@ fn main() {
             // Server IPC overlay (modalità "in tempo reale"): riceve dalla DLL
             // gs-hook le righe estratte e le inoltra al frontend via evento.
             overlay_ipc::start(app.handle().clone());
+            ocr_translator::start_panic_hotkey(app.handle().clone());
 
             // Server IPC translator (pipe GameStringerTranslator): risponde
             // alle richieste di traduzione delle DLL dal dizionario del

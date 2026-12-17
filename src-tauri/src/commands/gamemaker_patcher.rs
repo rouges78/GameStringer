@@ -66,6 +66,10 @@ pub struct GmPatchResult {
     pub message: String,
     /// Traduzioni tagliate per mancanza di spazio (vuoto = nessun taglio).
     pub truncated: Vec<GmTruncatedString>,
+    /// Righe in cui una lettera che i font del gioco non disegnano è stata
+    /// scritta in un'altra forma (è → e'). Vedi `fold_to_font`.
+    #[serde(default)]
+    pub folded: usize,
 }
 
 // ── IFF Chunk parsing helpers ──
@@ -553,10 +557,14 @@ fn find_language_dir(game_path: &str) -> Option<(PathBuf, PathBuf)> {
 // inglese su disco; per gli altri resta la via dello STRG chunk.
 //
 // Il gioco è a due lingue (`global.lang`, `os_get_language`, font paralleli
-// `fnt_ja_*`): per far comparire una traduzione si sovrascrive il file giapponese
-// corrispondente, che è ciò che fa `patch_json_lang_files`.
+// `fnt_ja_*`) e non ha un menu per cambiarla. Fino al 16/12/2026 si scriveva nel
+// file giapponese, che il giocatore vede solo con Windows in giapponese. FN-02:
+// si scrive nel file INGLESE, quello che il gioco mostra di default (provato
+// sulla demo: un segno in `lang_en_ch1.json` compare nell'introduzione). Il
+// file inglese originale resta in `.bak` ed è da lì che si legge la sorgente.
 
-/// File di lingua Deltarune: sorgente inglese e file giapponese da sovrascrivere.
+/// File di lingua Deltarune: sorgente inglese e file in cui scrivere (lo stesso
+/// file inglese: è lo slot che il giocatore vede).
 struct JsonLangPair {
     source: PathBuf,
     target: PathBuf,
@@ -588,16 +596,24 @@ fn find_json_lang_dir(game_path: &str) -> Option<(PathBuf, Vec<JsonLangPair>)> {
         // `lang_en_ch1.json` → suffisso `_ch1`; `lang_en.json` → suffisso vuoto
         let Some(rest) = name.strip_prefix("lang_en") else { continue };
         let Some(suffix) = rest.strip_suffix(".json") else { continue };
-        let target_name = format!("lang_ja{}.json", suffix);
-        if names.iter().any(|n| n == &target_name) {
+        // Il gemello giapponese dice che è il formato Deltarune; non ci si scrive.
+        let ja_name = format!("lang_ja{}.json", suffix);
+        if names.iter().any(|n| n == &ja_name) {
             pairs.push(JsonLangPair {
                 source: lang_dir.join(name),
-                target: lang_dir.join(&target_name),
+                target: lang_dir.join(name),
             });
         }
     }
 
     if pairs.is_empty() { None } else { Some((lang_dir, pairs)) }
+}
+
+/// Il file com'era prima di GameStringer: il `.bak` se c'è. Serve perché la
+/// sorgente inglese è anche il file in cui si scrive.
+fn pristine(path: &Path) -> PathBuf {
+    let bak = path.with_extension("json.bak");
+    if bak.is_file() { bak } else { path.to_path_buf() }
 }
 
 /// Legge un file di lingua JSON come mappa piatta, saltando i valori non testuali.
@@ -631,7 +647,7 @@ fn is_translatable_json_lang(s: &str) -> bool {
 fn count_json_lang_strings(pairs: &[JsonLangPair]) -> (usize, usize) {
     let mut total = 0usize;
     for pair in pairs {
-        if let Some(entries) = read_json_lang(&pair.source) {
+        if let Some(entries) = read_json_lang(&pristine(&pair.source)) {
             total += entries
                 .iter()
                 .filter(|(k, v)| k != "date" && is_translatable_json_lang(v))
@@ -645,7 +661,7 @@ fn extract_json_lang_strings(pairs: &[JsonLangPair]) -> Vec<GmString> {
     let mut out = Vec::new();
     let mut index = 0usize;
     for pair in pairs {
-        let Some(entries) = read_json_lang(&pair.source) else { continue };
+        let Some(entries) = read_json_lang(&pristine(&pair.source)) else { continue };
         // `date` è un timestamp del gioco, non testo da tradurre
         for (key, value) in entries.into_iter().filter(|(k, _)| k != "date") {
             let translatable = is_translatable_json_lang(&value);
@@ -665,8 +681,60 @@ fn extract_json_lang_strings(pairs: &[JsonLangPair]) -> Vec<GmString> {
     out
 }
 
-/// Scrive le traduzioni nel file giapponese, che è quello che il gioco carica quando
-/// `global.lang` non è inglese. L'originale viene salvato una volta sola in `.bak`,
+// ── FN-03: lettere che il font non sa disegnare ─────────────────────────────
+//
+// I font latini di DELTARUNE coprono solo ASCII 32–127 (letti il 16/12/2026).
+// L'iniezione di glifi (`gm_inject_glyphs`) lì li fa entrare a 4 px su 13:
+// illeggibili. Allora la lettera mancante si scrive nella forma dattilografica
+// italiana (è → e'), ed è dichiarato nel referto. Se il font la ha, resta.
+
+/// Lettere che TUTTI i font latini del gioco disegnano. `None` se `data.win`
+/// non si legge: allora non si cambia niente.
+fn latin_font_coverage(game_dir: &Path) -> Option<std::collections::HashSet<char>> {
+    use crate::commands::gm_glyph_inject::KANJI;
+    let data = fs::read(find_data_win(game_dir.to_str()?)?).ok()?;
+    let fonts = crate::commands::gm_font::leggi_font(&data).ok()?;
+    let mut covered: Option<std::collections::HashSet<char>> = None;
+    for f in fonts.iter().filter(|f| f.quanti_in(KANJI.0, KANJI.1) == 0) {
+        let set: std::collections::HashSet<char> =
+            f.glyphs.iter().filter_map(|g| char::from_u32(g.character as u32)).collect();
+        covered = Some(match covered { None => set, Some(c) => c.intersection(&set).copied().collect() });
+    }
+    covered
+}
+
+/// Forma di ripiego di una lettera, se ce n'è una.
+fn fold_char(c: char) -> Option<&'static str> {
+    Some(match c {
+        'à' | 'á' | 'â' | 'ä' => "a'", 'è' | 'é' | 'ê' | 'ë' => "e'", 'ì' | 'í' | 'î' | 'ï' => "i'",
+        'ò' | 'ó' | 'ô' | 'ö' => "o'", 'ù' | 'ú' | 'û' | 'ü' => "u'",
+        'À' | 'Á' | 'Â' | 'Ä' => "A'", 'È' | 'É' | 'Ê' | 'Ë' => "E'", 'Ì' | 'Í' | 'Î' | 'Ï' => "I'",
+        'Ò' | 'Ó' | 'Ô' | 'Ö' => "O'", 'Ù' | 'Ú' | 'Û' | 'Ü' => "U'",
+        'ç' => "c", 'Ç' => "C", 'ñ' => "n", 'Ñ' => "N",
+        '’' | '‘' | '´' => "'", '“' | '”' | '«' | '»' => "\"", '…' => "...", '–' | '—' => "-",
+        '\u{a0}' => " ",
+        _ => return None,
+    })
+}
+
+/// Riscrive le lettere che `covered` non ha, quando il ripiego è disegnabile.
+/// Le altre restano com'erano. Il booleano dice se qualcosa è cambiato.
+fn fold_to_font(s: &str, covered: &std::collections::HashSet<char>) -> (String, bool) {
+    let mut out = String::with_capacity(s.len());
+    let mut changed = false;
+    for c in s.chars() {
+        match fold_char(c) {
+            Some(f) if !covered.contains(&c) && f.chars().all(|x| covered.contains(&x)) => {
+                out.push_str(f);
+                changed = true;
+            }
+            _ => out.push(c),
+        }
+    }
+    (out, changed)
+}
+
+/// Scrive le traduzioni nel file di lingua che il gioco mostra (vedi sopra). L'originale viene salvato una volta sola in `.bak`,
 /// così ripatchare non parte mai da un file già tradotto.
 fn patch_json_lang_files(
     pairs: &[JsonLangPair],
@@ -674,6 +742,12 @@ fn patch_json_lang_files(
 ) -> Result<GmPatchResult, String> {
     let mut index = 0usize;
     let mut patched = 0usize;
+    let mut folded = 0usize;
+    // `<gioco>/lang/x.json` → `<gioco>`: è lì che sta data.win.
+    let coverage = pairs
+        .first()
+        .and_then(|p| p.target.parent()?.parent().map(Path::to_path_buf))
+        .and_then(|d| latin_font_coverage(&d));
 
     for pair in pairs {
         let backup = pair.target.with_extension("json.bak");
@@ -682,7 +756,7 @@ fn patch_json_lang_files(
                 .map_err(|e| format!("Errore backup {}: {}", pair.target.display(), e))?;
         }
 
-        let Some(entries) = read_json_lang(&pair.source) else { continue };
+        let Some(entries) = read_json_lang(&pristine(&pair.source)) else { continue };
 
         // Traduzioni per CHIAVE, con la stessa numerazione di extract (indice
         // progressivo sulle voci non-`date` del file sorgente).
@@ -693,7 +767,15 @@ fn patch_json_lang_files(
             }
             if let Some(t) = translations.get(&index) {
                 if !t.is_empty() {
-                    per_chiave.insert(key.clone(), t.clone());
+                    let t = match &coverage {
+                        Some(cov) => {
+                            let (f, changed) = fold_to_font(t, cov);
+                            if changed { folded += 1; }
+                            f
+                        }
+                        None => t.clone(),
+                    };
+                    per_chiave.insert(key.clone(), t);
                 }
             }
             index += 1;
@@ -736,6 +818,7 @@ fn patch_json_lang_files(
             .unwrap_or_default(),
         message: format!("{} stringhe scritte nei file di lingua JSON", patched),
         truncated: Vec::new(),
+        folded,
     })
 }
 
@@ -1169,6 +1252,7 @@ fn patch_language_files(
         message: format!("{} stringhe tradotte in engLanguage/ (backup in engLanguage.bak/)", patched_count),
         // I .jn sono file di testo: le stringhe possono crescere liberamente.
         truncated: Vec::new(),
+        folded: 0,
     })
 }
 
@@ -1266,6 +1350,7 @@ fn patch_exe(
         backup_path: backup_path.to_string_lossy().to_string(),
         message,
         truncated,
+        folded: 0,
     })
 }
 
@@ -1460,6 +1545,7 @@ fn rebuild_same_size(
         backup_path: backup_path.to_string_lossy().to_string(),
         message,
         truncated,
+        folded: 0,
     })
 }
 
@@ -1489,7 +1575,7 @@ pub async fn gm_restore_backup(game_path: String) -> Result<String, String> {
         }
     }
     
-    // Ripristino dei lang/*.json (Deltarune e simili): ogni file giapponese ha il
+    // Ripristino dei lang/*.json (Deltarune e simili): ogni file scritto ha il
     // suo .bak accanto, scritto una sola volta prima della prima patch.
     if let Some((_lang_dir, pairs)) = find_json_lang_dir(&game_path) {
         for pair in &pairs {
@@ -2335,7 +2421,8 @@ mod tests {
         let (_dir, pairs) = find_json_lang_dir(root.to_str().unwrap()).expect("lang/ va rilevata");
         assert_eq!(pairs.len(), 1, "solo il capitolo 1 ha la coppia en→ja");
         assert!(pairs[0].source.ends_with("lang_en_ch1.json"));
-        assert!(pairs[0].target.ends_with("lang_ja_ch1.json"));
+        // FN-02: si scrive nel file inglese, lo slot che il gioco mostra.
+        assert!(pairs[0].target.ends_with("lang_en_ch1.json"));
     }
 
     #[test]
@@ -2395,36 +2482,27 @@ mod tests {
     }
 
     #[test]
-    fn json_lang_patch_conserva_il_giapponese_e_le_chiavi_solo_ja() {
-        // Regressione 28/07/2026: la patch ricostruiva il file ja dalle chiavi
-        // INGLESI — chiavi solo-giapponesi perse, voci non tradotte riempite
-        // col testo inglese. Ora la base sono le voci del file giapponese.
+    fn json_lang_patch_lascia_l_inglese_dove_non_c_e_traduzione_e_non_tocca_il_giapponese() {
+        // Regressione 28/07/2026 (allora sul file ja): le voci non tradotte non
+        // devono perdersi. Dal 16/12/2026 si scrive nel file inglese.
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
-        scrivi_lang(
-            root,
-            "lang_en_ch1.json",
-            r#"{"date":"1","A":"Hello","B":"World"}"#,
-        );
-        scrivi_lang(
-            root,
-            "lang_ja_ch1.json",
-            r#"{"date":"1","A":"こんにちは","B":"せかい","SOLO_JA":"日本語だけ"}"#,
-        );
+        scrivi_lang(root, "lang_en_ch1.json", r#"{"date":"1","A":"Hello","B":"World"}"#);
+        let ja = r#"{"date":"1","A":"こんにちは","B":"せかい","SOLO_JA":"日本語だけ"}"#;
+        scrivi_lang(root, "lang_ja_ch1.json", ja);
 
         let (_d, pairs) = find_json_lang_dir(root.to_str().unwrap()).unwrap();
-        // Si traduce SOLO l'indice 0 ("A", ordine di lettura del sorgente).
         let mut tr = HashMap::new();
-        tr.insert(0usize, "Привет".to_string());
+        tr.insert(0usize, "Ciao".to_string());
         let r = patch_json_lang_files(&pairs, &tr).unwrap();
         assert_eq!(r.patched_count, 1);
 
-        let scritto = fs::read_to_string(root.join("lang").join("lang_ja_ch1.json")).unwrap();
-        let v: serde_json::Value = serde_json::from_str(&scritto).unwrap();
-        assert_eq!(v["A"], "Привет", "la voce tradotta va in russo");
-        assert_eq!(v["B"], "せかい", "la voce NON tradotta conserva il giapponese, non prende l'inglese");
-        assert_eq!(v["SOLO_JA"], "日本語だけ", "le chiavi solo-giapponesi non spariscono");
+        let v: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(root.join("lang/lang_en_ch1.json")).unwrap()).unwrap();
+        assert_eq!(v["A"], "Ciao");
+        assert_eq!(v["B"], "World", "la voce non tradotta resta in inglese");
         assert_eq!(v["date"], "1");
+        assert_eq!(fs::read_to_string(root.join("lang/lang_ja_ch1.json")).unwrap(), ja, "il giapponese non si tocca");
     }
 
     #[tokio::test]
@@ -2455,7 +2533,7 @@ mod tests {
     }
 
     #[test]
-    fn json_lang_scrive_le_traduzioni_nel_file_giapponese() {
+    fn json_lang_scrive_nel_file_inglese_e_rilegge_la_sorgente_dal_backup() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         scrivi_lang(root, "lang_en_ch1.json", r#"{"date":"1","A":"HELLO","B":"BYE"}"#);
@@ -2463,28 +2541,27 @@ mod tests {
 
         let (_d, pairs) = find_json_lang_dir(root.to_str().unwrap()).unwrap();
         let mut tr = HashMap::new();
-        tr.insert(0usize, "ПРИВЕТ".to_string());
-
+        tr.insert(0usize, "CIAO".to_string());
         let res = patch_json_lang_files(&pairs, &tr).unwrap();
         assert!(res.success);
         assert_eq!(res.patched_count, 1);
+        assert!(res.backup_path.ends_with("lang_en_ch1.json.bak"));
 
-        let scritto: serde_json::Value =
-            serde_json::from_str(&fs::read_to_string(root.join("lang/lang_ja_ch1.json")).unwrap())
-                .unwrap();
-        assert_eq!(scritto["A"], "ПРИВЕТ", "la traduzione va nel file che il gioco carica");
-        // 28/07/2026: prima qui si pretendeva l'INGLESE ("BYE") — era il bug:
-        // il file ja veniva ricostruito dalle chiavi del file en. Senza
-        // traduzione deve restare il GIAPPONESE originale.
-        assert_eq!(scritto["B"], "y", "senza traduzione resta il giapponese originale");
-        assert_eq!(scritto["date"], "1", "date passa invariata");
+        let en = root.join("lang/lang_en_ch1.json");
+        let scritto: serde_json::Value = serde_json::from_str(&fs::read_to_string(&en).unwrap()).unwrap();
+        assert_eq!(scritto["A"], "CIAO", "la traduzione va nel file che il gioco mostra");
+        assert_eq!(scritto["B"], "BYE");
 
-        // il backup dell'originale esiste e non viene sovrascritto da una seconda patch
-        let bak = root.join("lang/lang_ja_ch1.json.bak");
-        assert!(bak.exists(), "serve un backup prima di scrivere");
+        // Un secondo giro estrae ancora l'inglese originale, non l'italiano già scritto.
+        let di_nuovo: Vec<String> = extract_json_lang_strings(&pairs).into_iter().map(|g| g.original).collect();
+        assert_eq!(di_nuovo, vec!["HELLO".to_string(), "BYE".to_string()]);
+
+        // E una seconda patch non sovrascrive il backup.
+        tr.insert(1usize, "ADDIO".to_string());
+        patch_json_lang_files(&pairs, &tr).unwrap();
         let orig: serde_json::Value =
-            serde_json::from_str(&fs::read_to_string(&bak).unwrap()).unwrap();
-        assert_eq!(orig["A"], "x", "il backup conserva il giapponese originale");
+            serde_json::from_str(&fs::read_to_string(root.join("lang/lang_en_ch1.json.bak")).unwrap()).unwrap();
+        assert_eq!(orig["A"], "HELLO", "il backup conserva l'inglese originale");
     }
 
     #[test]
@@ -2496,5 +2573,20 @@ mod tests {
         let (_d, pairs) = find_json_lang_dir(root.to_str().unwrap()).unwrap();
         let letto = read_json_lang(&pairs[0].source).expect("il BOM non deve impedire il parse");
         assert_eq!(letto.len(), 1);
+    }
+
+    #[test]
+    fn le_lettere_che_il_font_non_ha_prendono_la_forma_dattilografica() {
+        let ascii: std::collections::HashSet<char> = (32u8..127).map(|b| b as char).collect();
+        let (f, changed) = fold_to_font("Perché è già lì? «Sì» … ^1&\\M0", &ascii);
+        assert!(changed);
+        assert_eq!(f, "Perche' e' gia' li'? \"Si'\" ... ^1&\\M0");
+        // Se il font ha la lettera, resta; se il ripiego non è disegnabile, pure.
+        let mut con_e = ascii.clone();
+        con_e.insert('è');
+        assert_eq!(fold_to_font("è é", &con_e), ("è e'".to_string(), true));
+        let senza_apostrofo: std::collections::HashSet<char> = "e ".chars().collect();
+        assert_eq!(fold_to_font("è", &senza_apostrofo), ("è".to_string(), false));
+        assert_eq!(fold_to_font("Ciao", &ascii), ("Ciao".to_string(), false));
     }
 }

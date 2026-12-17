@@ -729,6 +729,9 @@
     "errNoLocStrings": "Keine Lokalisierungs-Strings gefunden. Stelle sicher, dass das Spiel .locres- oder .pak-Dateien hat.",
     "loadingHendrixExtract": "Hendrix: Extrahiere Strings...",
     "loadingHendrixApply": "Hendrix: wende die Sprachspalte an...",
+    "loadingGodotRead": "Godot: Texte werden aus der .pck gelesen...",
+    "loadingGodotApply": "Godot: Schreiben in die .pck...",
+    "godotFailed": "Godot: Übersetzung fehlgeschlagen",
     "loadingHendrixEnable": "Hendrix: aktiviere Plugin und Sprache...",
     "errHendrix": "Hendrix: Fehler (läuft Ollama?)",
     "errRenpy": "Ren'Py: Fehler (läuft Ollama?)",
@@ -741,12 +744,7 @@
     "play": "Spielen",
     "video": "Video",
     "translateIn": "Übersetzen in",
-    "predictiveAnalysis": "Prädiktive Analyse",
-    "predictionTool": "Prediction Tool (P.T.)",
-    "recommended": "Empfohlen:",
-    "ptDesc": "P.T. analysiert die Spielstruktur und schlägt die optimale Konfiguration für die Übersetzung vor.",
     "translateAnyway": "Trotzdem übersetzen",
-    "runPtFirst": "Zuerst P.T. ausführen",
     "openMetacritic": "Auf Metacritic öffnen",
     "legalGateTitle": "Besitzt du eine legale Kopie?",
     "legalGateBody": "GameStringer patcht nur Spiele, die du legal besitzt. Mit der Bestätigung erklärst du, eine rechtmäßige Kopie dieses Spiels zu besitzen.",
@@ -6339,10 +6337,16 @@
     "unityStaticDetail": "{strings} Zeichenketten in {files} Dateien, {skipped} Einträge unverändert",
     "unityStaticFallback": "Die Spieldateien lassen sich nicht direkt übersetzen ({reason}). Weiter mit XUnity.",
     "unityStaticHint": "Lokalisierungstabellen gefunden: Die Texte werden in die Spieldateien geschrieben. XUnity nur, wenn das nicht reicht.",
+    "ueLangTableStep": "Texte in der Sprachtabelle des Spiels",
+    "ueLangTableWriting": "Schreibe den _P-Patch (die Spieldateien bleiben unverändert)",
+    "ueLangTableDone": "Übersetzt. Behalte im Spiel die Sprache „{language}“.",
+    "ueLangTableDetail": "{strings} Texte in {tables} Tabellen",
+    "ueLangTableFallback": "Keine verwendbare Sprachtabelle ({reason}). Nächster Schritt wird versucht.",
     "alreadyHasLanguage": "Das Spiel hat {lang} bereits unter seinen Sprachen: Wähle sie in den Spieloptionen. Es gibt nichts zu übersetzen.",
     "xunityAiStep": "Von XUnity erfasste Texte, mit deiner KI neu übersetzt",
     "xunityAiDone": "{changed} Texte mit deiner KI neu übersetzt. Starte das Spiel neu, um sie zu sehen.",
     "xunityAiFailedPart": "{failed} nicht übersetzte Texte bleiben so, wie XUnity sie übersetzt hatte.",
+    "xunityAiStopped": "Die Übersetzer antworten seit einigen Minuten nicht, deshalb wurde der Schritt angehalten. Die Arbeit ist gespeichert: Drücke erneut String it, um hier weiterzumachen.",
     "xunityAiNoCaptures": "XUnity ist installiert, hat aber noch keine Texte erfasst. Starte das Spiel, spiele eine Weile, schließe es und drücke erneut String it.",
     "xunityAiFailed": "Deine KI hat die erfassten Texte nicht übersetzt ({reason}). Das Spiel bleibt unverändert.",
     "xunityAiNext": "Nachdem du eine Weile gespielt hast, schließe das Spiel und drücke erneut String it: Die erfassten Texte werden mit deiner KI neu übersetzt.",
@@ -6365,6 +6369,7 @@
       "unity-loc-tables": "Lokalisierungstabellen ({count})",
       "unity-xunity": "XUnity (beim Spielen)",
       "unreal-locres": "Lokalisierungs-Pak",
+      "unreal-language-table": "Sprachtabelle",
       "rpgmaker-json": "JSON-Daten",
       "generic-workflow": "Textdateien des Spiels",
       "godot-pck": "Godot Translator",
@@ -6374,7 +6379,14 @@
       "telltale": "Telltale Patcher",
       "runtime-hook": "Laufzeit-Hook",
       "ocr-overlay": "Bildschirm-OCR"
-    }
+    },
+    "skippedNoGameLocres": "Übersprungen: Das Spiel hat keine eigenen .locres, nur von Engine und Plugins",
+    "skippedNoRpySources": "Übersprungen: nur kompilierte Skripte (.rpyc), keine .rpy zum Extrahieren",
+    "skippedNoDataWin": "Übersprungen: keine data.win, die Daten stecken in der ausführbaren Datei",
+    "skippedNoText": "Übersprungen: Die Methode fände keinen Spieltext",
+    "skippedNoKsScripts": "Übersprungen: keine .ks-Skripte, kein TyranoScript-Spiel",
+    "skippedNoMessagesCsv": "Übersprungen: game_messages.csv fehlt",
+    "skippedNoVisFile": "Übersprungen: die .vis-Datei des Spiels fehlt"
   },
   "stringItResult": {
     "title": "Letzter String-it-Lauf",
@@ -6385,7 +6397,20 @@
     "restoreError": "{method}: Wiederherstellung fehlgeschlagen",
     "restoreNothing": "Keine GameStringer-Änderungen in diesem Ordner rückgängig zu machen.",
     "showAll": "Alle anzeigen ({n})",
-    "showLess": "Weniger anzeigen"
+    "showLess": "Weniger anzeigen",
+    "howToSeeTitle": "So siehst du es im Spiel",
+    "howToSeeSelect": "Wähle im Sprachmenü des Spiels „{language}“: Dort steht jetzt die Übersetzung.",
+    "howToSeeSlot": "Die Übersetzung steckt in der Spielsprache „{language}“. Hat das Spiel eine Sprachoption, wähle sie dort; sonst übernimmt es die Windows-Sprache.",
+    "verifySteam": "Mit Steam prüfen",
+    "verifyStarted": "Steam prüft die Spieldateien erneut…",
+    "verifyDone": "Steam hat die Dateien geprüft: {result}.",
+    "verifyFailed": "Steam hat die Prüfung mit einem Problem beendet: {result}.",
+    "verifyFixes": "Steam hat {n} Dateien repariert:",
+    "verifyTimeout": "Steam hat die Prüfung nicht innerhalb von 15 Minuten beendet. Läuft Steam? Prüfe in Steam: Eigenschaften → Installierte Dateien.",
+    "fontFolded": "Die Schriften des Spiels haben keine Akzentbuchstaben: in {n} Zeilen stehen sie als a' e' i' o' u'.",
+    "thresholdLabel": "Schwelle „hält“ (95 %)",
+    "thresholdHolds": "{written}/{extracted} geschrieben · {pct} % · über der 95-%-Schwelle",
+    "thresholdShort": "{written}/{extracted} geschrieben · {pct} % · unter der 95-%-Schwelle"
   },
   "homeGames": {
     "title": "Installierte Spiele",
@@ -6395,5 +6420,10 @@
     "connectStores": "Stores verbinden",
     "more": "{n} weitere in der Bibliothek",
     "attractCaption": "Beispiel: String it bei der Arbeit"
+  },
+  "stringItPreflight": {
+    "translatorFailed": "Test mit {tried} Zeilen: Der Übersetzer hat nicht geantwortet. Keine Spieldatei wurde verändert.",
+    "unchanged": "Test mit {tried} Zeilen: Der Übersetzer gab den Text unverändert zurück ({accepted} übersetzt). Vielleicht ist die Ausgangssprache falsch. Keine Spieldatei wurde verändert.",
+    "rejected": "Test mit {tried} Zeilen: nur {accepted} angenommen, die anderen hatten kaputte Codes oder Platzhalter. Keine Spieldatei wurde verändert."
   }
 }

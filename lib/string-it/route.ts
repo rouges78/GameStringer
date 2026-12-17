@@ -33,12 +33,6 @@ export function engineMatches(engine: string, route: EngineRoute): boolean {
   return MATCHERS[route](engine.toLowerCase());
 }
 
-/** Motori che hanno un ramo dedicato e quindi non passano dal workflow generico. */
-export function hasDirectRoute(engine: string): boolean {
-  const e = engine.toLowerCase();
-  return (Object.keys(MATCHERS) as EngineRoute[]).some(r => MATCHERS[r](e));
-}
-
 export interface EnginePageRoute {
   match: (eng: string) => boolean;
   href: string;

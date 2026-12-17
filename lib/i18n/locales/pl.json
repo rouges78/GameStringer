@@ -729,6 +729,9 @@
     "errNoLocStrings": "Nie znaleziono ciągów znaków lokalizacyjnych. Upewnij się, że gra ma pliki .locres lub .pak.",
     "loadingHendrixExtract": "Hendrix: wyodrębnianie ciągów znaków...",
     "loadingHendrixApply": "Hendrix: stosowanie kolumny języka...",
+    "loadingGodotRead": "Godot: odczyt tekstów z .pck...",
+    "loadingGodotApply": "Godot: zapis do .pck...",
+    "godotFailed": "Godot: tłumaczenie nie powiodło się",
     "loadingHendrixEnable": "Hendrix: włączam wtyczkę i język...",
     "errHendrix": "Hendrix: błąd (czy Ollama jest uruchomiona?)",
     "errRenpy": "Ren'Py: błąd (czy Ollama jest uruchomiona?)",
@@ -741,12 +744,7 @@
     "play": "Graj",
     "video": "Wideo",
     "translateIn": "Przetłumacz na",
-    "predictiveAnalysis": "Analiza predykcyjna",
-    "predictionTool": "Prediction Tool (P.T.)",
-    "recommended": "Zalecane:",
-    "ptDesc": "P.T. analizuje strukturę gry i sugeruje optymalną konfigurację tłumaczenia.",
     "translateAnyway": "Przetłumacz mimo to",
-    "runPtFirst": "Najpierw uruchom P.T.",
     "openMetacritic": "Otwórz na Metacritic",
     "legalGateTitle": "Masz legalną kopię?",
     "legalGateBody": "GameStringer łata tylko gry, które posiadasz legalnie. Potwierdzając, oświadczasz, że masz legalną kopię tej gry.",
@@ -6339,10 +6337,16 @@
     "unityStaticDetail": "{strings} ciągów w {files} plikach, {skipped} wpisów bez zmian",
     "unityStaticFallback": "Plików gry nie da się przetłumaczyć bezpośrednio ({reason}). Przechodzę do XUnity.",
     "unityStaticHint": "Znaleziono tabele lokalizacji: teksty są zapisywane w plikach gry. XUnity tylko wtedy, gdy to nie wystarczy.",
+    "ueLangTableStep": "Teksty w tabeli języków gry",
+    "ueLangTableWriting": "Zapisuję łatkę _P (pliki gry pozostają nietknięte)",
+    "ueLangTableDone": "Przetłumaczono. W grze zostaw język „{language}”.",
+    "ueLangTableDetail": "{strings} tekstów w {tables} tabelach",
+    "ueLangTableFallback": "Brak użytecznej tabeli języków ({reason}). Próbuję następnego kroku.",
     "alreadyHasLanguage": "Gra ma już {lang} wśród swoich języków: wybierz go w opcjach gry. Nie ma nic do tłumaczenia.",
     "xunityAiStep": "Teksty przechwycone przez XUnity, przetłumaczone ponownie twoją AI",
     "xunityAiDone": "Przetłumaczono ponownie {changed} tekstów twoją AI. Uruchom grę ponownie, aby je zobaczyć.",
     "xunityAiFailedPart": "{failed} nieprzetłumaczonych tekstów zostaje tak, jak przetłumaczyło je XUnity.",
+    "xunityAiStopped": "Tłumacze nie odpowiadają od kilku minut, więc krok został zatrzymany. Praca jest zapisana: naciśnij ponownie String it, aby wznowić od tego miejsca.",
     "xunityAiNoCaptures": "XUnity jest zainstalowane, ale nie przechwyciło jeszcze tekstów. Uruchom grę, pograj chwilę, zamknij ją i ponownie naciśnij String it.",
     "xunityAiFailed": "Twoja AI nie przetłumaczyła przechwyconych tekstów ({reason}). Gra pozostaje bez zmian.",
     "xunityAiNext": "Po chwili gry zamknij ją i ponownie naciśnij String it: przechwycone teksty zostaną przetłumaczone ponownie twoją AI.",
@@ -6365,6 +6369,7 @@
       "unity-loc-tables": "Tabele lokalizacji ({count})",
       "unity-xunity": "XUnity (podczas gry)",
       "unreal-locres": "Pak lokalizacji",
+      "unreal-language-table": "Tabela języków",
       "rpgmaker-json": "Dane JSON",
       "generic-workflow": "Pliki tekstowe gry",
       "godot-pck": "Godot Translator",
@@ -6374,7 +6379,14 @@
       "telltale": "Telltale Patcher",
       "runtime-hook": "Hak w czasie działania",
       "ocr-overlay": "OCR ekranu"
-    }
+    },
+    "skippedNoGameLocres": "Pominięto: gra nie ma własnych plików .locres, tylko silnika i wtyczek",
+    "skippedNoRpySources": "Pominięto: tylko skompilowane skrypty (.rpyc), brak .rpy do wyodrębnienia",
+    "skippedNoDataWin": "Pominięto: brak data.win, dane są w pliku wykonywalnym",
+    "skippedNoText": "Pominięto: metoda nie znalazłaby tekstu gry",
+    "skippedNoKsScripts": "Pominięto: brak skryptów .ks, to nie gra TyranoScript",
+    "skippedNoMessagesCsv": "Pominięto: brak game_messages.csv",
+    "skippedNoVisFile": "Pominięto: brak pliku .vis gry"
   },
   "stringItResult": {
     "title": "Ostatnie uruchomienie String it",
@@ -6385,7 +6397,20 @@
     "restoreError": "{method}: przywracanie nie powiodło się",
     "restoreNothing": "Brak zmian GameStringer do cofnięcia w tym folderze.",
     "showAll": "Pokaż wszystko ({n})",
-    "showLess": "Pokaż mniej"
+    "showLess": "Pokaż mniej",
+    "howToSeeTitle": "Jak to zobaczyć w grze",
+    "howToSeeSelect": "W menu języków gry wybierz „{language}”: teraz pokazuje tłumaczenie.",
+    "howToSeeSlot": "Tłumaczenie jest w języku gry „{language}”. Jeśli gra ma opcję języka, wybierz go tam; w przeciwnym razie gra bierze język z Windows.",
+    "verifySteam": "Zweryfikuj w Steam",
+    "verifyStarted": "Steam ponownie sprawdza pliki gry…",
+    "verifyDone": "Steam zweryfikował pliki: {result}.",
+    "verifyFailed": "Steam zakończył weryfikację z problemem: {result}.",
+    "verifyFixes": "Steam naprawił plików: {n}:",
+    "verifyTimeout": "Steam nie zakończył weryfikacji w 15 minut. Czy jest uruchomiony? Sprawdź w Steam: Właściwości → Zainstalowane pliki.",
+    "fontFolded": "Czcionki gry nie mają liter z akcentami: w {n} wierszach zapisano je jako a' e' i' o' u'.",
+    "thresholdLabel": "Próg „trzyma” (95%)",
+    "thresholdHolds": "Zapisano {written}/{extracted} · {pct}% · powyżej progu 95%",
+    "thresholdShort": "Zapisano {written}/{extracted} · {pct}% · poniżej progu 95%"
   },
   "homeGames": {
     "title": "Zainstalowane gry",
@@ -6395,5 +6420,10 @@
     "connectStores": "Połącz sklepy",
     "more": "Jeszcze {n} w bibliotece",
     "attractCaption": "Przykład: String it w akcji"
+  },
+  "stringItPreflight": {
+    "translatorFailed": "Test na {tried} wierszach: tłumacz nie odpowiedział. Żaden plik gry nie został zmieniony.",
+    "unchanged": "Test na {tried} wierszach: tłumacz zwrócił tekst bez zmian ({accepted} przetłumaczone). Być może język źródłowy jest błędny. Żaden plik gry nie został zmieniony.",
+    "rejected": "Test na {tried} wierszach: zaakceptowano tylko {accepted}, pozostałe miały uszkodzone kody lub symbole zastępcze. Żaden plik gry nie został zmieniony."
   }
 }
