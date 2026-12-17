@@ -1133,13 +1133,27 @@ fn extract_file_from_ucas(
     if toc_entry_index >= offset_lengths.len() {
         return Err(format!("TocEntry index {} fuori range ({})", toc_entry_index, offset_lengths.len()));
     }
-    
+
     let oal = &offset_lengths[toc_entry_index];
-    let file_offset = oal.offset;
-    let file_length = oal.length;
-    
-    log::info!("📦 Estrazione file: offset={}, length={}", file_offset, file_length);
-    
+    log::info!("📦 Estrazione file: offset={}, length={}", oal.offset, oal.length);
+    extract_range_from_ucas(ucas_path, oal.offset, oal.length, compressed_blocks, compression_methods, block_size, oodle)
+}
+
+/// I byte `[file_offset, file_offset + file_length)` dello spazio non
+/// compresso di un `.ucas`: decomprime solo i blocchi che li contengono.
+fn extract_range_from_ucas(
+    ucas_path: &Path,
+    file_offset: u64,
+    file_length: u64,
+    compressed_blocks: &[CompressedBlockEntry],
+    compression_methods: &[String],
+    block_size: u32,
+    oodle: &Option<OodleLib>,
+) -> Result<Vec<u8>, String> {
+    if file_length == 0 {
+        return Ok(Vec::new());
+    }
+
     // Trova i compressed blocks che contengono i dati di questo file
     let bs = block_size as u64;
     let first_block = (file_offset / bs) as usize;
@@ -1330,6 +1344,103 @@ pub fn census_locres(game_dir: &Path) -> LocresCensus {
         }
     }
     census
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// SCANSIONE DEI PACCHETTI PER CLASSE — per `unreal_language_table`
+// ═══════════════════════════════════════════════════════════════════
+
+/// Indice Zen di una classe di script (`FPackageObjectIndex::FromScriptPath`):
+/// CityHash64 del percorso in minuscolo con `.` e `:` resi `/`, in UTF-16LE,
+/// con il tipo «import di script» nei due bit alti.
+pub(crate) fn script_import_index(class_path: &str) -> u64 {
+    let norm: String = class_path.to_lowercase().chars().map(|c| if c == '.' || c == ':' { '/' } else { c }).collect();
+    let bytes: Vec<u8> = norm.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+    (city_hash_64(&bytes) & ((1u64 << 62) - 1)) | (1u64 << 62)
+}
+
+/// Quanto ha visto una scansione dei pacchetti.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct PackageScan {
+    pub containers: usize,
+    /// `.uasset` del gioco guardati (solo l'intestazione).
+    pub packages: usize,
+    /// Quelli che avevano `needle` nell'intestazione e sono stati letti interi.
+    pub matched: usize,
+    /// Pacchetti che non si sono potuti leggere (es. Oodle assente).
+    pub unreadable: usize,
+}
+
+/// Visita i `.uasset` del gioco (non del motore, non dei nostri `_P`) nella
+/// cui intestazione Zen compaiono gli 8 byte di `needle`, per esempio
+/// l'indice della classe DataTable: di quelli passa a `visit` il percorso e
+/// il pacchetto intero. Degli altri legge solo l'intestazione, così un
+/// contenitore di 13 GB (DREAD FLATS) non si decomprime tutto.
+pub(crate) fn scan_packages_with(game_dir: &Path, needle: u64, mut visit: impl FnMut(&str, Vec<u8>)) -> PackageScan {
+    let oodle = OodleLib::load().ok();
+    let needle = needle.to_le_bytes();
+    let mut scan = PackageScan::default();
+    for utoc_path in find_utoc_files(game_dir) {
+        let name = utoc_path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+        if name.contains("gamestringer") {
+            continue;
+        }
+        let ucas_path = utoc_path.with_extension("ucas");
+        let Ok(data) = fs::read(&utoc_path) else { continue };
+        let Ok(header) = parse_utoc_header(&data) else { continue };
+        let Ok((offs, blocks, methods, files)) = parse_utoc_data(&data, &header) else { continue };
+        scan.containers += 1;
+        let bs = header.compression_block_size;
+        for f in files.iter().filter(|f| f.path.ends_with(".uasset") && !f.path.contains("/Engine/")) {
+            let Some(oal) = offs.get(f.toc_entry_index as usize) else { continue };
+            scan.packages += 1;
+            // Intestazione: `HeaderSize` è il secondo u32 del pacchetto Zen.
+            let first = (oal.length).min(bs as u64);
+            let head = match extract_range_from_ucas(&ucas_path, oal.offset, first, &blocks, &methods, bs, &oodle) {
+                Ok(h) => h,
+                Err(_) => { scan.unreadable += 1; continue; }
+            };
+            if head.len() < 8 {
+                continue;
+            }
+            let header_size = (u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as u64).min(oal.length);
+            let head = if header_size as usize > head.len() {
+                match extract_range_from_ucas(&ucas_path, oal.offset, header_size, &blocks, &methods, bs, &oodle) {
+                    Ok(h) => h,
+                    Err(_) => { scan.unreadable += 1; continue; }
+                }
+            } else {
+                head
+            };
+            let hs = (header_size as usize).min(head.len());
+            if !head[..hs].windows(8).any(|w| w == needle) {
+                continue;
+            }
+            match extract_range_from_ucas(&ucas_path, oal.offset, oal.length, &blocks, &methods, bs, &oodle) {
+                Ok(full) => { scan.matched += 1; visit(&f.path, full); }
+                Err(_) => scan.unreadable += 1,
+            }
+        }
+    }
+    scan
+}
+
+/// Tutti i `.uasset` di un contenitore (`.utoc` + `.ucas` accanto), interi:
+/// per rileggere quello che `retoc to-zen` ha appena scritto.
+pub(crate) fn read_container_packages(utoc_path: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let data = fs::read(utoc_path).map_err(|e| format!("{}: {}", utoc_path.display(), e))?;
+    let header = parse_utoc_header(&data)?;
+    let (offs, blocks, methods, files) = parse_utoc_data(&data, &header)?;
+    let oodle = OodleLib::load().ok();
+    let ucas = utoc_path.with_extension("ucas");
+    files
+        .iter()
+        .filter(|f| f.path.ends_with(".uasset"))
+        .map(|f| {
+            extract_file_from_ucas(&ucas, f.toc_entry_index as usize, &offs, &blocks, &methods, header.compression_block_size, &oodle)
+                .map(|b| (f.path.clone(), b))
+        })
+        .collect()
 }
 
 /// I percorsi con estensione `ext` dentro un `.pak`, leggendo solo il footer,

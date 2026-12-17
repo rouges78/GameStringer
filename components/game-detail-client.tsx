@@ -35,6 +35,7 @@ import { GameMakerTranslator } from '@/components/gamemaker-translator';
 import { clientLogger } from '@/lib/client-logger';
 import { translateWithFallback, translateWithFallbackBatched, getChainFailureSince } from '@/lib/ai/ai-translate-direct';
 import { runUnityStaticTranslation } from '@/lib/string-it/unity-static';
+import { runUnrealLanguageTable } from '@/lib/string-it/unreal-language-table';
 import { runXUnityAiTranslation } from '@/lib/string-it/xunity-ai';
 import { ENGINE_PAGE_ROUTES, engineMatches } from '@/lib/string-it/route';
 import type { DisplayHint } from '@/lib/string-it/display-hint';
@@ -3096,6 +3097,51 @@ export default function GameDetailPage() {
             });
             const n = daContainer?.entries?.length ?? 0;
             if (n > 0) { quanti = n; dove = `${n} stringhe nel pak`; }
+          }
+
+          // Niente .locres del gioco: i testi possono stare in un DataTable
+          // con una colonna per lingua (DREAD FLATS, 17/12/2026). Si scrive
+          // la traduzione nella colonna inglese, in un _P; se il gioco non ne
+          // ha, il metodo lo dice e si prosegue come prima.
+          if (quanti === 0 && !serveChiaveAes && !chiaveAesSbagliata
+            && findMethod(translationPlanRef.current, 'unreal-language-table')) {
+            const tgt = targetLang || language || 'it';
+            const stepLabel = `🌐 ${t('stringItPlan.ueLangTableStep')}`;
+            setAutoTranslateSteps([{ label: stepLabel, status: 'running' }]);
+            const outcome = await runUnrealLanguageTable({
+              gamePath: game.installPath,
+              targetLang: tgt,
+              translate: async (texts, source) => {
+                const res = await translateWithFallbackBatched(
+                  { texts, targetLanguage: tgt, sourceLanguage: source, gameId: game.id || game.appid?.toString() || gameId },
+                  20,
+                  (done, total) => setAutoTranslateSteps([{
+                    label: stepLabel, status: 'running',
+                    detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(done)).replace('{total}', String(total)),
+                  }]),
+                );
+                return res.success ? res.translations : texts.map(() => null);
+              },
+              onPhase: phase => {
+                if (phase === 'writing') {
+                  setAutoTranslateSteps([{ label: stepLabel, status: 'running', detail: t('stringItPlan.ueLangTableWriting') }]);
+                }
+              },
+            });
+            if (outcome.status === 'done') {
+              const done = t('stringItPlan.ueLangTableDone').replace('{language}', outcome.report.select_language);
+              const detail = t('stringItPlan.ueLangTableDetail')
+                .replace('{strings}', String(outcome.report.strings_replaced))
+                .replace('{tables}', String(outcome.report.tables_changed));
+              setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: `${done} ${detail}` }]);
+              runToast.success(done, { description: detail, duration: 20000 });
+              recordDisplayHint({ kind: 'select-language', language: outcome.report.select_language });
+              void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), `${done} ${detail}`);
+              return;
+            }
+            clientLogger.info(`[StringIt] tabella delle lingue Unreal ${outcome.status}: ${outcome.reason}`);
+            runToast.info(t('stringItPlan.ueLangTableFallback').replace('{reason}', outcome.reason.slice(0, 160)));
+            setAutoTranslateSteps([...ueSteps]);
           }
 
           if (quanti > 0) {

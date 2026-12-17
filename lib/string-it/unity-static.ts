@@ -35,16 +35,22 @@ export interface UnityStaticReport {
   backup_path: string;
 }
 
-export type UnityStaticOutcome =
-  | { status: 'done'; probe: UnityStaticProbe; report: UnityStaticReport; translated: number; total: number }
+/** Quello che il runner usa di una sonda: vale anche per altri motori. */
+export interface StaticProbeLike {
+  source_language: string;
+  entries: UnityStaticEntry[];
+}
+
+export type UnityStaticOutcome<P = UnityStaticProbe, R = UnityStaticReport> =
+  | { status: 'done'; probe: P; report: R; translated: number; total: number }
   /** Il gioco non è fatto per questo metodo: si passa al successivo del piano. */
   | { status: 'not-applicable'; reason: string }
   /** Il metodo si applicava ma non è andato: nel gioco non è stato scritto nulla. */
   | { status: 'failed'; reason: string };
 
-export interface UnityStaticDeps {
-  probe: (gamePath: string, targetLang: string) => Promise<UnityStaticProbe>;
-  apply: (gamePath: string, targetLang: string, translations: UnityStaticEntry[]) => Promise<UnityStaticReport>;
+export interface UnityStaticDeps<P = UnityStaticProbe, R = UnityStaticReport> {
+  probe: (gamePath: string, targetLang: string) => Promise<P>;
+  apply: (gamePath: string, targetLang: string, translations: UnityStaticEntry[]) => Promise<R>;
 }
 
 const tauriDeps: UnityStaticDeps = {
@@ -56,7 +62,7 @@ const tauriDeps: UnityStaticDeps = {
 /** Sotto questa quota di testi tradotti non si scrive: il gioco uscirebbe a metà. */
 export const MIN_TRANSLATED_SHARE = 0.5;
 
-export interface UnityStaticOptions {
+export interface UnityStaticOptions<P = UnityStaticProbe, R = UnityStaticReport> {
   gamePath: string;
   targetLang: string;
   /**
@@ -65,14 +71,21 @@ export interface UnityStaticOptions {
    */
   translate: (texts: string[], source: string) => Promise<(string | null)[]>;
   onPhase?: (phase: 'probing' | 'translating' | 'writing') => void;
-  deps?: UnityStaticDeps;
+  deps?: UnityStaticDeps<P, R>;
 }
 
-export async function runUnityStaticTranslation(options: UnityStaticOptions): Promise<UnityStaticOutcome> {
-  const { gamePath, targetLang, translate, onPhase, deps = tauriDeps } = options;
+/**
+ * Sonda, traduce, scrive. Senza `deps` usa i comandi Unity; un altro motore
+ * passa i suoi (vedi unreal-language-table.ts) e tiene le stesse regole.
+ */
+export async function runUnityStaticTranslation<P extends StaticProbeLike = UnityStaticProbe, R = UnityStaticReport>(
+  options: UnityStaticOptions<P, R>,
+): Promise<UnityStaticOutcome<P, R>> {
+  const { gamePath, targetLang, translate, onPhase } = options;
+  const deps = options.deps ?? (tauriDeps as unknown as UnityStaticDeps<P, R>);
 
   onPhase?.('probing');
-  let probe: UnityStaticProbe;
+  let probe: P;
   try {
     probe = await deps.probe(gamePath, targetLang);
   } catch (e: unknown) {

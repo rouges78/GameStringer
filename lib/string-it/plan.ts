@@ -18,6 +18,7 @@ export type MethodId =
   | 'unity-xunity'
   | 'unity-loc-tables'
   | 'unreal-locres'
+  | 'unreal-language-table'
   | 'rpgmaker-json'
   | 'generic-workflow'
   | 'godot-pck'

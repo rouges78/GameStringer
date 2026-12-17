@@ -676,6 +676,8 @@ fn main() {
             commands::unity_static::unity_static_probe,
             commands::unity_static::unity_static_apply,
             commands::unity_static::unity_static_restore,
+            commands::unreal_language_table::unreal_language_table_probe,
+            commands::unreal_language_table::unreal_language_table_apply,
             commands::unity_texts::unity_script_texts,
             commands::string_it_restore::string_it_restore,
             commands::string_it_restore::string_it_restore_probe,

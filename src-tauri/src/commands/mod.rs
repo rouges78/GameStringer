@@ -149,6 +149,8 @@ pub mod unity_fs;
 pub mod unity_strings;
 // Traduzione statica dei testi incorporati nelle scene Unity (metodo di String it)
 pub mod unity_static;
+// Tabelle delle lingue (DataTable) dei giochi Unreal senza .locres (metodo di String it)
+pub mod unreal_language_table;
 // Testi degli script di un gioco Unity, per la pre-traduzione di String it
 pub mod unity_texts;
 // Riconoscitore delle tabelle di localizzazione nei TextAsset Unity

@@ -4398,7 +4398,57 @@ node scripts/ue-language-table.js write "<legacy>\...\多语言.uasset" 3 <mappa
   e prende il colore più frequente. Per il grassetto bianco serve
   `stroke_width=1`. MS Gothic ha le lettere accentate. La patch ora ha 7 asset,
   le controprove sono identiche e il ripristino è pulito.
-- Niente di questo passa ancora da String it.
+- Fino al 17/12 sera niente di questo passava da String it: vedi la sezione seguente.
 - Ripristino provato: tolti i tre file `_P`, `bench-snapshot … --hash
   --expect-clean` dice cartella identica alla foto (exit 0). La patch è stata
   poi rimessa.
+
+### La tabella delle lingue dentro String it: `unreal-language-table` (17/12/2026)
+
+Il metodo fatto a mano su DREAD FLATS ora è un passo del piano
+(`src-tauri/src/commands/unreal_language_table.rs`,
+`lib/string-it/unreal-language-table.ts`). Si applica **solo** quando il piano
+ha contato i `.locres` del gioco e ne ha trovati 0 (`unreal_game_locres ==
+Some(0)`). In quel caso è il primo metodo, prima del runtime. Un gioco senza
+tabella lo dice in 2–3 s e il flusso prosegue come prima.
+
+**Come trova le tabelle senza decomprimere 13 GB.**
+- Ogni pacchetto Zen ha la sua classe fra gli import, come
+  `FPackageObjectIndex` di tipo import di script. L'indice è CityHash64 del
+  percorso in minuscolo, con `.` e `:` resi `/`, in UTF-16LE, con `1 << 62`
+  nei bit alti. Per `/Script/Engine.DataTable` vale `0x71e24a29987bd1ed`, lo
+  stesso letto nelle intestazioni di `多语言` e `DT_noteDetails` (test
+  `data_table_class_index_matches_dread_flats`).
+- Di ogni `.uasset` del gioco si decomprime solo l'intestazione: il primo
+  blocco, poi `HeaderSize` (secondo u32 del pacchetto). Il pacchetto intero si
+  legge solo se quegli 8 byte ci sono. Su DREAD FLATS si leggono 10 pacchetti
+  su circa 2.900, e le due tabelle delle lingue escono in **2,5 s**.
+- I dati dell'export partono da `HeaderSize`. La tabella è la stessa letta
+  nel `.uexp` legacy (849 byte di intestazione Zen per `多语言`, 660 per
+  `DT_noteDetails`). È una tabella delle lingue se ogni riga è fatta solo di
+  FText, se fra i campi ci sono almeno due scritture e se un campo latino ha
+  nettamente più parole inglesi degli altri. Gli altri 8 DataTable sono
+  scartati: Blueprint, storie FText non gestite, tabelle con altre proprietà.
+
+**Come scrive.**
+- `retoc to-legacy --filter <percorso dopo Content/>` sull'intera cartella
+  Paks, con **i nostri `_P` messi da parte**. Altrimenti retoc leggerebbe la
+  tabella già tradotta invece dell'originale.
+- Controprova prima di scrivere: `to-zen --version UE5_x` degli originali non
+  toccati deve ridare i pacchetti del gioco **byte per byte**. Se non succede,
+  la versione del motore è sbagliata e non si scrive nulla. La versione si
+  legge nel `-Shipping.exe` (`++UE5+Release-5.3` in UTF-16).
+- Si riscrive il campo inglese: ASCII in ANSI, accenti in UTF-16, SerialSize
+  e BulkDataStartOffset trovati per valore. Poi `to-zen` e installazione di
+  `<progetto>_GameStringer_<lingua>_P.{pak,utoc,ucas}`. I `_P` messi da parte
+  con altri nomi tornano al loro posto. Il ripristino resta quello di sempre:
+  `scan_unreal` toglie ogni `*GameStringer*_P`.
+- Misurato su DREAD FLATS dal codice Rust (test ignorato `apply_real_game`,
+  con le traduzioni già riviste): 52/52 testi, 50 cambiati (FPS e Volume
+  restano uguali), **2,8 s**. Le due tabelle del contenitore nuovo sono
+  **identiche byte per byte** a quelle della patch fatta a mano.
+
+**Cosa non fa.** Le texture (pannelli dei comandi, avvertenza, finali)
+restano a mano, perché sono pixel e non testo. Il clic su String it nell'app,
+con la traduzione AI, non è ancora stato visto girare: computer-use era
+bloccato.

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-17T05:10">
+<meta name="tt-rev" content="2026-12-17T06:10">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,7 +256,7 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-17 05:10",
+  "updated": "2026-12-17 06:10",
   "base": "branch bench-snapshot-threshold · e6f41351",
   "bench": { "passing": 3, "target": 20, "of": 25, "engines": 3, "enginesTarget": 8, "rows": 16 },
   "sections": [
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-17", "text": "SG-03: il metodo della tabella delle lingue è in String it (`unreal-language-table`). Parte per primo sui giochi Unreal senza `.locres` propri, trova le tabelle in 2,5 s leggendo solo le intestazioni e scrive un `_P` dopo una controprova byte per byte. Su DREAD FLATS: 52/52 testi, tabelle identiche alla patch fatta a mano. Il clic nell'app non è ancora stato visto." },
     { "date": "2026-12-17", "text": "SG-03: DREAD FLATS, tradotte le due schermate finali (ringraziamenti e piano del DLC). Il diario del taccuino era già italiano tramite le note; le pagine dipinte nel mondo sono solo in cinese in ogni lingua. Patch con 7 asset, ripristino identico alla foto." },
     { "date": "2026-12-17", "text": "SG-03: tradotta anche l'avvertenza iniziale di DREAD FLATS (texture DXT1, ricodificata con Pillow). La patch ora ha 5 asset; ripristino identico alla foto." },
     { "date": "2026-12-17", "text": "SG-03: tradotti anche i pannelli laterali dei comandi di DREAD FLATS (tastiera e controller). Sono texture BGRA: scritte ridisegnate in italiano alla stessa dimensione, la rilettura è identica al disegno. La patch ora ha 4 asset; ripristino di nuovo identico alla foto. Resta l'avvertenza iniziale (texture DXT1)." },
@@ -604,15 +605,16 @@ footer .led.on{background:var(--success)}
         "Fatto il 17/12: pannelli laterali dei comandi (tastiera `摄相机/interface_41E`, controller `interface_42E`), texture BGRA non compresse trovate tra le dipendenze di `WB_设置`. Scritte inglesi cancellate e ridisegnate in Perpetua (Visuale, Muoviti, Corri, Interagisci, Esci, Accendi/Spegni luce), stessi byte di dimensione; il convertitore ridà identiche le texture originali. Patch con 4 asset, ripristino pulito.",
         "Fatto il 17/12: avvertenza iniziale (`XY_v/UI/中/英文`, 1920×1080 DXT1) ridisegnata in italiano e ricodificata in BC1 con Pillow; patch con 5 asset, ripristino pulito. I nomi delle lingue restano immagini da non tradurre.",
         "Fatto il 17/12: diario e finali. Il taccuino legge `DT_noteDetails` (già tradotto); le pagine dipinte `新文本/*` esistono solo in cinese per tutte le lingue e restano così. Ridisegnate le due schermate finali (`结尾/英`, `结尾02/英`, DXT1). Patch con 7 asset, ripristino pulito.",
-        "Da fare: vedere a schermo una nota e i pannelli nuovi; agganciare il metodo a String it.",
-        "Da fare: estrazione dei chunk dentro Rust (ora è uno script a mano) e aggancio al piano di String it come metodo prima dell'OCR."
+        "Fatto il 17/12: metodo `unreal-language-table` nel piano di String it (`unreal_language_table.rs`, `lib/string-it/unreal-language-table.ts`). Parte per primo quando il gioco non ha `.locres` suoi. Trova i DataTable leggendo solo le intestazioni (indice di classe CityHash), 2,5 s su DREAD FLATS. Scrive con `retoc` dopo una controprova byte per byte; le tabelle scritte sono identiche alla patch fatta a mano.",
+        "Da fare: vedere a schermo una nota e i pannelli nuovi; vedere il clic su String it nell'app con la traduzione AI (computer-use era bloccato).",
+        "Da fare: le texture restano a mano; provare il metodo su un altro gioco Unreal senza `.locres`."
       ],
       "userImpact": "Un gioco che oggi finisce sull'overlay può avere una traduzione vera nei file, con ripristino. Per le schermate dipinte in texture l'utente sa subito che serve l'overlay, senza una corsa di un'ora per scoprirlo.",
       "arch": "Oggi script Node su cartella di file estratti; il comando Rust farebbe `retoc get` dei soli chunk candidati (filtro per tipo e percorso, in parallelo, da PowerShell/Rust: git bash esaurisce i fork) e indicizzerebbe le FString. Le righe vengono da `run_ocr_loop`. Riuso: `retoc_wrapper.rs`, `screen_capture.rs`. Non copre testo cifrato né pixel.",
       "whyNew": "Un lettore di schermo (Glint e simili) resta sullo schermo. Qui lo schermo serve a trovare il file, e il gioco esce dall'OCR per entrare nella patch.",
-      "files": ["scripts/screen-locate.js", "__tests__/lib/screen-locate.test.ts", "src-tauri/src/commands/retoc_wrapper.rs", "docs/METODI-DI-TRADUZIONE.md"],
+      "files": ["scripts/screen-locate.js", "__tests__/lib/screen-locate.test.ts", "src-tauri/src/commands/unreal_language_table.rs", "lib/string-it/unreal-language-table.ts", "src-tauri/src/commands/retoc_wrapper.rs", "docs/METODI-DI-TRADUZIONE.md"],
       "impact": "Rivoluzionario", "effort": "L", "priority": "P0", "status": "In corso", "freeze": "dentro",
-      "notes": "17/12: localizzatore provato su DREAD FLATS (3/3 righe del menu nella tabella `多语言`); poi l'italiano scritto a mano nella tabella e visto a schermo nel menu principale. Non agganciato al piano di String it. Limite: il testo dipinto in texture (comandi, diario, finali) non si trova per costruzione: 5 righe su 6 della schermata comandi."
+      "notes": "17/12: localizzatore provato su DREAD FLATS (3/3 righe del menu nella tabella `多语言`); poi l'italiano scritto a mano nella tabella e visto a schermo nel menu principale. Dalla sera del 17/12 le tabelle passano da String it (`unreal-language-table`); le texture no. Limite: il testo dipinto in texture (comandi, diario, finali) non si trova per costruzione: 5 righe su 6 della schermata comandi."
     }
   ]
 }

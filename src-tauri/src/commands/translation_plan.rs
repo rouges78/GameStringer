@@ -217,8 +217,12 @@ pub fn build_plan(engine: &str, source: EngineSource, facts: &Facts) -> Translat
 
     // Le sonde hanno visto che il metodo nativo non troverebbe testo.
     // Unreal: solo `.locres` di motore e plugin (DREAD FLATS, 10/12/2026).
+    // Lì i testi possono stare in un DataTable con una colonna per lingua
+    // (`unreal_language_table.rs`, DREAD FLATS 17/12/2026): si prova per
+    // primo, e se il gioco non ne ha lo dice e si passa al runtime.
     if facts.unreal_game_locres == Some(0) {
         demote(&mut methods, "unreal-locres", "no-game-locres");
+        methods.insert(0, method("unreal-language-table", MethodKind::Static, true));
     }
     // Ren'Py: solo `.rpyc` compilati, niente copioni da cui estrarre.
     if facts.renpy_sources == Some(0) {
@@ -468,14 +472,16 @@ mod tests {
     fn unreal_without_game_locres_goes_after_runtime_and_is_skipped() {
         let none = Facts { unreal_game_locres: Some(0), ..Facts::default() };
         let plan = build_plan("Unreal Engine", EngineSource::Files, &none);
-        assert_eq!(ids(&plan), vec!["runtime-hook", "unreal-locres", "ocr-overlay"]);
-        assert_eq!(plan.methods[1].skip_reason, Some("no-game-locres"));
+        assert_eq!(ids(&plan), vec!["unreal-language-table", "runtime-hook", "unreal-locres", "ocr-overlay"]);
+        assert_eq!(plan.methods[2].skip_reason, Some("no-game-locres"));
 
         // Con testo del gioco, o se non si sa, l'ordine resta quello di prima.
         for facts in [Facts { unreal_game_locres: Some(4), ..Facts::default() }, Facts::default()] {
             let plan = build_plan("Unreal Engine", EngineSource::Files, &facts);
             assert_eq!(ids(&plan), vec!["unreal-locres", "runtime-hook", "ocr-overlay"]);
             assert!(plan.methods.iter().all(|m| m.skip_reason.is_none()));
+            // la tabella delle lingue si cerca solo quando i .locres del gioco mancano
+            assert!(!ids(&plan).contains(&"unreal-language-table"));
         }
     }
 
