@@ -9,9 +9,54 @@ on:
 permissions:
   contents: read
 
+# Minuti: con il repo privato GitHub ne regala 2.000 al mese e un minuto su
+# Windows ne vale 2. Al 18/12/2026 questa CI girava ~100 volte al mese, quasi
+# tutte per push sulle PR, con ~40 minuti contati a corsa. Due risparmi che
+# non tolgono controlli:
+# - una corsa superata da un push più nuovo sulla stessa PR si ferma;
+# - sulle PR i job pesanti partono solo se è cambiato quello che controllano
+#   (job `changes`). Su main e a mano gira sempre tutto.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # ── Cosa è cambiato (solo sulle PR) ──────────────────────────
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      web: ${{ steps.f.outputs.web }}
+      rust: ${{ steps.f.outputs.rust }}
+      hook: ${{ steps.f.outputs.hook }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: f
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != "pull_request" ]; then
+            printf 'web=true\nrust=true\nhook=true\n' >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git diff --name-only "$BASE" HEAD > changed.txt
+          cat changed.txt
+          has() { grep -qE "$1" changed.txt && echo true || echo false; }
+          # Il workflow stesso fa ripartire tutto.
+          ci='^\.github/workflows/ci\.yml$'
+          # Frontend: tutto tranne documenti e plancia (i guard leggono anche src-tauri).
+          web=$(grep -qvE '^(docs/|tasktodo\.html$|[^/]*\.md$)' changed.txt && echo true || echo false)
+          # Rust: src-tauri, e le traduzioni che un test Rust legge (path_guard.rs).
+          rust=$(has "^(src-tauri/|lib/i18n/locales/)|$ci")
+          hook=$(has "^(gs-hook/|unity-translator-dll/|\.gitmodules$)|$ci")
+          printf 'web=%s\nrust=%s\nhook=%s\n' "$web" "$rust" "$hook" | tee -a "$GITHUB_OUTPUT"
+
   # ── Frontend quality checks ─────────────────────────────────
   frontend-checks:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -124,6 +169,8 @@ jobs:
 
   # ── Rust backend checks ─────────────────────────────────────
   check-windows:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -164,6 +211,8 @@ jobs:
   # Questo job lo scopre al push, che costa qualche minuto invece di un rilascio.
   # Non produce artefatti: verifica solo che compili, dual-arch come in release.
   build-gs-hook:
+    needs: changes
+    if: needs.changes.outputs.hook == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -198,6 +247,8 @@ jobs:
           $expected | ForEach-Object { Write-Host "OK  $_" }
 
   check-linux:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
