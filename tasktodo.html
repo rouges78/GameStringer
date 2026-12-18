@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-18T23:30">
+<meta name="tt-rev" content="2026-12-18T23:45">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,7 +256,7 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-18 23:30",
+  "updated": "2026-12-18 23:45",
   "base": "branch bench-snapshot-threshold · e6f41351",
   "bench": { "passing": 3, "target": 20, "of": 25, "engines": 3, "enginesTarget": 8, "rows": 17, "games": 16 },
   "sections": [
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-18", "text": "AR-01, Scarlet Hollow (Ren'Py) completato dal build con gli esecutori: 82.542 su 83.534 righe (98,8%), modello nel referto (`cloud:ollama`), ripristino dall'app con file identici all'originale. Il ripristino lascia però `GameStringer/rpa_src` e il checkpoint nella cartella del gioco." },
     { "date": "2026-12-18", "text": "AR-01, prova su giochi veri: The Incident at Galley House (Godot) completo dal build con gli esecutori: 3927 scritte su 4256 (92%, sotto la soglia del 95%), modello nel referto (`cloud:hymt`), ripristino dall'app con hash identico all'originale. Scarlet Hollow (Ren'Py) avviato fino al 98% e interrotto: troppo lento (circa 15 righe al minuto sulle ultime, il modello grande non sta nella GPU); gioco intatto, checkpoint conservato. La corsa Ren'Py completa resta da fare." },
     { "date": "2026-12-18", "text": "AR-01, terzo passo: Godot e Ren'Py girano come esecutori e riportano il modello che ha tradotto (`ollama:…` o `cloud:…`). Messaggi, passi e lotto di prova di Ren'Py restano come prima." },
     { "date": "2026-12-18", "text": "AR-01, secondo passo: anche i metodi statici (tabelle Unity, tabella lingue Unreal) girano come esecutori. Il referto dice quale provider cloud ha tradotto. Un'eccezione dentro questi metodi ora passa al metodo successivo con un avviso, invece di chiudere la corsa con un errore." },

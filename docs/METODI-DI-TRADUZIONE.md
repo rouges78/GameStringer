@@ -4476,3 +4476,31 @@ tabella lo dice in 2–3 s e il flusso prosegue come prima.
 restano a mano, perché sono pixel e non testo. Il clic su String it nell'app,
 con la traduzione AI, non è ancora stato visto girare: computer-use era
 bloccato.
+
+## Esecutori Godot e Ren'Py: prova su giochi veri (18/12/2026)
+
+Dopo AR-01 (PR #284) i due metodi girano come esecutori. Corse dal build di
+sviluppo, con il backend globale su "cloud", premendo String it nella libreria.
+
+**The Incident at Galley House (Godot).** Ripresa dal checkpoint a 3601/3804.
+Referto: estratte 4256, scritte 3927 (92%, sotto la soglia del 95%), modello
+`cloud:hymt`, piano `godot-pck` → `runtime-hook` → `ocr-overlay`. Il `.pck`
+cambia solo a fine corsa. "Ripristina file originali" riporta il `.pck`
+all'md5 di prima (`35cc59bc…`).
+
+**Scarlet Hollow (Ren'Py).** Ripresa dal checkpoint a 81.902/83.534. Referto:
+scritte 82.542 (98,8%), 2 invariate perché uguali in italiano, modello
+`cloud:ollama`. Dopo il ripristino tutti i file del gioco hanno lo stesso md5
+della foto di prima (esclusi cache, `.pyc`, log).
+
+**Da sapere.**
+- Il campo `model` del referto, con backend cloud, dice il provider della
+  catena (`hymt`, `ollama`), non il nome esatto del modello.
+- Il ripristino lascia nella cartella del gioco `GameStringer/rpa_src/`
+  (gli script estratti dagli `.rpa`, circa 19 MB) e il checkpoint
+  `gs_renpy_progress_it.json`. Non toccano il gioco, ma il gioco non torna
+  pulito al 100%.
+- Il checkpoint perde le ultime righe tradotte dopo l'ultimo salvataggio
+  (6 su Scarlet Hollow dopo un annullamento).
+- Gli ultimi lotti Ren'Py sono lenti quando il modello grande non sta nella
+  GPU: la sera prima circa 15 righe al minuto.
