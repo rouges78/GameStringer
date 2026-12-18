@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { acceptGodotTranslation } from '@/lib/godot-translate';
+import { acceptGodotTranslation, hasWordsToTranslate, isLikelyName, maskTags, unmaskTags } from '@/lib/godot-translate';
 
 describe('acceptGodotTranslation', () => {
   it('keeps BBCode tags, printf placeholders and {variables}', () => {
@@ -13,5 +13,26 @@ describe('acceptGodotTranslation', () => {
   });
   it('rejects empty output', () => {
     expect(acceptGodotTranslation('Hello', '')).toBeNull();
+  });
+});
+
+describe('Galley House helpers', () => {
+  it('finds nothing to translate in codes and counters', () => {
+    expect(hasWordsToTranslate('KI')).toBe(false);
+    expect(hasWordsToTranslate('[leaves]7[/leaves]')).toBe(false);
+    expect(hasWordsToTranslate('[i]Badger[/i], one of the photos')).toBe(true);
+  });
+  it('recognises short proper names, not sentences', () => {
+    expect(isLikelyName('Pippa Smith')).toBe(true);
+    expect(isLikelyName("Rupert O'Hara")).toBe(true);
+    expect(isLikelyName('Open the door')).toBe(false);
+    expect(isLikelyName('The Notes Are Here Today')).toBe(false);
+  });
+  it('masks tags and puts them back, refusing lost or duplicated markers', () => {
+    const { masked, tags } = maskTags('[indent]Death by gunshot.[/indent] %s');
+    expect(masked).toBe('<0>Death by gunshot.<1> <2>');
+    expect(unmaskTags('<0>Morte da arma da fuoco.<1> <2>', tags)).toBe('[indent]Morte da arma da fuoco.[/indent] %s');
+    expect(unmaskTags('<0>Morte.<1>', tags)).toBeNull();
+    expect(unmaskTags('<0>Morte.<0> <2>', tags)).toBeNull();
   });
 });

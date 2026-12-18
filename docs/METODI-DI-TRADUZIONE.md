@@ -4504,3 +4504,29 @@ della foto di prima (esclusi cache, `.pyc`, log).
   (6 su Scarlet Hollow dopo un annullamento).
 - Gli ultimi lotti Ren'Py sono lenti quando il modello grande non sta nella
   GPU: la sera prima circa 15 righe al minuto.
+
+## Galley House da 92% a 99,7% e ripristino davvero pulito (18/12/2026)
+
+**Perché Galley restava al 92%.** Delle 3.804 righe uniche ne mancavano 186:
+- 82 senza parole da tradurre: codici di stanza ("KI", "AT") e contatori
+  («[leaves]7[/leaves]»). Il modello le rimandava uguali e venivano scartate.
+- 56 nomi propri («Pippa Smith»): uguali in italiano, scartati per lo stesso motivo.
+- 48 con tag (`[enters]`, `[leaves]`, `[indent]`, `[i]`, `[url=…]`): dentro i
+  lotti da 40 il modello perdeva o storpiava un tag («[indent>»).
+
+Misurato su quelle righe con hy-mt1.5 in locale, una alla volta: richiesta
+singola 26/104 accettate, tag mascherati come `<0>`, `<1>` 30/104, una delle
+due 39/104 (il resto erano i nomi, giustamente uguali).
+
+**Cosa fa ora `godot-translate.ts`.** Le righe senza parole restano come sono
+senza chiederle al modello; un nome breve che torna identico conta come
+invariato; le righe rifiutate fanno un secondo giro una per una, prima coi tag
+mascherati poi così come sono. Risultato sul gioco: 4.242/4.256 (99,7%),
+3.676 tradotte (erano 3.618), 116 invariate, 12 ancora mancanti.
+
+**Ripristino.** `string_it_restore.rs` ora toglie anche le cartelle di lavoro
+rigenerabili (`GameStringer/rpa_src`, `GameStringer/godot_pck`) e sposta i
+checkpoint (`gs_renpy_progress_*.json`, `gamestringer_godot_*.json`) in
+`%LOCALAPPDATA%/GameStringer/checkpoints/<gioco>/`. Provato dall'app su
+Scarlet Hollow e Galley House: cartella del gioco identica alla foto di prima,
+nessun file nostro rimasto. Dopo un ripristino una nuova corsa riparte da zero.
