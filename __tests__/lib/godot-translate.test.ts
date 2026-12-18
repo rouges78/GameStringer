@@ -25,7 +25,11 @@ describe('Galley House helpers', () => {
   it('recognises short proper names, not sentences', () => {
     expect(isLikelyName('Pippa Smith')).toBe(true);
     expect(isLikelyName("Rupert O'Hara")).toBe(true);
+    expect(isLikelyName('Martha?')).toBe(true);
+    expect(isLikelyName('Eddie!')).toBe(true);
+    expect(isLikelyName('@Reya_Beckon [Standard User]')).toBe(true);
     expect(isLikelyName('Open the door')).toBe(false);
+    expect(isLikelyName('where are you?')).toBe(false);
     expect(isLikelyName('The Notes Are Here Today')).toBe(false);
   });
   it('masks tags and puts them back, refusing lost or duplicated markers', () => {
