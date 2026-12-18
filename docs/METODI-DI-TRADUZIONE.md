@@ -4530,3 +4530,9 @@ checkpoint (`gs_renpy_progress_*.json`, `gamestringer_godot_*.json`) in
 `%LOCALAPPDATA%/GameStringer/checkpoints/<gioco>/`. Provato dall'app su
 Scarlet Hollow e Galley House: cartella del gioco identica alla foto di prima,
 nessun file nostro rimasto. Dopo un ripristino una nuova corsa riparte da zero.
+
+**Le 12 righe rimaste (18/12/2026).** 7 nomi con punteggiatura («Martha?»,
+«Eddie!») e 2 nomi utente («@Reya_Beckon [Standard User]») sono uguali in
+italiano: `isLikelyName` ora accetta `?`/`!` finali e gli `@nome`, e contano
+come invariati. Restano 3 frasi vere che il modello sbaglia anche una alla
+volta: 2 note lunghe con `[indent]` e una con `[url={…}]`.
