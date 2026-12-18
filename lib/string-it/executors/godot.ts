@@ -15,7 +15,7 @@ export const godotExecutor: MethodExecutor = {
         backend: ctx.backend,
         onProgress: ctx.onProgress,
       });
-      return { kind: 'written', extracted: r.total, written: r.applied, model: r.model };
+      return { kind: 'written', extracted: r.total, written: r.applied, unchanged: r.unchanged, byCause: r.byCause, model: r.model };
     } catch (error) {
       // Senza il .translation inglese il metodo non si applica: non è un errore
       // da mostrare, la pagina passa alla pagina dedicata e al runtime.

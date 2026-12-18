@@ -19,8 +19,9 @@ vi.mock('@/lib/string-it/restore', () => ({
 }));
 
 import { StringItResultPanel } from '@/components/game-detail/string-it-result-panel';
+import type { RunCounts } from '@/lib/string-it/run-log';
 
-const run = (counts?: { extracted: number; written: number }) => ({
+const run = (counts?: RunCounts) => ({
   startedAt: 1, entries: [{ level: 'info' as const, message: 'x', at: 1 }], ...(counts ? { counts } : {}),
 });
 
@@ -41,5 +42,14 @@ describe('StringItResultPanel: barra della soglia', () => {
   it('senza conteggi niente barra', () => {
     render(<StringItResultPanel lastRun={run()} gamePath="g" busy={false} onEntry={() => {}} />);
     expect(screen.queryByRole('meter')).toBeNull();
+  });
+
+  it('mostra le invariate e colora le mancanti per causa', () => {
+    render(<StringItResultPanel lastRun={run({ extracted: 1000, written: 800, unchanged: 100, byCause: { tags: 30, incomplete: 10 } })} gamePath="g" busy={false} onEntry={() => {}} />);
+    const meter = screen.getByRole('meter');
+    expect(meter.querySelectorAll('[data-tick="tags"]')).toHaveLength(3);
+    expect(meter.querySelectorAll('[data-tick="incomplete"]')).toHaveLength(1);
+    expect(screen.getByText('stringItResult.unchanged')).toBeTruthy();
+    expect(screen.getByText('stringItResult.cause.tags')).toBeTruthy();
   });
 });

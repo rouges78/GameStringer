@@ -6410,7 +6410,14 @@
     "fontFolded": "I font del gioco non hanno le lettere accentate: in {n} righe sono scritte come a' e' i' o' u' (perche', citta').",
     "thresholdLabel": "Soglia «regge» (95%)",
     "thresholdHolds": "{written}/{extracted} scritte · {pct}% · sopra la soglia del 95%",
-    "thresholdShort": "{written}/{extracted} scritte · {pct}% · sotto la soglia del 95%"
+    "thresholdShort": "{written}/{extracted} scritte · {pct}% · sotto la soglia del 95%",
+    "unchanged": "{n} invariate di proposito",
+    "cause": {
+      "incomplete": "{n} senza risposta",
+      "tags": "{n} con tag persi",
+      "untranslated": "{n} rimaste in originale",
+      "tooLong": "{n} troppo lunghe"
+    }
   },
   "homeGames": {
     "title": "Giochi installati",

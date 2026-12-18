@@ -6410,7 +6410,14 @@
     "fontFolded": "The game's fonts have no accented letters: in {n} lines they are written as a' e' i' o' u' instead.",
     "thresholdLabel": "\"Holds up\" threshold (95%)",
     "thresholdHolds": "{written}/{extracted} written · {pct}% · above the 95% threshold",
-    "thresholdShort": "{written}/{extracted} written · {pct}% · below the 95% threshold"
+    "thresholdShort": "{written}/{extracted} written · {pct}% · below the 95% threshold",
+    "unchanged": "{n} kept unchanged on purpose",
+    "cause": {
+      "incomplete": "{n} without an answer",
+      "tags": "{n} with lost tags",
+      "untranslated": "{n} left in the original",
+      "tooLong": "{n} too long"
+    }
   },
   "homeGames": {
     "title": "Installed games",

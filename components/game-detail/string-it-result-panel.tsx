@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { CheckCircle2, AlertTriangle, XCircle, Info, RotateCcw, Loader2, Eye, ShieldCheck } from 'lucide-react';
 
 import { useTranslation } from '@/lib/i18n';
-import type { RunLogEntry, RunLogLevel, RunResult } from '@/lib/string-it/run-log';
+import { MISS_CAUSES, type MissCause, type RunLogEntry, type RunLogLevel, type RunResult } from '@/lib/string-it/run-log';
 import { probeStringItRestore, restoreStringIt, steamAppState, steamValidation } from '@/lib/string-it/restore';
 import { hintLanguage } from '@/lib/string-it/display-hint';
 import { thresholdBar, TICKS } from '@/lib/string-it/threshold';
@@ -22,6 +22,14 @@ const TONE: Record<RunLogLevel, string> = {
   error: 'text-rouge-400',
   warning: 'text-amber-400',
   info: 'text-noir-400',
+};
+
+/** Un colore per causa: la tacca vuota senza causa resta grigio scuro. */
+const CAUSE_TONE: Record<MissCause, string> = {
+  incomplete: 'bg-noir-600',
+  tags: 'bg-rouge-500',
+  untranslated: 'bg-sky-600',
+  tooLong: 'bg-fuchsia-600',
 };
 
 const VISIBLE = 6;
@@ -139,12 +147,13 @@ export function StringItResultPanel({
         <div className="mb-1.5" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(bar.ratio * 100)}
           aria-label={t('stringItResult.thresholdLabel')}>
           <div className="flex gap-px" aria-hidden="true">
-            {Array.from({ length: TICKS }, (_, i) => (
-              <span
-                key={i}
-                className={`h-2 flex-1 rounded-[1px] ${i < bar.filled ? (bar.holds ? 'bg-emerald-500' : 'bg-amber-500') : 'bg-noir-800'} ${i === bar.goldTick ? 'ring-1 ring-gold' : ''}`}
-              />
-            ))}
+            {Array.from({ length: TICKS }, (_, i) => {
+              const done = bar.holds ? 'bg-emerald-500' : 'bg-amber-500';
+              const kept = bar.holds ? 'bg-emerald-800' : 'bg-amber-800';
+              const miss = bar.missTicks[i - bar.filled];
+              const tone = i < bar.filled - bar.unchangedTicks ? done : i < bar.filled ? kept : miss ? CAUSE_TONE[miss] : 'bg-noir-800';
+              return <span key={i} data-tick={i < bar.filled ? 'filled' : miss ?? 'empty'} className={`h-2 flex-1 rounded-[1px] ${tone} ${i === bar.goldTick ? 'ring-1 ring-gold' : ''}`} />;
+            })}
           </div>
           <p className={`mt-0.5 font-mono ${bar.holds ? 'text-emerald-400' : 'text-amber-400'}`}>
             {(bar.holds ? t('stringItResult.thresholdHolds') : t('stringItResult.thresholdShort'))
@@ -152,6 +161,19 @@ export function StringItResultPanel({
               .replace('{extracted}', lastRun.counts.extracted.toLocaleString())
               .replace('{pct}', String(Math.floor(bar.ratio * 100)))}
           </p>
+          {(lastRun.counts.unchanged || lastRun.counts.byCause) && (
+            <p className="mt-0.5 flex flex-wrap gap-x-2 font-mono text-noir-500">
+              {!!lastRun.counts.unchanged && (
+                <span>{t('stringItResult.unchanged').replace('{n}', lastRun.counts.unchanged.toLocaleString())}</span>
+              )}
+              {MISS_CAUSES.filter(c => (lastRun.counts?.byCause?.[c] ?? 0) > 0).map(c => (
+                <span key={c} className="inline-flex items-center gap-1">
+                  <span className={`inline-block h-1.5 w-1.5 rounded-[1px] ${CAUSE_TONE[c]}`} aria-hidden="true" />
+                  {t(`stringItResult.cause.${c}`).replace('{n}', lastRun.counts!.byCause![c]!.toLocaleString())}
+                </span>
+              ))}
+            </p>
+          )}
         </div>
       )}
       {shown.length > 0 && (
