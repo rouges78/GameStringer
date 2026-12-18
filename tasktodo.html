@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-18T22:00">
+<meta name="tt-rev" content="2026-12-18T23:30">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,7 +256,7 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-18 22:00",
+  "updated": "2026-12-18 23:30",
   "base": "branch bench-snapshot-threshold · e6f41351",
   "bench": { "passing": 3, "target": 20, "of": 25, "engines": 3, "enginesTarget": 8, "rows": 17, "games": 16 },
   "sections": [
@@ -267,6 +267,8 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-18", "text": "AR-01, prova su giochi veri: The Incident at Galley House (Godot) completo dal build con gli esecutori: 3927 scritte su 4256 (92%, sotto la soglia del 95%), modello nel referto (`cloud:hymt`), ripristino dall'app con hash identico all'originale. Scarlet Hollow (Ren'Py) avviato fino al 98% e interrotto: troppo lento (circa 15 righe al minuto sulle ultime, il modello grande non sta nella GPU); gioco intatto, checkpoint conservato. La corsa Ren'Py completa resta da fare." },
+    { "date": "2026-12-18", "text": "AR-01, terzo passo: Godot e Ren'Py girano come esecutori e riportano il modello che ha tradotto (`ollama:…` o `cloud:…`). Messaggi, passi e lotto di prova di Ren'Py restano come prima." },
     { "date": "2026-12-18", "text": "AR-01, secondo passo: anche i metodi statici (tabelle Unity, tabella lingue Unreal) girano come esecutori. Il referto dice quale provider cloud ha tradotto. Un'eccezione dentro questi metodi ora passa al metodo successivo con un avviso, invece di chiudere la corsa con un errore." },
     { "date": "2026-12-18", "text": "AR-01 iniziata: i metodi di String it diventano esecutori con un esito comune (scritto, niente, errore) che porta conteggi e modello. Il primo è Hendrix; la pagina tiene solo tracker e messaggi. Così il referto della corsa dice anche quale modello ha tradotto (`ollama:…` o `cloud:…`), almeno per Hendrix." },
     { "date": "2026-12-18", "text": "AR-04: il referto della corsa su disco ora dice con quale piano è partita (motore, fiducia, metodi in ordine, quelli bloccati col motivo), per quale lingua e se il motore usava il cloud o il modello locale. Mancano il nome esatto del modello (dipende da AR-01) e l'impronta della cartella prima della corsa." },
@@ -373,7 +375,7 @@ footer .led.on{background:var(--success)}
       "problem": "`components/game-detail-client.tsx` ha 4.918 righe e 68 `useState`, con sei stati di backend quasi uguali (`renpyBackend`, `dr1Backend`, `visBackendChoice`, `tyBackendChoice`, `hxBackendChoice`, `rpgBackendChoice`). Il registro dei metodi lo dice: portare un metodo nel piano richiede ancora un ramo scritto a mano.",
       "solution": "Creare `lib/string-it/executors/` con `interface MethodExecutor { id: MethodId; run(ctx): Promise<MethodOutcome> }`, dove l'esito è `written | nothing | blocked | error` più i conteggi. Un ciclo su `runnableMethods(plan)` sostituisce la cascata di `startAutoTranslate`, con lo stato in un solo `useReducer` (`useStringItRun`). Si sposta un ramo alla volta, cominciando da Hendrix (il più piccolo), con un test Vitest per ogni esecutore.",
       "files": ["components/game-detail-client.tsx", "lib/string-it/plan.ts"],
-      "impact": "Alto", "effort": "L", "priority": "P0", "notes": "Iniziata il 2026-12-18: `lib/string-it/executors/` con `MethodExecutor` ed esito `written | nothing | error` (conteggi e modello). Rami spostati: Hendrix (`hendrixExecutor`), poi i due statici, tabelle Unity e tabella lingue Unreal (`static-tables.ts`, la traduzione la passa la pagina e il provider diventa `cloud:<provider>`); 8 test Vitest; la pagina tiene tracker e messaggi. L'esito porta il modello vero (`ollama:<modello>` o `cloud:<provider>`), che finisce nel referto della corsa (AR-04). Restano gli altri rami e il ciclo su `runnableMethods(plan)` al posto della cascata. Nota per i test: con `beforeEach(mockReset/mockClear)` il mock che lancia un errore fa fallire anche i test seguenti; senza `beforeEach` no (non chiarito).",
+      "impact": "Alto", "effort": "L", "priority": "P0", "notes": "Iniziata il 2026-12-18: `lib/string-it/executors/` con `MethodExecutor` ed esito `written | nothing | error` (conteggi e modello). Rami spostati: Hendrix (`hendrixExecutor`), poi i due statici, tabelle Unity e tabella lingue Unreal (`static-tables.ts`, la traduzione la passa la pagina e il provider diventa `cloud:<provider>`), poi Godot (`godot-pck`) e Ren'Py (`renpy-tl`); 11 test Vitest; la pagina tiene tracker e messaggi. L'esito porta il modello vero (`ollama:<modello>` o `cloud:<provider>`), che finisce nel referto della corsa (AR-04). Restano Danganronpa, Visionaire, Tyrano e XUnity, e il ciclo su `runnableMethods(plan)` al posto della cascata. Nota per i test: con `beforeEach(mockReset/mockClear)` il mock che lancia un errore fa fallire anche i test seguenti; senza `beforeEach` no (non chiarito).",
   "status": "In corso", "freeze": "dentro"
     },
     {

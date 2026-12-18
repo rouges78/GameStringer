@@ -29,6 +29,8 @@ export interface ExecutorContext {
    * `provider` è chi ha tradotto, per il referto.
    */
   translate?: (texts: string[], source: string) => Promise<{ translations: (string | null)[]; provider?: string }>;
+  /** Tetto alle stringhe nuove di questa passata (lotto di prova), dove il metodo lo supporta. */
+  limit?: number;
 }
 
 export type MethodOutcome<R = undefined> =
