@@ -46,8 +46,9 @@ export function hasWordsToTranslate(orig: string): boolean {
 
 /** Un nome proprio breve («Pippa Smith»): se torna identico è giusto così. */
 export function isLikelyName(orig: string): boolean {
-  const words = orig.replace(GODOT_TOKENS, '').trim().split(/\s+/).filter(Boolean);
-  return words.length > 0 && words.length <= 4 && words.every(w => /^\p{Lu}[\p{L}'’.-]*$/u.test(w));
+  // «Martha?», «Eddie!», «@Reya_Beckon [Standard User]» (Galley House).
+  const words = orig.replace(GODOT_TOKENS, '').trim().replace(/[?!…]+$/u, '').split(/\s+/).filter(Boolean);
+  return words.length > 0 && words.length <= 4 && words.every(w => /^(@[\p{L}\d_]+|\p{Lu}[\p{L}'’.-]*)$/u.test(w));
 }
 
 /** Tag e segnaposto → `<0>`, `<1>`…: il modello li tocca meno dei tag del gioco. */
