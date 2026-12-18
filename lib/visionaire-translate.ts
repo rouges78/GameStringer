@@ -110,12 +110,14 @@ export function requestVisionaireStop(gamePath: string): void {
 async function translateChunk(
   // model opzionale: se assente, il comando Rust sceglie il migliore tra i
   // modelli installati (resolve_model) — vedi nota in runVisionaireTranslation.
-  texts: string[], tgt: string, backend: VisionaireBackend, model?: string
+  texts: string[], tgt: string, backend: VisionaireBackend, model?: string,
+  onProvider?: (provider: string) => void,
 ): Promise<string[]> {
   if (backend === 'cloud') {
     const res = await translateWithFallbackBatched(
       { texts, targetLanguage: tgt, sourceLanguage: 'en' }, 20
     );
+    if (res.provider) onProvider?.(res.provider);
     return res.translations;
   }
   const res = await invoke<{ translated: string }[]>('offline_translate_batch', {
@@ -135,7 +137,7 @@ export async function runVisionaireTranslation(opts: {
   gameName?: string;
   gameImage?: string;
   onProgress?: (p: VisionaireProgress) => void;
-}): Promise<{ applied: number; total: number; translated: number; backend: VisionaireBackend; stopped?: boolean }> {
+}): Promise<{ applied: number; total: number; translated: number; backend: VisionaireBackend; stopped?: boolean; model: string }> {
   const tgt = (opts.targetLang || 'it').toLowerCase();
   const backend: VisionaireBackend = opts.backend || 'ollama';
   // Niente default cablato. Il 03/08/2026 'gemma4:e4b' hardcoded ha prodotto
@@ -155,6 +157,10 @@ export async function runVisionaireTranslation(opts: {
   const SAVE_EVERY = 400; // checkpoint + apply parziale ogni ~400 stringhe
   const EXTRACT_PAGE = 2000; // estrai a pagine per non caricare tutto in memoria
   const report = opts.onProgress || (() => {});
+  let cloudProvider = '';
+  const translate = (texts: string[]) => translateChunk(texts, tgt, backend, model, (p) => { cloudProvider = p; });
+  // Con Ollama senza modello scelto lo decide il comando Rust: il nome non c'è.
+  const modelLabel = () => backend === 'cloud' ? `cloud:${cloudProvider || 'sconosciuto'}` : model ? `ollama:${model}` : 'ollama';
 
   // 1) Scan: numero totale di stringhe
   report({ phase: 'scan', done: 0, total: 0 });
@@ -258,7 +264,7 @@ export async function runVisionaireTranslation(opts: {
   // al gioco a ogni salvataggio, quindi un traduttore che non va va fermato qui.
   const prova = await runPreflight(
     all.filter(daFare).map(s => s.text),
-    (texts) => translateChunk(texts, tgt, backend, model),
+    (texts) => translate(texts),
     accept,
     all.filter(s => s.text && s.text.trim() && translations[s.index] !== undefined).map(s => s.text),
   );
@@ -304,10 +310,10 @@ export async function runVisionaireTranslation(opts: {
       await flush();
       const translated = Object.keys(translations).length;
       report({ phase: 'done', done, total });
-      return { applied: translated, total, translated, backend, stopped: true };
+      return { applied: translated, total, translated, backend, stopped: true, model: modelLabel() };
     }
     const slice = todo.slice(i, i + CHUNK);
-    const outs = await translateChunk(slice.map(s => s.text), tgt, backend, model);
+    const outs = await translate(slice.map(s => s.text));
     outs.forEach((raw, k) => {
       const src = slice[k];
       const out = (raw || '').trim();
@@ -333,5 +339,5 @@ export async function runVisionaireTranslation(opts: {
   const translated = Object.keys(translations).length;
   await syncProject(); // progresso finale nella pagina "Progetti"
   report({ phase: 'done', done: total, total });
-  return { applied: result?.patched ?? translated, total, translated, backend };
+  return { applied: result?.patched ?? translated, total, translated, backend, model: modelLabel() };
 }

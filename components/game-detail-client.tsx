@@ -36,7 +36,6 @@ import { clientLogger } from '@/lib/client-logger';
 import { translateWithFallback, translateWithFallbackBatched, getChainFailureSince } from '@/lib/ai/ai-translate-direct';
 import { unityStaticExecutor, unrealLanguageTableExecutor } from '@/lib/string-it/executors/static-tables';
 import { outcomeReason } from '@/lib/string-it/executors/types';
-import { runXUnityAiTranslation } from '@/lib/string-it/xunity-ai';
 import { ENGINE_PAGE_ROUTES, engineMatches } from '@/lib/string-it/route';
 import type { DisplayHint } from '@/lib/string-it/display-hint';
 import { appendEntry, linkAction, loadLatestRunResult, loadRunResult, recordingToast, saveRunResult, summarizePlan, type RunCounts, type RunResult } from '@/lib/string-it/run-log';
@@ -46,7 +45,11 @@ import { gamePathKey } from '@/lib/game-path';
 import { hendrixExecutor, hendrixLanguageName } from '@/lib/string-it/executors/hendrix';
 import { godotExecutor } from '@/lib/string-it/executors/godot';
 import { renpyExecutor } from '@/lib/string-it/executors/renpy';
-import { runDanganronpaTranslation, requestDanganronpaStop } from '@/lib/danganronpa-translate';
+import { danganronpaExecutor } from '@/lib/string-it/executors/danganronpa';
+import { xunityExecutor } from '@/lib/string-it/executors/xunity';
+import { tyranoExecutor } from '@/lib/string-it/executors/tyrano';
+import { visionaireExecutor } from '@/lib/string-it/executors/visionaire';
+import { requestDanganronpaStop } from '@/lib/danganronpa-translate';
 import { BackendPicker } from '@/components/translation/backend-picker';
 import { ChainPresetPicker } from '@/components/translation/chain-preset-picker';
 import { getChainPreset, setChainPreset, type ChainPreset } from '@/lib/translation/chain-presets';
@@ -2425,7 +2428,8 @@ export default function GameDetailPage() {
         }
         const toastId = runToast.loading(t('gameDetail.dr1Extracting'));
         try {
-          const r = await runDanganronpaTranslation({
+          // Il lavoro lo fa l'esecutore (AR-01); qui restano tracker e messaggi.
+          const outcome = await danganronpaExecutor.run({
             gamePath: gPath,
             targetLang: tgt,
             // passata SEMPRE esplicita: così il pulsante e il codice non
@@ -2445,8 +2449,11 @@ export default function GameDetailPage() {
               }
             },
           });
+          if (outcome.kind === 'error') throw outcome.error;
+          if (outcome.kind === 'nothing') throw new Error(outcome.reason);
+          const r = outcome.report!;
           await dTracker.done(r.totalTranslated, r.total);
-          recordRunCounts(r.total, r.totalTranslated);
+          recordRunCounts(outcome.extracted, outcome.written, outcome.model);
           const detail = r.rebuild
             ? `${r.totalTranslated}/${r.total} · ${r.rebuild.wads_rebuilt.join(', ')} · ${r.rebuild.strings_written} nel WAD · verifica ${r.rebuild.verified_sample}/${r.rebuild.verified_sample_total}`
             : `${r.totalTranslated}/${r.total}`;
@@ -2725,14 +2732,15 @@ export default function GameDetailPage() {
         setAutoTranslateSteps([...vSteps]);
         setAutoTranslateActive(true);
         try {
-          const { runVisionaireTranslation } = await import('@/lib/visionaire-translate');
-          const r = await runVisionaireTranslation({
+          // Il lavoro lo fa l'esecutore (AR-01); qui restano tracker e messaggi.
+          const outcome = await visionaireExecutor({
+            gameName: game.name || game.title,
+            gameImage: game.headerImage || game.coverUrl,
+          }).run({
             gamePath: game.installPath,
             targetLang: tgt,
             backend: visBackend,
             gameId: game.id || game.appid?.toString() || gameId,
-            gameName: game.name || game.title,
-            gameImage: game.headerImage || game.coverUrl,
             onProgress: (p) => {
               // setStage dice al tracker a che punto della pipeline siamo: se la
               // run fallisce, il database riceve lo step VERO invece della stima
@@ -2749,6 +2757,9 @@ export default function GameDetailPage() {
               else if (p.phase === 'done') vStep(3, 'done');
             },
           });
+          if (outcome.kind === 'error') throw outcome.error;
+          if (outcome.kind === 'nothing') throw new Error(outcome.reason);
+          const r = outcome.report!;
           if (r.stopped) {
             // Interrotto dall'utente col pulsante Annulla: NON è né un
             // successo da wizard né un errore — il lavoro è nel checkpoint
@@ -2775,6 +2786,7 @@ export default function GameDetailPage() {
             },
           });
           await visTracker.done(r.translated, r.total);
+          recordRunCounts(outcome.extracted, outcome.written, outcome.model);
           runToast.success(t('heroJob.visDone').replace('{n}', String(r.translated)).replace('{total}', String(r.total)));
         } catch (e) {
           vStep(2, 'error', runErrorText(e));
@@ -2836,7 +2848,8 @@ export default function GameDetailPage() {
         const tyMod = await import('@/lib/tyrano-translate');
         const { TYRANO_ERR_NO_ASAR, TYRANO_ERR_NO_STRINGS } = tyMod;
         try {
-          const r = await tyMod.runTyranoTranslation({
+          // Il lavoro lo fa l'esecutore (AR-01); qui restano tracker e messaggi.
+          const outcome = await tyranoExecutor.run({
             gamePath: game.installPath,
             targetLang: tgt,
             backend: tyBackend,
@@ -2852,6 +2865,9 @@ export default function GameDetailPage() {
               else if (p.phase === 'done') tyStep(3, 'done');
             },
           });
+          if (outcome.kind === 'error') throw outcome.error;
+          if (outcome.kind === 'nothing') throw new Error(outcome.reason);
+          const r = outcome.report!;
           tyStep(3, 'done', `${r.applied}/${r.total}`);
           setAutoTranslateResult({
             successRate: r.total ? Math.round((100 * r.translated) / r.total) : 0,
@@ -2871,6 +2887,7 @@ export default function GameDetailPage() {
             },
           });
           await tyTracker.done(r.translated, r.total);
+          recordRunCounts(outcome.extracted, outcome.written, outcome.model);
           runToast.success(t('heroJob.tyranoDone').replace('{n}', String(r.translated)).replace('{total}', String(r.total)));
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
@@ -2989,8 +3006,8 @@ export default function GameDetailPage() {
         const runXUnityAiStep = async () => {
           const stepLabel = `🧠 ${t('stringItPlan.xunityAiStep')}`;
           setAutoTranslateSteps([{ label: stepLabel, status: 'running' }]);
-          const outcome = await runXUnityAiTranslation({
-            gamePath: xuPath,
+          // Il lavoro lo fa l'esecutore (AR-01); qui restano passi e messaggi.
+          const result = await xunityExecutor({
             lang: xuLang,
             gameName: xuGameName,
             translate: async (texts, context, bulk) => {
@@ -3003,14 +3020,19 @@ export default function GameDetailPage() {
                 },
                 20,
               );
-              return res.success ? res.translations : texts.map(() => null);
+              return { translations: res.success ? res.translations : texts.map(() => null), provider: res.provider };
             },
-            onProgress: (done, total) => setAutoTranslateSteps([{
+          }).run({
+            gamePath: xuPath,
+            targetLang: tgt,
+            backend: 'cloud',
+            onProgress: (p) => setAutoTranslateSteps([{
               label: stepLabel, status: 'running',
-              detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(done)).replace('{total}', String(total)),
+              detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(p.done)).replace('{total}', String(p.total)),
             }]),
           });
-          if (outcome.status === 'done') {
+          if (result.kind === 'written') {
+            const outcome = result.report!;
             const done = t('stringItPlan.xunityAiDone').replace('{changed}', String(outcome.changed));
             const failedPart = outcome.failed > 0
               ? `${done} ${t('stringItPlan.xunityAiFailedPart').replace('{failed}', String(outcome.failed))}`
@@ -3018,13 +3040,14 @@ export default function GameDetailPage() {
             const detail = outcome.stopped ? `${failedPart} ${t('stringItPlan.xunityAiStopped')}` : failedPart;
             setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail }]);
             runToast.success(done, { description: detail === done ? undefined : detail, duration: 20000 });
+            recordRunCounts(result.extracted, result.written, result.model);
             void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), detail);
-          } else if (outcome.status === 'no-captures') {
+          } else if (result.kind === 'nothing') {
             const msg = t('stringItPlan.xunityAiNoCaptures');
             setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: msg }]);
             runToast.info(msg, { duration: 20000 });
           } else {
-            const msg = t('stringItPlan.xunityAiFailed').replace('{reason}', outcome.reason.slice(0, 160));
+            const msg = t('stringItPlan.xunityAiFailed').replace('{reason}', outcomeReason(result).slice(0, 160));
             setAutoTranslateSteps([{ label: stepLabel, status: 'error', detail: msg }]);
             setAutoTranslateError(msg);
             runToast.error(msg);
