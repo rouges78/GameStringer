@@ -40,3 +40,73 @@ describe('renpyExecutor', () => {
     expect(out).toEqual({ kind: 'written', extracted: 83489, written: 149, model: 'cloud:gemini', report });
   });
 });
+
+const tyrano = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/tyrano-translate', () => ({ runTyranoTranslation: tyrano }));
+
+describe('tyranoExecutor', () => {
+  it('writes the applied count and keeps the full report', async () => {
+    const { tyranoExecutor } = await import('@/lib/string-it/executors/tyrano');
+    const report = { applied: 880, total: 900, translated: 890, backend: 'cloud' as const, sourceLang: 'ja', model: 'cloud:gemini' };
+    tyrano.mockImplementationOnce(async () => report);
+    const out = await tyranoExecutor.run({ ...ctx, backend: 'cloud' });
+    expect(out).toEqual({ kind: 'written', extracted: 900, written: 880, model: 'cloud:gemini', report });
+  });
+
+  it('keeps the TYRANO_ code in the error so the page can map it', async () => {
+    const { tyranoExecutor } = await import('@/lib/string-it/executors/tyrano');
+    tyrano.mockImplementationOnce(async () => { throw new Error('TYRANO_NO_ASAR'); });
+    const out = await tyranoExecutor.run(ctx);
+    expect(out.kind).toBe('error');
+    expect(outcomeReason(out)).toBe('TYRANO_NO_ASAR');
+  });
+});
+
+const vis = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/visionaire-translate', () => ({ runVisionaireTranslation: vis }));
+
+describe('visionaireExecutor', () => {
+  it('passes the game meta and reports counts, model and a user stop', async () => {
+    const { visionaireExecutor } = await import('@/lib/string-it/executors/visionaire');
+    const report = { applied: 10, total: 100, translated: 40, backend: 'ollama' as const, stopped: true, model: 'ollama' };
+    vis.mockImplementationOnce(async () => report);
+    const out = await visionaireExecutor({ gameName: 'Foolish Mortals' }).run({ ...ctx, gameId: 'g1' });
+    expect(vis).toHaveBeenLastCalledWith(expect.objectContaining({ gameId: 'g1', gameName: 'Foolish Mortals' }));
+    expect(out).toEqual({ kind: 'written', extracted: 100, written: 40, model: 'ollama', report });
+  });
+});
+
+const dr = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/danganronpa-translate', () => ({ runDanganronpaTranslation: dr }));
+
+describe('danganronpaExecutor', () => {
+  it('reports total translated (checkpoint included) and keeps the report', async () => {
+    const { danganronpaExecutor } = await import('@/lib/string-it/executors/danganronpa');
+    const report = { translatedNow: 50, totalTranslated: 900, total: 1000, stopped: false, frenato: false, rebuild: null, model: 'ollama:gemma4:e4b' };
+    dr.mockImplementationOnce(async () => report);
+    const out = await danganronpaExecutor.run({ ...ctx, gameId: '413410' });
+    expect(dr).toHaveBeenLastCalledWith(expect.objectContaining({ gameId: '413410', backend: 'ollama' }));
+    expect(out).toEqual({ kind: 'written', extracted: 1000, written: 900, model: 'ollama:gemma4:e4b', report });
+  });
+});
+
+const xu = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/string-it/xunity-ai', () => ({ runXUnityAiTranslation: xu }));
+
+describe('xunityExecutor', () => {
+  const extras = { lang: 'it', gameName: 'Blake Manor', translate: async (t: string[]) => ({ translations: t.map(() => 'x'), provider: 'gemini' }) };
+
+  it('maps the three outcomes and names the provider that translated', async () => {
+    const { xunityExecutor } = await import('@/lib/string-it/executors/xunity');
+    const done = { status: 'done', changed: 90, failed: 10, total: 100, path: 'p', stopped: false };
+    xu.mockImplementationOnce(async (o: { translate: (t: string[]) => Promise<unknown> }) => { await o.translate(['a']); return done; });
+    expect(await xunityExecutor(extras).run(ctx)).toEqual({ kind: 'written', extracted: 100, written: 90, model: 'cloud:gemini', report: done });
+
+    xu.mockImplementationOnce(async () => ({ status: 'no-captures' }));
+    expect((await xunityExecutor(extras).run(ctx)).kind).toBe('nothing');
+
+    xu.mockImplementationOnce(async () => ({ status: 'failed', reason: 'scrittura fallita' }));
+    const err = await xunityExecutor(extras).run(ctx);
+    expect(outcomeReason(err)).toBe('scrittura fallita');
+  });
+});

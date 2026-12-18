@@ -63,7 +63,7 @@ export async function runDanganronpaTranslation(opts: {
   backend?: TranslationBackend;
   gameId?: string;
   onProgress?: (p: DanganronpaProgress) => void;
-}): Promise<{ translatedNow: number; totalTranslated: number; total: number; stopped: boolean; frenato: boolean; rebuild: DanganronpaRebuildResult | null }> {
+}): Promise<{ translatedNow: number; totalTranslated: number; total: number; stopped: boolean; frenato: boolean; rebuild: DanganronpaRebuildResult | null; model: string }> {
   const tgt = (opts.targetLang || 'it').toLowerCase();
   const model = opts.model || lsGet('gs_hendrix_model') || 'gemma4:e4b';
   const backend = opts.backend || getTranslationBackend('danganronpa');
@@ -147,6 +147,7 @@ export async function runDanganronpaTranslation(opts: {
   // ramo locale Ollama. La validazione a valle è la STESSA per entrambi:
   // acceptOfflineTranslation controlla i control code, e vale a maggior
   // ragione sul cloud, dove una risposta rimbalzata costa soldi.
+  let cloudProvider = '';
   const translateSlice = async (texts: string[]): Promise<string[]> => {
     if (backend === 'cloud') {
       const res = await translateWithFallbackBatched({
@@ -160,6 +161,7 @@ export async function runDanganronpaTranslation(opts: {
           'Keep the tone colloquial and character-driven: this is spoken dialogue, not prose.',
         ].join('\n'),
       }, CHUNK);
+      if (res.provider) cloudProvider = res.provider;
       return res.translations;
     }
     const res = await invoke<{ translated: string }[]>('offline_translate_batch', {
@@ -247,5 +249,8 @@ export async function runDanganronpaTranslation(opts: {
   // `frenato` distingue «l'utente ha premuto Stop» da «il motore si è rotto»:
   // sono due esiti diversi e il chiamante deve poterli dire all'utente in modo
   // diverso — un contatore che li confonde è un fallimento muto.
-  return { translatedNow, totalTranslated: translatedTotal, total, stopped, frenato, rebuild };
+  return {
+    translatedNow, totalTranslated: translatedTotal, total, stopped, frenato, rebuild,
+    model: backend === 'cloud' ? `cloud:${cloudProvider || 'sconosciuto'}` : `ollama:${model}`,
+  };
 }

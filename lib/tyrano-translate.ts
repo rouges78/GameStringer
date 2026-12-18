@@ -64,12 +64,14 @@ function lsGet(key: string): string | null {
 }
 
 async function translateChunk(
-  texts: string[], src: string, tgt: string, backend: TyranoBackend, model: string
+  texts: string[], src: string, tgt: string, backend: TyranoBackend, model: string,
+  onProvider?: (provider: string) => void,
 ): Promise<string[]> {
   if (backend === 'cloud') {
     const res = await translateWithFallbackBatched(
       { texts, targetLanguage: tgt, sourceLanguage: src }, 20
     );
+    if (res.provider) onProvider?.(res.provider);
     return res.translations;
   }
   const res = await invoke<{ translated: string }[]>('offline_translate_batch', {
@@ -85,13 +87,16 @@ export async function runTyranoTranslation(opts: {
   model?: string;
   chunkSize?: number;
   onProgress?: (p: TyranoProgress) => void;
-}): Promise<{ applied: number; total: number; translated: number; backend: TyranoBackend; sourceLang: string }> {
+}): Promise<{ applied: number; total: number; translated: number; backend: TyranoBackend; sourceLang: string; model: string }> {
   const tgt = (opts.targetLang || 'it').toLowerCase();
   const backend: TyranoBackend = opts.backend || 'ollama';
   const model = opts.model || lsGet('gs_hendrix_model') || 'gemma4:e4b';
   const CHUNK = opts.chunkSize || (backend === 'cloud' ? 200 : 40);
   const SAVE_EVERY = 400; // checkpoint su idb-keyval ogni ~400 stringhe
   const report = opts.onProgress || (() => {});
+  let cloudProvider = '';
+  const translate = (texts: string[], src: string) =>
+    translateChunk(texts, src, tgt, backend, model, (p) => { cloudProvider = p; });
 
   // 1) Detect: il patch backend supporta solo app.asar → fallire subito e onesti.
   report({ phase: 'detect', done: 0, total: 0 });
@@ -135,7 +140,7 @@ export async function runTyranoTranslation(opts: {
   // Prova a secco: 20 righe prima di tutto il resto, e prima dell'apply.
   const prova = await runPreflight(
     all.filter(s => translations[s.id] === undefined).map(s => s.original),
-    (texts) => translateChunk(texts, src, tgt, backend, model),
+    (texts) => translate(texts, src),
     accept,
     all.filter(s => translations[s.id] !== undefined).map(s => s.original),
   );
@@ -152,7 +157,7 @@ export async function runTyranoTranslation(opts: {
   let sinceSave = 0;
   for (let i = 0; i < todo.length; i += CHUNK) {
     const slice = todo.slice(i, i + CHUNK);
-    const outs = await translateChunk(slice.map(s => s.original), src, tgt, backend, model);
+    const outs = await translate(slice.map(s => s.original), src);
     outs.forEach((raw, k) => {
       const s = slice[k];
       const out = (raw || '').trim();
@@ -182,5 +187,8 @@ export async function runTyranoTranslation(opts: {
 
   const translated = payload.length;
   report({ phase: 'done', done: total, total });
-  return { applied: result?.strings_replaced ?? translated, total, translated, backend, sourceLang: src };
+  return {
+    applied: result?.strings_replaced ?? translated, total, translated, backend, sourceLang: src,
+    model: backend === 'cloud' ? `cloud:${cloudProvider || 'sconosciuto'}` : `ollama:${model}`,
+  };
 }
