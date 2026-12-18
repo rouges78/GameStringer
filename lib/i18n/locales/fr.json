@@ -6410,7 +6410,14 @@
     "fontFolded": "Les polices du jeu n'ont pas de lettres accentuées : dans {n} lignes elles sont écrites a' e' i' o' u'.",
     "thresholdLabel": "Seuil « tient » (95 %)",
     "thresholdHolds": "{written}/{extracted} écrites · {pct} % · au-dessus du seuil de 95 %",
-    "thresholdShort": "{written}/{extracted} écrites · {pct} % · sous le seuil de 95 %"
+    "thresholdShort": "{written}/{extracted} écrites · {pct} % · sous le seuil de 95 %",
+    "unchanged": "{n} inchangées volontairement",
+    "cause": {
+      "incomplete": "{n} sans réponse",
+      "tags": "{n} avec balises perdues",
+      "untranslated": "{n} restées dans l'original",
+      "tooLong": "{n} trop longues"
+    }
   },
   "homeGames": {
     "title": "Jeux installés",

@@ -6410,7 +6410,14 @@
     "fontFolded": "ゲームのフォントにアクセント付き文字がありません: {n} 行で a' e' i' o' u' と表記しています。",
     "thresholdLabel": "「成立」しきい値 (95%)",
     "thresholdHolds": "{written}/{extracted} 書き込み · {pct}% · 95% のしきい値以上",
-    "thresholdShort": "{written}/{extracted} 書き込み · {pct}% · 95% のしきい値未満"
+    "thresholdShort": "{written}/{extracted} 書き込み · {pct}% · 95% のしきい値未満",
+    "unchanged": "意図的に変更なし {n}",
+    "cause": {
+      "incomplete": "応答なし {n}",
+      "tags": "タグ欠落 {n}",
+      "untranslated": "原文のまま {n}",
+      "tooLong": "長すぎ {n}"
+    }
   },
   "homeGames": {
     "title": "インストール済みのゲーム",

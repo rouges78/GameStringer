@@ -6388,7 +6388,14 @@
     "fontFolded": "Οι γραμματοσειρές του παιχνιδιού δεν έχουν τονισμένα γράμματα: σε {n} γραμμές γράφονται a' e' i' o' u'.",
     "thresholdLabel": "Όριο «αντέχει» (95%)",
     "thresholdHolds": "Γράφτηκαν {written}/{extracted} · {pct}% · πάνω από το όριο 95%",
-    "thresholdShort": "Γράφτηκαν {written}/{extracted} · {pct}% · κάτω από το όριο 95%"
+    "thresholdShort": "Γράφτηκαν {written}/{extracted} · {pct}% · κάτω από το όριο 95%",
+    "unchanged": "{n} αμετάβλητα σκόπιμα",
+    "cause": {
+      "incomplete": "{n} χωρίς απάντηση",
+      "tags": "{n} με χαμένες ετικέτες",
+      "untranslated": "{n} έμειναν στο πρωτότυπο",
+      "tooLong": "{n} πολύ μεγάλα"
+    }
   },
   "homeGames": {
     "title": "Εγκατεστημένα παιχνίδια",

@@ -11,6 +11,7 @@ import { ollamaArgs } from '@/lib/ai/ollama-endpoint';
 import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
 import { getGlobalTranslationBackend, type TranslationBackend } from '@/lib/translation-backend';
 import { acceptOfflineTranslation, withOriginalEdges } from '@/lib/hendrix-translate';
+import type { MissCause } from '@/lib/string-it/run-log';
 import { clientLogger } from '@/lib/client-logger';
 
 export interface GodotProgress {
@@ -71,7 +72,7 @@ export async function runGodotTranslation(opts: {
   chunkSize?: number;
   backend?: TranslationBackend;
   onProgress?: (p: GodotProgress) => void;
-}): Promise<{ applied: number; total: number; unchanged: number; model: string }> {
+}): Promise<{ applied: number; total: number; unchanged: number; byCause: Partial<Record<MissCause, number>>; model: string }> {
   const tgt = (opts.targetLang || 'it').toLowerCase();
   const model = opts.model || 'gemma4:e4b';
   const backend = opts.backend || getGlobalTranslationBackend() || 'ollama';
@@ -124,6 +125,10 @@ export async function runGodotTranslation(opts: {
     return res.map(r => r.translated);
   };
   const rejected: string[] = [];
+  // Perché una riga è rimasta fuori, per la barra della corsa (UI-01).
+  const lastMiss: Record<string, MissCause> = {};
+  const missOf = (raw: string, accepted: string | null): MissCause =>
+    !raw.trim() ? 'incomplete' : accepted === null ? 'tags' : 'untranslated';
 
   const saveCheckpoint = async () => {
     for (const r of rows) if (translations[r.original]) r.translated = translations[r.original];
@@ -143,7 +148,7 @@ export async function runGodotTranslation(opts: {
       // Uguale all'originale non è una traduzione (cloud che ricade sull'inglese).
       if (accepted !== null && accepted.trim() !== orig.trim()) { translations[orig] = withOriginalEdges(orig, accepted); accettate++; }
       else if (accepted !== null && isLikelyName(orig)) { translations[orig] = orig; unchanged++; accettate++; }
-      else rejected.push(orig);
+      else { rejected.push(orig); lastMiss[orig] = missOf(raw || '', accepted); }
     });
     if (accettate === 0) {
       batchVuoti++;
@@ -172,12 +177,16 @@ export async function runGodotTranslation(opts: {
         tries.push(async () => {
           const [raw] = await translateTexts([masked], `${CONTEXT}\nKeep every <N> marker exactly once, unchanged.`);
           const back = unmaskTags((raw || '').trim(), tags);
-          return back === null ? null : acceptGodotTranslation(orig, back);
+          const got = back === null ? null : acceptGodotTranslation(orig, back);
+          lastMiss[orig] = missOf(raw || '', got);
+          return got;
         });
       }
       tries.push(async () => {
         const [raw] = await translateTexts([orig], CONTEXT);
-        return acceptGodotTranslation(orig, (raw || '').trim());
+        const got = acceptGodotTranslation(orig, (raw || '').trim());
+        lastMiss[orig] = missOf(raw || '', got);
+        return got;
       });
       for (const attempt of tries) {
         const got = await attempt().catch(() => null);
@@ -192,13 +201,19 @@ export async function runGodotTranslation(opts: {
     throw new Error(`nessuna traduzione ottenuta dal motore AI (${backend})`);
   }
   await saveCheckpoint();
+  const byCause: Partial<Record<MissCause, number>> = {};
+  for (const row of rows) {
+    if (translations[row.original]) continue;
+    const c = lastMiss[row.original] ?? 'incomplete';
+    byCause[c] = (byCause[c] ?? 0) + 1;
+  }
   report({ phase: 'apply', done, total });
   const r = await invoke<{ translated: number; total: number }>('apply_godot_translation', {
     gamePath: opts.gamePath, translations,
   });
   report({ phase: 'done', done, total });
   return {
-    applied: r.translated, total: r.total, unchanged,
+    applied: r.translated, total: r.total, unchanged, byCause,
     model: backend === 'cloud' ? `cloud:${cloudProvider || 'sconosciuto'}` : `ollama:${model}`,
   };
 }

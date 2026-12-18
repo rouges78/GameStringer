@@ -9,6 +9,7 @@
 
 import type { MethodId } from '@/lib/string-it/plan';
 import type { TranslationBackend } from '@/lib/translation-backend';
+import type { RunCounts } from '@/lib/string-it/run-log';
 
 export interface ExecutorProgress {
   phase: string;
@@ -38,7 +39,7 @@ export type MethodOutcome<R = undefined> =
    * Il metodo ha scritto nel gioco. `model` è chi ha tradotto (es. "ollama:gemma4:e4b");
    * `report` è il resoconto proprio del metodo, per i messaggi della pagina.
    */
-  | { kind: 'written'; extracted: number; written: number; model?: string; report?: R }
+  | ({ kind: 'written'; extracted: number; written: number; model?: string; report?: R } & Pick<RunCounts, 'unchanged' | 'byCause'>)
   /** Il metodo ha girato ma non c'era niente da scrivere. */
   | { kind: 'nothing'; reason: string }
   | { kind: 'error'; error: unknown };

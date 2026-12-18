@@ -6410,7 +6410,14 @@
     "fontFolded": "게임 글꼴에 악센트 문자가 없습니다: {n}줄에서 a' e' i' o' u'로 적었습니다.",
     "thresholdLabel": "'유지' 기준 (95%)",
     "thresholdHolds": "{written}/{extracted} 기록 · {pct}% · 95% 기준 이상",
-    "thresholdShort": "{written}/{extracted} 기록 · {pct}% · 95% 기준 미만"
+    "thresholdShort": "{written}/{extracted} 기록 · {pct}% · 95% 기준 미만",
+    "unchanged": "의도적으로 그대로 {n}",
+    "cause": {
+      "incomplete": "응답 없음 {n}",
+      "tags": "태그 손실 {n}",
+      "untranslated": "원문 그대로 {n}",
+      "tooLong": "너무 김 {n}"
+    }
   },
   "homeGames": {
     "title": "설치된 게임",

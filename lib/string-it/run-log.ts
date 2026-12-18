@@ -24,10 +24,21 @@ export interface RunLogEntry {
   at: number;
 }
 
+/** Perché una stringa estratta non è entrata nel gioco. */
+export type MissCause = 'incomplete' | 'tags' | 'untranslated' | 'tooLong';
+export const MISS_CAUSES: MissCause[] = ['incomplete', 'tags', 'untranslated', 'tooLong'];
+
 /** Quante stringhe la corsa ha estratto e quante sono entrate nel gioco. */
 export interface RunCounts {
   extracted: number;
   written: number;
+  /** Delle scritte, quante restano uguali di proposito (codici, nomi propri). */
+  unchanged?: number;
+  /**
+   * Le mancanti divise per causa. Il ramo può contarle in un'altra unità
+   * (righe uniche invece di messaggi): la barra usa solo le proporzioni.
+   */
+  byCause?: Partial<Record<MissCause, number>>;
 }
 
 /** Il piano con cui la corsa è partita: motore, fiducia e metodi in ordine. */

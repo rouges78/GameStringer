@@ -6410,7 +6410,14 @@
     "fontFolded": "В шрифтах игры нет букв с диакритикой: в {n} строках они записаны как a' e' i' o' u'.",
     "thresholdLabel": "Порог «держит» (95%)",
     "thresholdHolds": "Записано {written}/{extracted} · {pct}% · выше порога 95%",
-    "thresholdShort": "Записано {written}/{extracted} · {pct}% · ниже порога 95%"
+    "thresholdShort": "Записано {written}/{extracted} · {pct}% · ниже порога 95%",
+    "unchanged": "{n} оставлено без изменений намеренно",
+    "cause": {
+      "incomplete": "{n} без ответа",
+      "tags": "{n} с потерянными тегами",
+      "untranslated": "{n} остались в оригинале",
+      "tooLong": "{n} слишком длинные"
+    }
   },
   "homeGames": {
     "title": "Установленные игры",

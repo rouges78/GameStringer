@@ -6410,7 +6410,14 @@
     "fontFolded": "Czcionki gry nie mają liter z akcentami: w {n} wierszach zapisano je jako a' e' i' o' u'.",
     "thresholdLabel": "Próg „trzyma” (95%)",
     "thresholdHolds": "Zapisano {written}/{extracted} · {pct}% · powyżej progu 95%",
-    "thresholdShort": "Zapisano {written}/{extracted} · {pct}% · poniżej progu 95%"
+    "thresholdShort": "Zapisano {written}/{extracted} · {pct}% · poniżej progu 95%",
+    "unchanged": "{n} celowo bez zmian",
+    "cause": {
+      "incomplete": "{n} bez odpowiedzi",
+      "tags": "{n} z utraconymi tagami",
+      "untranslated": "{n} zostało w oryginale",
+      "tooLong": "{n} za długie"
+    }
   },
   "homeGames": {
     "title": "Zainstalowane gry",

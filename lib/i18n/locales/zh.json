@@ -6410,7 +6410,14 @@
     "fontFolded": "游戏字体没有带重音的字母：{n} 行中改写为 a' e' i' o' u'。",
     "thresholdLabel": "“达标”阈值 (95%)",
     "thresholdHolds": "已写入 {written}/{extracted} · {pct}% · 高于 95% 阈值",
-    "thresholdShort": "已写入 {written}/{extracted} · {pct}% · 低于 95% 阈值"
+    "thresholdShort": "已写入 {written}/{extracted} · {pct}% · 低于 95% 阈值",
+    "unchanged": "有意保持不变 {n}",
+    "cause": {
+      "incomplete": "无响应 {n}",
+      "tags": "标签丢失 {n}",
+      "untranslated": "保留原文 {n}",
+      "tooLong": "过长 {n}"
+    }
   },
   "homeGames": {
     "title": "已安装的游戏",

@@ -6410,7 +6410,14 @@
     "fontFolded": "Die Schriften des Spiels haben keine Akzentbuchstaben: in {n} Zeilen stehen sie als a' e' i' o' u'.",
     "thresholdLabel": "Schwelle „hält“ (95 %)",
     "thresholdHolds": "{written}/{extracted} geschrieben · {pct} % · über der 95-%-Schwelle",
-    "thresholdShort": "{written}/{extracted} geschrieben · {pct} % · unter der 95-%-Schwelle"
+    "thresholdShort": "{written}/{extracted} geschrieben · {pct} % · unter der 95-%-Schwelle",
+    "unchanged": "{n} absichtlich unverändert",
+    "cause": {
+      "incomplete": "{n} ohne Antwort",
+      "tags": "{n} mit verlorenen Tags",
+      "untranslated": "{n} im Original geblieben",
+      "tooLong": "{n} zu lang"
+    }
   },
   "homeGames": {
     "title": "Installierte Spiele",

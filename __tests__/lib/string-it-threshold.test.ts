@@ -22,4 +22,20 @@ describe('thresholdBar', () => {
   it('scritte oltre le estratte non superano la barra', () => {
     expect(thresholdBar({ extracted: 10, written: 12 })!).toMatchObject({ ratio: 1, filled: TICKS, holds: true });
   });
+
+  it('le invariate stanno dentro le piene, le mancanti si dividono per causa', () => {
+    const b = thresholdBar({ extracted: 1000, written: 800, unchanged: 100, byCause: { tags: 30, incomplete: 10 } })!;
+    expect(b.filled).toBe(16);
+    expect(b.unchangedTicks).toBe(2);
+    expect(b.missTicks).toEqual(['incomplete', 'tags', 'tags', 'tags']);
+  });
+
+  it('senza cause le tacche vuote restano senza nome', () => {
+    expect(thresholdBar({ extracted: 10, written: 5 })!.missTicks).toEqual(Array(10).fill(null));
+  });
+
+  it('le cause contate in righe uniche pesano solo in proporzione', () => {
+    const b = thresholdBar({ extracted: 4256, written: 3600, byCause: { tags: 3, untranslated: 1 } })!;
+    expect(b.missTicks).toEqual(['tags', 'tags', 'tags', 'untranslated']);
+  });
 });

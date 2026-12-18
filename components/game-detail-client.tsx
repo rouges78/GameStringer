@@ -39,7 +39,7 @@ import { outcomeReason } from '@/lib/string-it/executors/types';
 import { runXUnityAiTranslation } from '@/lib/string-it/xunity-ai';
 import { ENGINE_PAGE_ROUTES, engineMatches } from '@/lib/string-it/route';
 import type { DisplayHint } from '@/lib/string-it/display-hint';
-import { appendEntry, linkAction, loadLatestRunResult, loadRunResult, recordingToast, saveRunResult, summarizePlan, type RunResult } from '@/lib/string-it/run-log';
+import { appendEntry, linkAction, loadLatestRunResult, loadRunResult, recordingToast, saveRunResult, summarizePlan, type RunCounts, type RunResult } from '@/lib/string-it/run-log';
 import { StringItResultPanel } from '@/components/game-detail/string-it-result-panel';
 import { projectService } from '@/lib/services/translation-projects';
 import { gamePathKey } from '@/lib/game-path';
@@ -2338,10 +2338,11 @@ export default function GameDetailPage() {
   // 95% (UI-01). Quasi tutti i rami chiudono con setAutoTranslateResult;
   // Danganronpa, Hendrix, Godot e i metodi statici Unity e Unreal (tabella
   // delle lingue) no, e chiamano recordRunCounts da sé.
-  const recordRunCounts = (extracted: number, written: number, model?: string) => {
+  const recordRunCounts = (extracted: number, written: number, model?: string, extra?: Pick<RunCounts, 'unchanged' | 'byCause'>) => {
     if (!(extracted > 0)) return;
     setLastRun(prev => {
-      const next = { ...(prev ?? { startedAt: Date.now(), entries: [] }), counts: { extracted, written }, ...(model ? { model } : {}) };
+      const counts: RunCounts = { extracted, written, ...(extra?.unchanged ? { unchanged: extra.unchanged } : {}), ...(extra?.byCause ? { byCause: extra.byCause } : {}) };
+      const next = { ...(prev ?? { startedAt: Date.now(), entries: [] }), counts, ...(model ? { model } : {}) };
       if (gameId) saveRunResult(gameId, next);
       return next;
     });
@@ -2504,7 +2505,7 @@ export default function GameDetailPage() {
           if (outcome.kind === 'error') throw outcome.error;
           if (outcome.kind === 'nothing') throw new Error(outcome.reason);
           await hTracker.done(outcome.written, outcome.extracted);
-          recordRunCounts(outcome.extracted, outcome.written, outcome.model);
+          recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
           runToast.success(`Tradotto: ${outcome.written}/${outcome.extracted} stringhe in ${hendrixLanguageName(tgt)}. Rilancia il gioco.`, { id: toastId });
         } catch (e) {
           await hTracker.fail(e);
@@ -2961,7 +2962,7 @@ export default function GameDetailPage() {
             setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: `${done} ${detail}` }]);
             runToast.success(done, { description: detail, duration: 20000 });
             recordDisplayHint({ kind: 'select-language', language: outcome.report.select_language });
-            recordRunCounts(outcome.extracted, outcome.written, outcome.model);
+            recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
             void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), `${done} ${detail}`);
             setAutoTranslateBusy(false);
             setAutoTranslateProgress('');
@@ -3162,7 +3163,7 @@ export default function GameDetailPage() {
               setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: `${done} ${detail}` }]);
               runToast.success(done, { description: detail, duration: 20000 });
               recordDisplayHint({ kind: 'select-language', language: outcome.report.select_language });
-              recordRunCounts(outcome.extracted, outcome.written, outcome.model);
+              recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
               void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), `${done} ${detail}`);
               return;
             }
@@ -3301,7 +3302,7 @@ export default function GameDetailPage() {
           if (outcome.kind === 'error') throw outcome.error;
           if (outcome.kind === 'nothing') throw new Error(`en.translation: ${outcome.reason}`);
           await gTracker.done(outcome.written, outcome.extracted);
-          recordRunCounts(outcome.extracted, outcome.written, outcome.model);
+          recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
           runToast.success(`Tradotto: ${outcome.written}/${outcome.extracted} stringhe. Rilancia il gioco.`, { id: gToastId });
           setAutoTranslateBusy(false);
           setAutoTranslateProgress('');
