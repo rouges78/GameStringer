@@ -34,6 +34,35 @@ export function acceptGodotTranslation(orig: string, out: string): string | null
   return tokenKey(ok) === tokenKey(orig) ? ok : null;
 }
 
+/**
+ * C'è qualcosa da tradurre una volta tolti tag e segnaposto? Galley House
+ * (18/12/2026): codici di stanza ("KI") e contatori («[leaves]7[/leaves]»)
+ * erano 82 delle 186 righe rimaste in inglese. Restano come sono.
+ */
+export function hasWordsToTranslate(orig: string): boolean {
+  return /\p{L}{3,}/u.test(orig.replace(GODOT_TOKENS, ''));
+}
+
+/** Un nome proprio breve («Pippa Smith»): se torna identico è giusto così. */
+export function isLikelyName(orig: string): boolean {
+  const words = orig.replace(GODOT_TOKENS, '').trim().split(/\s+/).filter(Boolean);
+  return words.length > 0 && words.length <= 4 && words.every(w => /^\p{Lu}[\p{L}'’.-]*$/u.test(w));
+}
+
+/** Tag e segnaposto → `<0>`, `<1>`…: il modello li tocca meno dei tag del gioco. */
+export function maskTags(orig: string): { masked: string; tags: string[] } {
+  const tags: string[] = [];
+  const masked = orig.replace(GODOT_TOKENS, t => { tags.push(t); return `<${tags.length - 1}>`; });
+  return { masked, tags };
+}
+
+/** Rimette i tag; null se il modello ne ha perso, inventato o ripetuto uno. */
+export function unmaskTags(out: string, tags: string[]): string | null {
+  const seen = [...out.matchAll(/<(\d+)>/g)].map(m => Number(m[1])).sort((a, b) => a - b);
+  if (seen.length !== tags.length || seen.some((v, i) => v !== i)) return null;
+  return out.replace(/<(\d+)>/g, (_, i) => tags[Number(i)]);
+}
+
 export async function runGodotTranslation(opts: {
   gamePath: string;
   targetLang?: string;
@@ -42,7 +71,7 @@ export async function runGodotTranslation(opts: {
   chunkSize?: number;
   backend?: TranslationBackend;
   onProgress?: (p: GodotProgress) => void;
-}): Promise<{ applied: number; total: number; model: string }> {
+}): Promise<{ applied: number; total: number; unchanged: number; model: string }> {
   const tgt = (opts.targetLang || 'it').toLowerCase();
   const model = opts.model || 'gemma4:e4b';
   const backend = opts.backend || getGlobalTranslationBackend() || 'ollama';
@@ -66,9 +95,35 @@ export async function runGodotTranslation(opts: {
     for (const r of saved) if (r.translated) translations[r.original] = r.translated;
   } catch { /* nessun checkpoint */ }
 
+  // Niente da tradurre: resta com'è, senza chiedere al modello.
+  let unchanged = 0;
+  for (const r of rows) {
+    if (!translations[r.original] && !hasWordsToTranslate(r.original)) { translations[r.original] = r.original; unchanged++; }
+  }
+
   let done = Object.keys(translations).length;
   report({ phase: 'translate', done, total });
   const todo = rows.filter(r => !translations[r.original]);
+
+  const CONTEXT = [
+    'Godot game text (*.translation): dialogue and UI strings of an adventure game.',
+    'Preserve EXACTLY, in the same position: BBCode tags like [b] [/b] [color=red],',
+    'printf placeholders like %s %d, and {variables}. Do not translate or alter them.',
+  ].join('\n');
+  const translateTexts = async (texts: string[], context: string): Promise<string[]> => {
+    if (backend === 'cloud') {
+      const res = await translateWithFallbackBatched({
+        texts, targetLanguage: tgt, sourceLanguage: 'en', gameId: opts.gameId, context,
+      }, CHUNK);
+      if (res.provider) cloudProvider = res.provider;
+      return res.translations;
+    }
+    const res = await invoke<{ translated: string }[]>('offline_translate_batch', {
+      texts, sourceLang: 'en', targetLang: tgt, model, ...ollamaArgs(),
+    });
+    return res.map(r => r.translated);
+  };
+  const rejected: string[] = [];
 
   const saveCheckpoint = async () => {
     for (const r of rows) if (translations[r.original]) r.translated = translations[r.original];
@@ -80,33 +135,15 @@ export async function runGodotTranslation(opts: {
   let sinceSave = 0;
   for (let i = 0; i < todo.length; i += CHUNK) {
     const slice = todo.slice(i, i + CHUNK);
-    let outs: string[];
-    if (backend === 'cloud') {
-      const res = await translateWithFallbackBatched({
-        texts: slice.map(r => r.original),
-        targetLanguage: tgt,
-        sourceLanguage: 'en',
-        gameId: opts.gameId,
-        context: [
-          'Godot game text (*.translation): dialogue and UI strings of an adventure game.',
-          'Preserve EXACTLY, in the same position: BBCode tags like [b] [/b] [color=red],',
-          'printf placeholders like %s %d, and {variables}. Do not translate or alter them.',
-        ].join('\n'),
-      }, CHUNK);
-      if (res.provider) cloudProvider = res.provider;
-      outs = res.translations;
-    } else {
-      const res = await invoke<{ translated: string }[]>('offline_translate_batch', {
-        texts: slice.map(r => r.original), sourceLang: 'en', targetLang: tgt, model, ...ollamaArgs(),
-      });
-      outs = res.map(r => r.translated);
-    }
+    const outs = await translateTexts(slice.map(r => r.original), CONTEXT);
     let accettate = 0;
     outs.forEach((raw, k) => {
       const orig = slice[k].original;
       const accepted = acceptGodotTranslation(orig, (raw || '').trim());
       // Uguale all'originale non è una traduzione (cloud che ricade sull'inglese).
       if (accepted !== null && accepted.trim() !== orig.trim()) { translations[orig] = withOriginalEdges(orig, accepted); accettate++; }
+      else if (accepted !== null && isLikelyName(orig)) { translations[orig] = orig; unchanged++; accettate++; }
+      else rejected.push(orig);
     });
     if (accettate === 0) {
       batchVuoti++;
@@ -124,7 +161,34 @@ export async function runGodotTranslation(opts: {
     if (sinceSave >= SAVE_EVERY) { await saveCheckpoint(); sinceSave = 0; }
   }
 
-  if (Object.keys(translations).length === 0) {
+  // Secondo giro, una riga alla volta: nei lotti da 40 le righe con tag si
+  // perdono (Galley House: 48 righe). Prima coi tag mascherati, poi così com'è.
+  if (batchVuoti < MAX_VUOTI) {
+    for (const orig of rejected) {
+      if (translations[orig]) continue;
+      const { masked, tags } = maskTags(orig);
+      const tries: Array<() => Promise<string | null>> = [];
+      if (tags.length > 0) {
+        tries.push(async () => {
+          const [raw] = await translateTexts([masked], `${CONTEXT}\nKeep every <N> marker exactly once, unchanged.`);
+          const back = unmaskTags((raw || '').trim(), tags);
+          return back === null ? null : acceptGodotTranslation(orig, back);
+        });
+      }
+      tries.push(async () => {
+        const [raw] = await translateTexts([orig], CONTEXT);
+        return acceptGodotTranslation(orig, (raw || '').trim());
+      });
+      for (const attempt of tries) {
+        const got = await attempt().catch(() => null);
+        if (got !== null && got.trim() !== orig.trim()) { translations[orig] = withOriginalEdges(orig, got); break; }
+      }
+    }
+    clientLogger.info(`[Godot] secondo giro: ${rejected.filter(o => translations[o]).length}/${rejected.length} righe recuperate`);
+  }
+
+  // Solo righe lasciate com'erano = il modello non ha dato nulla.
+  if (!Object.entries(translations).some(([o, t]) => o !== t)) {
     throw new Error(`nessuna traduzione ottenuta dal motore AI (${backend})`);
   }
   await saveCheckpoint();
@@ -134,7 +198,7 @@ export async function runGodotTranslation(opts: {
   });
   report({ phase: 'done', done, total });
   return {
-    applied: r.translated, total: r.total,
+    applied: r.translated, total: r.total, unchanged,
     model: backend === 'cloud' ? `cloud:${cloudProvider || 'sconosciuto'}` : `ollama:${model}`,
   };
 }

@@ -96,6 +96,9 @@ enum Op {
     /// Voci di primo livello che l'installatore di BepInEx + XUnity ha aggiunto
     /// (cartelle intere comprese), dal marcatore `BepInEx/gamestringer_owned.json`.
     RemoveOwned { paths: Vec<PathBuf> },
+    /// Una nostra cartella di lavoro rigenerabile, intera; poi il genitore
+    /// `GameStringer/` se è rimasto vuoto.
+    RemoveWorkDir { dir: PathBuf },
 }
 
 struct Item {
@@ -378,6 +381,64 @@ fn scan_gamemaker(game_dir: &Path, scan: &mut Scan) {
 /// `# Translation file for`), `game/tl/<lang>/gamestringer_say_filter.rpy` e
 /// `game/gs_language.rpy` (firma in prima riga). Più i `.rpyc` che Ren'Py
 /// compila da quei file. Nient'altro in `tl/` viene toccato.
+/// Cartelle di lavoro rigenerabili dentro `GameStringer/`: vanno via intere.
+/// `rpa_src`: renpy-translate.ts (script estratti dagli .rpa a ogni corsa);
+/// `godot_pck`: app/godot-translator (estrazione completa del .pck).
+const WORK_DIRS: &[(&str, &str)] = &[("rpa_src", M_RENPY), ("godot_pck", M_GODOT_PCK)];
+
+/// Checkpoint di traduzione nella radice del gioco: escono nei dati dell'app,
+/// non si buttano (rifarli costa ore di modello).
+/// `gs_renpy_progress_<lang>.json`: renpy-translate.ts;
+/// `gamestringer_godot_<lang>.json`: godot-translate.ts.
+fn checkpoint_method(name: &str) -> Option<&'static str> {
+    if !name.ends_with(".json") {
+        return None;
+    }
+    if name.starts_with("gs_renpy_progress_") {
+        Some(M_RENPY)
+    } else if name.starts_with("gamestringer_godot_") {
+        Some(M_GODOT_PCK)
+    } else {
+        None
+    }
+}
+
+fn scan_work_files(game_dir: &Path, data_root: Option<&Path>, stamp: u64, scan: &mut Scan) {
+    for (dir, method) in WORK_DIRS {
+        let path = game_dir.join("GameStringer").join(dir);
+        if path.is_dir() {
+            scan.items.push(Item {
+                method,
+                label: format!("GameStringer/{}", dir),
+                op: Op::RemoveWorkDir { dir: path },
+            });
+        }
+    }
+    let mut checkpoints: Vec<(PathBuf, &'static str)> = fs::read_dir(game_dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file())
+        .filter_map(|p| checkpoint_method(&file_name(&p)).map(|m| (p, m)))
+        .collect();
+    checkpoints.sort();
+    let gname = game_dir.file_name().and_then(|n| n.to_str()).unwrap_or("game");
+    for (from, method) in checkpoints {
+        let name = file_name(&from);
+        let Some(root) = data_root else {
+            scan.manual.push(manual(method, format!("{} resta nel gioco: cartella dati dell'app non trovata.", name)));
+            continue;
+        };
+        let to = root.join("checkpoints").join(gname).join(format!("{}-{}", stamp, name));
+        scan.items.push(Item {
+            method,
+            label: format!("{} (spostato nei dati dell'app)", name),
+            op: Op::MoveOut { from, to },
+        });
+    }
+}
+
 fn scan_renpy(game_dir: &Path, scan: &mut Scan) {
     let game = game_dir.join("game");
     let activator = game.join("gs_language.rpy");
@@ -657,6 +718,7 @@ fn scan(game_dir: &Path, data_root: Option<&Path>) -> Scan {
     scan_unity_static(game_dir, &mut s);
     scan_xunity(game_dir, &mut s);
     scan_renpy(game_dir, &mut s);
+    scan_work_files(game_dir, data_root, stamp, &mut s);
     scan_tree(game_dir, &mut s); // rpgmaker, visionaire, hendrix
     scan_tyrano(game_dir, data_root, &mut s);
     scan_danganronpa(game_dir, &mut s);
@@ -721,6 +783,13 @@ fn execute(game_dir: &Path, op: &Op) -> Result<(), String> {
             fs::remove_file(from).map_err(|e| format!("rimozione di {}: {}", from.display(), e))?;
             if let Some(dir) = from.parent() {
                 let _ = fs::remove_dir(dir); // solo se vuota
+            }
+            Ok(())
+        }
+        Op::RemoveWorkDir { dir } => {
+            fs::remove_dir_all(dir).map_err(|e| format!("rimozione di {}: {}", dir.display(), e))?;
+            if let Some(parent) = dir.parent().filter(|d| file_name(d).eq_ignore_ascii_case("GameStringer")) {
+                let _ = fs::remove_dir(parent); // solo se vuota
             }
             Ok(())
         }
@@ -1090,6 +1159,56 @@ mod tests {
         assert!(game.join("tl/fr/common.rpy").exists());
         assert!(game.join("script.rpy").exists());
         assert!(probe(g.path(), None).restorable.is_empty());
+    }
+
+    #[test]
+    fn string_it_restore_renpy_clears_work_files_and_keeps_checkpoint() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("ScarletHollow");
+        let data = tmp.path().join("appdata");
+        write(&root.join("game/script.rpa"), b"archive");
+        write(&root.join("GameStringer/rpa_src/game/script.rpy"), b"label start:\n");
+        write(&root.join("gs_renpy_progress_it.json"), b"{\"done\":1}");
+
+        assert_eq!(methods(&probe(&root, Some(&data))), vec![M_RENPY.to_string()]);
+        let r = restore_all(&root, Some(&data));
+        assert!(r.errors.is_empty(), "{:?}", r.errors);
+        assert!(!root.join("GameStringer").exists(), "cartella di lavoro rimasta");
+        assert!(!root.join("gs_renpy_progress_it.json").exists());
+        assert!(root.join("game/script.rpa").exists());
+        let kept: Vec<_> = fs::read_dir(data.join("checkpoints/ScarletHollow")).unwrap().flatten().collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(fs::read(kept[0].path()).unwrap(), b"{\"done\":1}");
+        assert!(probe(&root, Some(&data)).restorable.is_empty());
+    }
+
+    #[test]
+    fn string_it_restore_renpy_work_dir_keeps_other_gamestringer_content() {
+        let g = tempfile::tempdir().unwrap();
+        write(&g.path().join("GameStringer/rpa_src/game/a.rpy"), b"x");
+        write(&g.path().join("GameStringer/altro.txt"), b"utente");
+        restore_all(g.path(), None);
+        assert!(!g.path().join("GameStringer/rpa_src").exists());
+        assert!(g.path().join("GameStringer/altro.txt").exists());
+    }
+
+    #[test]
+    fn string_it_restore_godot_clears_work_dir_and_keeps_checkpoint() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("Galley");
+        let data = tmp.path().join("appdata");
+        write(&root.join("galleyhouse.pck"), b"pck");
+        write(&root.join("GameStringer/godot_pck/.godot/a.res"), b"x");
+        write(&root.join("gamestringer_godot_it.json"), b"[]");
+        write(&root.join("settings.json"), b"del gioco");
+
+        assert_eq!(methods(&probe(&root, Some(&data))), vec![M_GODOT_PCK.to_string()]);
+        let r = restore_all(&root, Some(&data));
+        assert!(r.errors.is_empty(), "{:?}", r.errors);
+        assert!(!root.join("GameStringer").exists());
+        assert!(!root.join("gamestringer_godot_it.json").exists());
+        assert!(root.join("settings.json").exists() && root.join("galleyhouse.pck").exists());
+        assert_eq!(fs::read_dir(data.join("checkpoints/Galley")).unwrap().count(), 1);
     }
 
     #[test]
