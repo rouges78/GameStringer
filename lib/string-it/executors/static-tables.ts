@@ -4,6 +4,7 @@
 
 import { runUnityStaticTranslation, type UnityStaticOutcome, type UnityStaticReport } from '@/lib/string-it/unity-static';
 import { runUnrealLanguageTable, type UeLangTableReport } from '@/lib/string-it/unreal-language-table';
+import { countMisses, type MissCause } from '@/lib/string-it/run-log';
 import type { MethodId } from '@/lib/string-it/plan';
 import type { ExecutorContext, MethodExecutor, MethodOutcome } from './types';
 
@@ -21,6 +22,9 @@ function staticExecutor<R>(id: MethodId, runner: StaticRunner<R>): MethodExecuto
       const translate = ctx.translate;
       if (!translate) return { kind: 'error', error: new Error(`${id}: manca la funzione di traduzione`) };
       let provider = '';
+      // Per ogni testo, perché non è tornato tradotto: il numero va al referto.
+      const misses = new Map<number, MissCause>();
+      let seen = 0;
       try {
         const outcome = await runner({
           gamePath: ctx.gamePath,
@@ -28,15 +32,24 @@ function staticExecutor<R>(id: MethodId, runner: StaticRunner<R>): MethodExecuto
           translate: async (texts, source) => {
             const res = await translate(texts, source);
             if (res.provider) provider = res.provider;
+            const rejected = new Set(res.rejectedIndexes ?? []);
+            texts.forEach((text, i) => {
+              const got = res.translations[i]?.trim();
+              if (got && got !== text.trim()) return;
+              misses.set(seen + i, !got ? 'incomplete' : rejected.has(i) ? 'tags' : 'untranslated');
+            });
+            seen += texts.length;
             return res.translations;
           },
           onPhase: phase => ctx.onProgress({ phase, done: 0, total: 0 }),
         });
         if (outcome.status === 'not-applicable') return { kind: 'nothing', reason: outcome.reason };
         if (outcome.status === 'failed') return { kind: 'error', error: new Error(outcome.reason) };
+        const byCause = countMisses(misses.keys(), misses);
         return {
           kind: 'written', extracted: outcome.total, written: outcome.translated,
           model: `cloud:${provider || 'sconosciuto'}`, report: outcome.report,
+          ...(byCause ? { byCause } : {}),
         };
       } catch (error) {
         return { kind: 'error', error };

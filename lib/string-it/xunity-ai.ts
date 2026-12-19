@@ -12,6 +12,7 @@
  * iniettate, così la regola si prova senza Tauri né AI.
  */
 import { invoke } from '@/lib/tauri-api';
+import { countMisses, missCauseOf, type MissCause } from '@/lib/string-it/run-log';
 
 export interface XUnityEntry {
   original: string;
@@ -21,7 +22,7 @@ export interface XUnityEntry {
 
 export type XUnityAiOutcome =
   /** `stopped`: i traduttori non rispondevano più, il clic dopo riprende. */
-  | { status: 'done'; changed: number; failed: number; total: number; path: string; stopped: boolean }
+  | { status: 'done'; changed: number; failed: number; total: number; path: string; stopped: boolean; byCause?: Partial<Record<MissCause, number>> }
   /** XUnity non ha ancora catturato niente: serve giocare prima. */
   | { status: 'no-captures' }
   /** Nessun testo tradotto, o scrittura fallita: nel gioco non è cambiato nulla. */
@@ -227,7 +228,17 @@ export async function runXUnityAiTranslation(options: XUnityAiOptions): Promise<
 
   try {
     const path = await deps.write(gamePath, lang, gameName, merged(entries));
-    return { status: 'done', changed: entries.length, failed: all.length - entries.length, total: all.length, path, stopped };
+    // Perché non è entrato ciò che manca: l'ultima risposta di ogni testo.
+    const accepted = new Set(entries.map(e => e.original));
+    const lastMiss = new Map<number, MissCause>();
+    texts.forEach((original, i) => {
+      if (!accepted.has(original)) lastMiss.set(i, missCauseOf(sources[i], results[i]));
+    });
+    const byCause = countMisses(lastMiss.keys(), lastMiss);
+    return {
+      status: 'done', changed: entries.length, failed: all.length - entries.length, total: all.length, path, stopped,
+      ...(byCause ? { byCause } : {}),
+    };
   } catch (e: unknown) {
     return { status: 'failed', reason: String(e) };
   }

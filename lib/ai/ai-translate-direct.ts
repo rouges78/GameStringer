@@ -2407,6 +2407,8 @@ export async function translateWithFallbackBatched(
   let anySuccess = false;
   let lastError: string | undefined;
   let doneCount = 0;
+  // Righe rimandate all'originale dal controllo finale, con l'indice nell'intero elenco.
+  const rejectedIndexes: number[] = [];
   
   // Prepara tutti i chunk con il loro indice originale
   const chunks: { index: number; start: number; texts: string[] }[] = [];
@@ -2434,6 +2436,7 @@ export async function translateWithFallbackBatched(
       for (let k = 0; k < result.translations.length; k++) {
         allTranslations[chunk.start + k] = result.translations[k];
       }
+      for (const r of result.rejectedIndexes ?? []) rejectedIndexes.push(chunk.start + r);
       if (result.success) {
         anySuccess = true;
         lastProvider = result.provider;
@@ -2456,7 +2459,10 @@ export async function translateWithFallbackBatched(
     if (allTranslations[i] === undefined) allTranslations[i] = texts[i];
   }
   
-  return { translations: allTranslations, provider: lastProvider, success: anySuccess, error: anySuccess ? undefined : lastError };
+  return {
+    translations: allTranslations, provider: lastProvider, success: anySuccess, error: anySuccess ? undefined : lastError,
+    ...(rejectedIndexes.length > 0 ? { rejectedIndexes } : {}),
+  };
 }
 
 // ═══════════════════════════════════════════════════════════════════
