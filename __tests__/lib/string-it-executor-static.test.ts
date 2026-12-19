@@ -25,6 +25,20 @@ describe('static table executors', () => {
     expect(translate).toHaveBeenCalledWith(['Hello'], 'en');
   });
 
+  it('counts why texts came back untranslated, guard rejections as tags (UI-01)', async () => {
+    unity.mockImplementationOnce(async (opts: { translate: (t: string[], s: string) => Promise<(string | null)[]> }) => {
+      await opts.translate(['A', 'B', 'C', 'D'], 'en');
+      await opts.translate(['E'], 'en');
+      return { status: 'done', probe: {}, report: {}, translated: 1, total: 5 };
+    });
+    let call = 0;
+    const translate = async () => (call++ === 0
+      ? { translations: ['Ok', null, 'C', 'D'], rejectedIndexes: [3] }
+      : { translations: [''] });
+    const out = await unityStaticExecutor.run({ ...base, translate });
+    expect(out).toMatchObject({ kind: 'written', byCause: { incomplete: 2, untranslated: 1, tags: 1 } });
+  });
+
   it('maps not-applicable to nothing and failed to error, with the reason', async () => {
     unreal.mockImplementationOnce(async () => ({ status: 'not-applicable', reason: 'nessuna tabella' }));
     const translate = async () => ({ translations: [] });

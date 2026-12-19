@@ -27,9 +27,10 @@ export interface ExecutorContext {
   /**
    * Traduzione fornita dalla pagina, per i metodi che non hanno una catena
    * propria (i metodi statici). `null` dove la traduzione non è arrivata;
-   * `provider` è chi ha tradotto, per il referto.
+   * `provider` è chi ha tradotto, per il referto; `rejectedIndexes` sono le righe
+   * che il controllo finale ha rimandato all'originale (causa «tags»).
    */
-  translate?: (texts: string[], source: string) => Promise<{ translations: (string | null)[]; provider?: string }>;
+  translate?: (texts: string[], source: string) => Promise<{ translations: (string | null)[]; provider?: string; rejectedIndexes?: number[] }>;
   /** Tetto alle stringhe nuove di questa passata (lotto di prova), dove il metodo lo supporta. */
   limit?: number;
 }

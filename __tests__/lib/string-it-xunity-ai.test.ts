@@ -52,6 +52,15 @@ describe('ritraduzione AI dei testi catturati da XUnity', () => {
     expect(out).toMatchObject({ status: 'done', changed: 1, failed: 2, total: 3 });
   });
 
+  it('dice perché mancano le righe: nessuna risposta, uguale all\'originale (UI-01)', async () => {
+    const out = await runXUnityAiTranslation({
+      ...base,
+      translate: async texts => texts.map(t => (t === 'Options' ? 'Opties' : t === 'Quit' ? ' Quit ' : null)),
+      deps: deps(),
+    });
+    expect(out).toMatchObject({ status: 'done', failed: 2, byCause: { incomplete: 1, untranslated: 1 } });
+  });
+
   it('senza nemmeno una traduzione non tocca il gioco', async () => {
     const d = deps();
     const out = await runXUnityAiTranslation({ ...base, translate: async texts => texts.map(() => null), deps: d });
