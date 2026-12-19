@@ -4557,5 +4557,16 @@ circa 74 al minuto, 2 ore. Referto: estratte 9.592, scritte 9.107, modello
 - Il passo AI di XUnity non si ferma a mano; salva ogni 10 gruppi.
 - L'app mostra "Italiano è già presente" perché vede il nostro file XUnity:
   per rifare la corsa serve "Traduci comunque".
-- Il ripristino Danganronpa lascia `GameStringer_Translation/`
-  (translations.json) nella cartella del gioco.
+- Il ripristino Danganronpa lasciava `GameStringer_Translation/`
+  (translations.json) nella cartella del gioco: corretto, vedi sotto.
+
+## Danganronpa: il ripristino toglie anche il checkpoint (19/12/2026)
+
+`GameStringer_Translation/translations.json` è il checkpoint di
+`danganronpa-translate.ts` e la fonte del rebuild del WAD. Prima restava nella
+cartella del gioco dopo "Ripristina file originali". Ora `string_it_restore.rs`
+lo sposta in `%LOCALAPPDATA%/GameStringer/checkpoints/<gioco>/`, come i
+checkpoint Ren'Py e Godot, e toglie la cartella se resta vuota (un altro file
+dentro la fa restare). Provato su Danganronpa: Trigger Happy Havoc, cartella
+del gioco senza file nostri e `dr1_data_us.wad` all'md5 originale. Dopo il
+ripristino una nuova corsa riparte da zero.
