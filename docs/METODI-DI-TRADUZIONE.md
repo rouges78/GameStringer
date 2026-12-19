@@ -4536,3 +4536,14 @@ nessun file nostro rimasto. Dopo un ripristino una nuova corsa riparte da zero.
 italiano: `isLikelyName` ora accetta `?`/`!` finali e gli `@nome`, e contano
 come invariati. Restano 3 frasi vere che il modello sbaglia anche una alla
 volta: 2 note lunghe con `[indent]` e una con `[url={…}]`.
+
+## Danganronpa: il ripristino toglie anche il checkpoint (19/12/2026)
+
+`GameStringer_Translation/translations.json` è il checkpoint di
+`danganronpa-translate.ts` e la fonte del rebuild del WAD. Prima restava nella
+cartella del gioco dopo "Ripristina file originali". Ora `string_it_restore.rs`
+lo sposta in `%LOCALAPPDATA%/GameStringer/checkpoints/<gioco>/`, come i
+checkpoint Ren'Py e Godot, e toglie la cartella se resta vuota (un altro file
+dentro la fa restare). Provato su Danganronpa: Trigger Happy Havoc, cartella
+del gioco senza file nostri e `dr1_data_us.wad` all'md5 originale. Dopo il
+ripristino una nuova corsa riparte da zero.

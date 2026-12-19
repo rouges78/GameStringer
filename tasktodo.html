@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-19T11:10">
+<meta name="tt-rev" content="2026-12-19T19:00">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,7 +256,7 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-19 11:10",
+  "updated": "2026-12-19 19:00",
   "base": "branch bench-snapshot-threshold · e6f41351",
   "bench": { "passing": 3, "target": 20, "of": 25, "engines": 3, "enginesTarget": 8, "rows": 17, "games": 16 },
   "sections": [
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-19", "text": "Ripristino Danganronpa pulito: \"Ripristina file originali\" sposta anche `GameStringer_Translation/translations.json` (il checkpoint) in `checkpoints/<gioco>/` nei dati dell'app e toglie la cartella se resta vuota. Provato sul gioco vero: cartella del gioco senza file nostri, WAD all'md5 originale." },
     { "date": "2026-12-19", "text": "AR-01, quinto passo: TyranoScript (`tyrano-asar`), Visionaire (`visionaire-vis`), Danganronpa (`danganronpa-wad`) e il passo AI di XUnity (`unity-xunity`) girano come esecutori e portano il modello nel referto (`ollama:…` o `cloud:<provider>`; con Ollama senza modello scelto, solo `ollama`). Tracker, passi, Annulla e messaggi restano nella pagina. L'installazione di BepInEx+XUnity resta alla pagina. Manca il ciclo su `runnableMethods`." },
     { "date": "2026-12-19", "text": "UI-01: la barra della soglia mostra le righe invariate e colora le mancanti per causa (senza risposta, tag persi, rimaste in originale, troppo lunghe). Per ora le cause le passa solo Godot." },
     { "date": "2026-12-18", "text": "Galley House: delle 12 righe rimaste, 9 sono nomi («Martha?», «@Reya_Beckon [Standard User]») e ora contano come invariate. Restano 3 frasi con tag che il modello sbaglia anche una alla volta." },

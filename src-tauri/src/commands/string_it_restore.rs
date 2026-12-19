@@ -390,6 +390,8 @@ const WORK_DIRS: &[(&str, &str)] = &[("rpa_src", M_RENPY), ("godot_pck", M_GODOT
 /// non si buttano (rifarli costa ore di modello).
 /// `gs_renpy_progress_<lang>.json`: renpy-translate.ts;
 /// `gamestringer_godot_<lang>.json`: godot-translate.ts.
+/// Più `GameStringer_Translation/translations.json` (danganronpa-translate.ts),
+/// che è anche la fonte del rebuild del WAD: la cartella va via se resta vuota.
 fn checkpoint_method(name: &str) -> Option<&'static str> {
     if !name.ends_with(".json") {
         return None;
@@ -423,6 +425,10 @@ fn scan_work_files(game_dir: &Path, data_root: Option<&Path>, stamp: u64, scan: 
         .filter_map(|p| checkpoint_method(&file_name(&p)).map(|m| (p, m)))
         .collect();
     checkpoints.sort();
+    let dr = game_dir.join("GameStringer_Translation").join("translations.json");
+    if dr.is_file() {
+        checkpoints.push((dr, M_DANGANRONPA));
+    }
     let gname = game_dir.file_name().and_then(|n| n.to_str()).unwrap_or("game");
     for (from, method) in checkpoints {
         let name = file_name(&from);
@@ -1209,6 +1215,35 @@ mod tests {
         assert!(!root.join("gamestringer_godot_it.json").exists());
         assert!(root.join("settings.json").exists() && root.join("galleyhouse.pck").exists());
         assert_eq!(fs::read_dir(data.join("checkpoints/Galley")).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn string_it_restore_danganronpa_moves_checkpoint_out() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("DR1");
+        let data = tmp.path().join("appdata");
+        write(&root.join("dr1_data_us.wad"), b"patched");
+        write(&root.join("dr1_data_us.wad.gsbackup"), b"original");
+        write(&root.join("GameStringer_Translation/translations.json"), b"[]");
+
+        assert_eq!(methods(&probe(&root, Some(&data))), vec![M_DANGANRONPA.to_string()]);
+        let r = restore_all(&root, Some(&data));
+        assert!(r.errors.is_empty(), "{:?}", r.errors);
+        assert_eq!(fs::read(root.join("dr1_data_us.wad")).unwrap(), b"original");
+        assert!(!root.join("GameStringer_Translation").exists(), "cartella rimasta");
+        let kept: Vec<_> = fs::read_dir(data.join("checkpoints/DR1")).unwrap().flatten().collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(fs::read(kept[0].path()).unwrap(), b"[]");
+        assert!(probe(&root, Some(&data)).restorable.is_empty());
+    }
+
+    #[test]
+    fn string_it_restore_danganronpa_keeps_other_files_in_its_folder() {
+        let g = tempfile::tempdir().unwrap();
+        write(&g.path().join("GameStringer_Translation/translations.json"), b"[]");
+        write(&g.path().join("GameStringer_Translation/note.txt"), b"utente");
+        restore_all(g.path(), None);
+        assert!(g.path().join("GameStringer_Translation/note.txt").exists());
     }
 
     #[test]
