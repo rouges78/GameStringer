@@ -4570,3 +4570,25 @@ checkpoint Ren'Py e Godot, e toglie la cartella se resta vuota (un altro file
 dentro la fa restare). Provato su Danganronpa: Trigger Happy Havoc, cartella
 del gioco senza file nostri e `dr1_data_us.wad` all'md5 originale. Dopo il
 ripristino una nuova corsa riparte da zero.
+
+## Esecutore Visionaire: prova su Foolish Mortals (19/12/2026)
+
+Foolish Mortals (Inklingwood Studios, 2025, Steam 1848440) è fatto con
+Visionaire Studio: `data.vis` da 865 MB, 33.221 stringhe traducibili. String it
+sceglie `visionaire-vis` → `runtime-hook` → `ocr-overlay`, backend cloud.
+Circa 70 stringhe al minuto: la corsa intera stima quasi 8 ore.
+
+Annullata dopo circa 5 minuti: a ogni annullamento la patch parziale va nel
+gioco (`data.vis`, con l'originale in `data.vis.gs_bak`) e il checkpoint
+`gamestringer_ckpt_it.json` resta accanto. Il pannello dice "Traduzione
+interrotta: 420 su 33221 al sicuro nel checkpoint". Il referto della corsa però
+non ha i conteggi né il modello: il ramo Visionaire, quando l'utente annulla,
+esce senza `recordRunCounts` (Danganronpa annullato li scrive).
+
+**Ripristino.** Riporta `data.vis` all'md5 originale (`69ac28db…`). Il
+checkpoint restava nella cartella del gioco: ora `string_it_restore.rs` lo
+sposta in `%LOCALAPPDATA%/GameStringer/checkpoints/<gioco>/` come quelli di
+Ren'Py, Godot e Danganronpa. Provato sul gioco: cartella identica alla foto di
+prima (nomi, dimensioni e date di tutti i 270 file).
+
+Memoria (Daedalic, Visionaire) è comprato ma non ancora installato.

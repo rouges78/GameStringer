@@ -389,7 +389,8 @@ const WORK_DIRS: &[(&str, &str)] = &[("rpa_src", M_RENPY), ("godot_pck", M_GODOT
 /// Checkpoint di traduzione nella radice del gioco: escono nei dati dell'app,
 /// non si buttano (rifarli costa ore di modello).
 /// `gs_renpy_progress_<lang>.json`: renpy-translate.ts;
-/// `gamestringer_godot_<lang>.json`: godot-translate.ts.
+/// `gamestringer_godot_<lang>.json`: godot-translate.ts;
+/// `gamestringer_ckpt_<lang>.json`: visionaire-translate.ts.
 /// Più `GameStringer_Translation/translations.json` (danganronpa-translate.ts),
 /// che è anche la fonte del rebuild del WAD: la cartella va via se resta vuota.
 fn checkpoint_method(name: &str) -> Option<&'static str> {
@@ -400,6 +401,8 @@ fn checkpoint_method(name: &str) -> Option<&'static str> {
         Some(M_RENPY)
     } else if name.starts_with("gamestringer_godot_") {
         Some(M_GODOT_PCK)
+    } else if name.starts_with("gamestringer_ckpt_") {
+        Some(M_VISIONAIRE)
     } else {
         None
     }
@@ -1235,6 +1238,22 @@ mod tests {
         assert_eq!(kept.len(), 1);
         assert_eq!(fs::read(kept[0].path()).unwrap(), b"[]");
         assert!(probe(&root, Some(&data)).restorable.is_empty());
+    }
+
+    #[test]
+    fn string_it_restore_visionaire_moves_checkpoint_out() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("FM");
+        let data = tmp.path().join("appdata");
+        write(&root.join("data.vis"), b"vis");
+        write(&root.join("gamestringer_ckpt_it.json"), b"{}");
+
+        assert_eq!(methods(&probe(&root, Some(&data))), vec![M_VISIONAIRE.to_string()]);
+        let r = restore_all(&root, Some(&data));
+        assert!(r.errors.is_empty(), "{:?}", r.errors);
+        assert!(!root.join("gamestringer_ckpt_it.json").exists());
+        assert!(root.join("data.vis").exists());
+        assert_eq!(fs::read_dir(data.join("checkpoints/FM")).unwrap().count(), 1);
     }
 
     #[test]
