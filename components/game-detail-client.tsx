@@ -40,6 +40,7 @@ import { ENGINE_PAGE_ROUTES, engineMatches } from '@/lib/string-it/route';
 import type { DisplayHint } from '@/lib/string-it/display-hint';
 import { appendEntry, linkAction, loadLatestRunResult, loadRunResult, recordingToast, saveRunResult, summarizePlan, type RunCounts, type RunResult } from '@/lib/string-it/run-log';
 import { StringItResultPanel } from '@/components/game-detail/string-it-result-panel';
+import { snapshotGameFolder } from '@/lib/string-it/restore';
 import { projectService } from '@/lib/services/translation-projects';
 import { gamePathKey } from '@/lib/game-path';
 import { hendrixExecutor, hendrixLanguageName } from '@/lib/string-it/executors/hendrix';
@@ -2397,8 +2398,15 @@ export default function GameDetailPage() {
       }
     }
 
-    // Piano, lingua e scelta cloud/locale restano nel referto su disco (AR-04).
+    // Piano, lingua e scelta cloud/locale restano nel referto su disco (AR-04),
+    // con la foto della cartella che il ripristino confronta.
     {
+      const snapshot = gameId && game.installPath
+        ? await snapshotGameFolder(gameId, game.installPath).catch((e: unknown) => {
+          clientLogger.warn('[StringIt] foto della cartella non riuscita:', String(e));
+          return null;
+        })
+        : null;
       const plan = translationPlanRef.current;
       const eng = currentEngine().toLowerCase();
       const be = BACKEND_ENGINES.find(b => engineMatches(eng, b)) as BackendEngine | undefined;
@@ -2408,6 +2416,7 @@ export default function GameDetailPage() {
           ...(plan ? { plan: summarizePlan(plan) } : {}),
           targetLang: (targetLang || language || 'it').toLowerCase(),
           ...(be ? { backend: getTranslationBackend(be) } : {}),
+          ...(snapshot ? { snapshot } : {}),
         };
         if (gameId) saveRunResult(gameId, next);
         return next;
@@ -4536,6 +4545,7 @@ export default function GameDetailPage() {
               <StringItResultPanel
                 lastRun={lastRun}
                 gamePath={game.installPath}
+                gameKey={gameId}
                 busy={autoTranslateBusy}
                 onEntry={(entry) => setLastRun(prev => {
                   const next = appendEntry(prev ?? { startedAt: Date.now(), entries: [] }, entry);

@@ -6396,6 +6396,8 @@
     "restoreManual": "{method}: wymaga ręcznego przywrócenia",
     "restoreError": "{method}: przywracanie nie powiodło się",
     "restoreNothing": "Brak zmian GameStringer do cofnięcia w tym folderze.",
+    "folderSame": "Folder identyczny ze zdjęciem sprzed String it ({files} plików).",
+    "folderDiffers": "Po przywróceniu folder różni się od zdjęcia sprzed String it: {added} dodanych, {removed} usuniętych, {changed} o innym rozmiarze.",
     "showAll": "Pokaż wszystko ({n})",
     "showLess": "Pokaż mniej",
     "howToSeeTitle": "Jak to zobaczyć w grze",

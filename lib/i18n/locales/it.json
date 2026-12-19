@@ -6396,6 +6396,8 @@
     "restoreManual": "{method}: da ripristinare a mano",
     "restoreError": "{method}: ripristino non riuscito",
     "restoreNothing": "Nessuna modifica di GameStringer da annullare in questa cartella.",
+    "folderSame": "Cartella uguale alla foto scattata prima di String it ({files} file).",
+    "folderDiffers": "Dopo il ripristino la cartella non è uguale alla foto scattata prima di String it: {added} aggiunti, {removed} tolti, {changed} con dimensione diversa.",
     "showAll": "Mostra tutti ({n})",
     "showLess": "Mostra meno",
     "howToSeeTitle": "Come vederlo nel gioco",

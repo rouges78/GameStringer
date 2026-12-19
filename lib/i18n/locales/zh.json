@@ -6396,6 +6396,8 @@
     "restoreManual": "{method}：需要手动恢复",
     "restoreError": "{method}：恢复失败",
     "restoreNothing": "此文件夹中没有需要撤销的 GameStringer 更改。",
+    "folderSame": "文件夹与 String it 之前的快照一致（{files} 个文件）。",
+    "folderDiffers": "恢复后文件夹与 String it 之前的快照不同：新增 {added}，删除 {removed}，大小不同 {changed}。",
     "showAll": "全部显示（{n}）",
     "showLess": "收起",
     "howToSeeTitle": "如何在游戏中看到",

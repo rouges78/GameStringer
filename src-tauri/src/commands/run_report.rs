@@ -10,10 +10,12 @@
 //! Il contenuto è quello che manda il frontend (`RunResult` di
 //! `lib/string-it/run-log.ts`): Rust lo conserva senza interpretarlo.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
+use serde::Serialize;
+use serde_json::{json, Value};
 
 /// Referti tenuti per gioco: i più vecchi si cancellano.
 const MAX_RUNS_PER_GAME: usize = 20;
@@ -101,6 +103,160 @@ pub fn load_last_run_report(game_key: String) -> Result<Option<Value>, String> {
     load_last_in(&runs_root()?, &game_key)
 }
 
+// ── Foto della cartella del gioco (AR-04) ────────────────────────────────────
+// Prima di String it si elencano i file del gioco con percorso e dimensione;
+// dopo «Ripristina» si confronta. Niente hash: su un gioco da molti GB
+// costerebbe minuti a ogni corsa (scelta di Davide, 19/12/2026). Una modifica
+// che lascia uguale la dimensione non si vede: per quella resta
+// `scripts/bench-snapshot.js --hash`.
+//
+// La foto si scatta solo a gioco pulito (niente da ripristinare): una seconda
+// corsa su un gioco già tradotto fotograferebbe i file nostri, e il ripristino
+// sembrerebbe sbagliato. Resta `runs/<gioco>/baseline.json`.
+
+const BASELINE: &str = "baseline.json";
+/// Oltre questo numero di file la foto non si fa: la corsa non deve aspettare.
+const MAX_FILES: usize = 500_000;
+/// Percorsi di esempio riportati nel confronto.
+const MAX_EXAMPLES: usize = 12;
+
+fn list_files(root: &Path) -> Result<BTreeMap<String, u64>, String> {
+    let mut out = BTreeMap::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let entries = match fs::read_dir(&dir) {
+            Ok(e) => e,
+            Err(e) if dir == root => return Err(format!("Cartella del gioco illeggibile: {}", e)),
+            Err(_) => continue,
+        };
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else { continue };
+            if kind.is_symlink() {
+                continue;
+            }
+            let path = entry.path();
+            if kind.is_dir() {
+                stack.push(path);
+            } else if kind.is_file() {
+                let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                let rel = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
+                out.insert(rel, size);
+                if out.len() > MAX_FILES {
+                    return Err(format!("Più di {} file: foto saltata", MAX_FILES));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderSnapshot {
+    pub files: usize,
+    pub bytes: u64,
+    pub taken_at: u64,
+    /// `false`: il gioco aveva già file nostri, vale la foto della corsa pulita di prima.
+    pub fresh: bool,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderDiff {
+    pub taken_at: u64,
+    pub files: usize,
+    pub added: usize,
+    pub removed: usize,
+    pub changed: usize,
+    /// `+ percorso` aggiunto, `- percorso` sparito, `~ percorso` dimensione diversa.
+    pub examples: Vec<String>,
+}
+
+fn read_baseline(path: &Path) -> Option<(u64, BTreeMap<String, u64>)> {
+    let v: Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
+    let taken_at = v.get("takenAt")?.as_u64()?;
+    let files = serde_json::from_value(v.get("files")?.clone()).ok()?;
+    Some((taken_at, files))
+}
+
+fn summary(taken_at: u64, files: &BTreeMap<String, u64>, fresh: bool) -> FolderSnapshot {
+    FolderSnapshot { files: files.len(), bytes: files.values().sum(), taken_at, fresh }
+}
+
+/// `None` se il gioco ha già file nostri e non c'è una foto pulita di prima.
+fn snapshot_in(root: &Path, game_key: &str, game_dir: &Path, clean: bool, now: u64) -> Result<Option<FolderSnapshot>, String> {
+    let dir = root.join(safe_key(game_key)?);
+    let path = dir.join(BASELINE);
+    if !clean {
+        return Ok(read_baseline(&path).map(|(taken_at, files)| summary(taken_at, &files, false)));
+    }
+    let files = list_files(game_dir)?;
+    fs::create_dir_all(&dir).map_err(|e| format!("Impossibile creare {}: {}", dir.display(), e))?;
+    let text = serde_json::to_string(&json!({ "takenAt": now, "files": files })).map_err(|e| e.to_string())?;
+    let tmp = dir.join(format!("{}.tmp", BASELINE));
+    fs::write(&tmp, text).map_err(|e| format!("Scrittura della foto fallita: {}", e))?;
+    fs::rename(&tmp, &path).map_err(|e| format!("Scrittura della foto fallita: {}", e))?;
+    Ok(Some(summary(now, &files, true)))
+}
+
+/// `None` se per il gioco non c'è una foto.
+fn compare_in(root: &Path, game_key: &str, game_dir: &Path) -> Result<Option<FolderDiff>, String> {
+    let Some((taken_at, before)) = read_baseline(&root.join(safe_key(game_key)?).join(BASELINE)) else {
+        return Ok(None);
+    };
+    let now = list_files(game_dir)?;
+    let (mut added, mut removed, mut changed) = (0, 0, 0);
+    let mut examples = Vec::new();
+    let mut note = |sign: char, rel: &str| {
+        if examples.len() < MAX_EXAMPLES {
+            examples.push(format!("{} {}", sign, rel));
+        }
+    };
+    for (rel, size) in &now {
+        match before.get(rel) {
+            None => { added += 1; note('+', rel); }
+            Some(old) if old != size => { changed += 1; note('~', rel); }
+            _ => {}
+        }
+    }
+    for rel in before.keys().filter(|r| !now.contains_key(*r)) {
+        removed += 1;
+        note('-', rel);
+    }
+    Ok(Some(FolderDiff { taken_at, files: before.len(), added, removed, changed, examples }))
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Fotografa la cartella del gioco prima di una corsa, se il gioco è pulito.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn snapshot_game_folder(game_key: String, game_path: String) -> Result<Option<FolderSnapshot>, String> {
+    use super::string_it_restore::{game_dir_checked, gs_data_root, probe};
+    let dir = game_dir_checked(&game_path)?;
+    let root = runs_root()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let clean = probe(&dir, gs_data_root().as_deref()).restorable.is_empty();
+        snapshot_in(&root, &game_key, &dir, clean, now_ms())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Confronta la cartella del gioco con la foto pulita, dopo «Ripristina».
+#[tauri::command(rename_all = "camelCase")]
+pub async fn compare_game_folder(game_key: String, game_path: String) -> Result<Option<FolderDiff>, String> {
+    let dir = super::string_it_restore::game_dir_checked(&game_path)?;
+    let root = runs_root()?;
+    tauri::async_runtime::spawn_blocking(move || compare_in(&root, &game_key, &dir))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -141,5 +297,41 @@ mod tests {
         assert_eq!(safe_key("../x").unwrap(), "___x");
         assert!(save_in(tmp.path(), "g", &json!({ "entries": [] })).is_err());
         assert!(load_last_in(tmp.path(), "nessuno").unwrap().is_none());
+    }
+
+    #[test]
+    fn photographs_a_clean_game_and_compares_after_restore() {
+        let runs = tempfile::tempdir().unwrap();
+        let game = tempfile::tempdir().unwrap();
+        fs::create_dir_all(game.path().join("Content/Paks")).unwrap();
+        fs::write(game.path().join("Content/Paks/a.pak"), "1234").unwrap();
+        fs::write(game.path().join("game.exe"), "x").unwrap();
+
+        let snap = snapshot_in(runs.path(), "g", game.path(), true, 10).unwrap().unwrap();
+        assert_eq!(snap, FolderSnapshot { files: 2, bytes: 5, taken_at: 10, fresh: true });
+
+        // Una corsa su un gioco già toccato non riscrive la foto pulita.
+        fs::write(game.path().join("Content/Paks/a_P.pak"), "zz").unwrap();
+        let again = snapshot_in(runs.path(), "g", game.path(), false, 20).unwrap().unwrap();
+        assert_eq!((again.taken_at, again.fresh, again.files), (10, false, 2));
+
+        fs::write(game.path().join("Content/Paks/a.pak"), "12345").unwrap();
+        fs::remove_file(game.path().join("game.exe")).unwrap();
+        let diff = compare_in(runs.path(), "g", game.path()).unwrap().unwrap();
+        assert_eq!((diff.added, diff.removed, diff.changed, diff.files), (1, 1, 1, 2));
+        assert!(diff.examples.contains(&"+ Content/Paks/a_P.pak".to_string()));
+        assert!(diff.examples.contains(&"~ Content/Paks/a.pak".to_string()));
+        assert!(diff.examples.contains(&"- game.exe".to_string()));
+    }
+
+    #[test]
+    fn no_photo_without_a_clean_game() {
+        let runs = tempfile::tempdir().unwrap();
+        let game = tempfile::tempdir().unwrap();
+        assert!(snapshot_in(runs.path(), "g", game.path(), false, 1).unwrap().is_none());
+        assert!(compare_in(runs.path(), "g", game.path()).unwrap().is_none());
+        // La foto non passa per un referto.
+        snapshot_in(runs.path(), "g", game.path(), true, 1).unwrap();
+        assert!(load_last_in(runs.path(), "g").unwrap().is_none());
     }
 }

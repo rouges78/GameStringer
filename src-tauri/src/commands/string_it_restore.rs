@@ -850,7 +850,7 @@ fn group<T>(items: impl IntoIterator<Item = (&'static str, T)>) -> Vec<(&'static
     out
 }
 
-fn probe(game_dir: &Path, data_root: Option<&Path>) -> RestoreProbe {
+pub(crate) fn probe(game_dir: &Path, data_root: Option<&Path>) -> RestoreProbe {
     let s = scan(game_dir, data_root);
     RestoreProbe {
         restorable: group(s.items.into_iter().map(|i| (i.method, i.label)))
@@ -893,11 +893,11 @@ fn restore_all(game_dir: &Path, data_root: Option<&Path>) -> RestoreReport {
     report
 }
 
-fn gs_data_root() -> Option<PathBuf> {
+pub(crate) fn gs_data_root() -> Option<PathBuf> {
     dirs::data_local_dir().map(|d| d.join("GameStringer"))
 }
 
-fn game_dir_checked(game_path: &str) -> Result<PathBuf, String> {
+pub(crate) fn game_dir_checked(game_path: &str) -> Result<PathBuf, String> {
     let dir = PathBuf::from(game_path);
     if !dir.is_dir() {
         return Err(format!("Cartella del gioco non trovata: {}", game_path));
