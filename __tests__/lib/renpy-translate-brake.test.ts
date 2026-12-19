@@ -386,4 +386,30 @@ describe("freno del flusso Ren'Py", () => {
     expect(generateCalled).toBe(true);
     expect(batchCalls).toBe(4); // tutti e quattro i chunk, nessuna frenata
   });
+
+  it('conta per causa le righe rimaste senza traduzione (UI-01)', async () => {
+    const direct = await import('@/lib/ai/ai-translate-direct');
+    vi.mocked(direct.translateWithFallbackBatched).mockImplementation(
+      async ({ texts }: { texts: string[] }) => {
+        batchCalls++;
+        return {
+          translations: texts.map((t) => {
+            const n = Number(t.split(' ').pop()) % 10;
+            if (n === 0) return '';              // nessuna risposta
+            if (n === 1) return t;               // rimandata uguale
+            if (n === 2) return `IT:{b}${t}{/b}`; // tag inventati
+            return `IT:${t}`;
+          }),
+          provider: 'anthropic', success: true,
+        };
+      }
+    );
+
+    const res = await runRenpyTranslation({
+      gamePath: 'C:/Games/Test', targetLang: 'it', backend: 'cloud',
+    });
+
+    expect(res.translated).toBe(84);
+    expect(res.byCause).toEqual({ incomplete: 12, untranslated: 12, tags: 12 });
+  });
 });
