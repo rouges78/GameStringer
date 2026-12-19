@@ -6386,7 +6386,8 @@
     "skippedNoText": "スキップ：この方法ではゲームのテキストが見つかりません",
     "skippedNoKsScripts": "スキップ: .ks スクリプトがなく、TyranoScript のゲームではありません",
     "skippedNoMessagesCsv": "スキップ: game_messages.csv がありません",
-    "skippedNoVisFile": "スキップ: ゲームの .vis ファイルがありません"
+    "skippedNoVisFile": "スキップ: ゲームの .vis ファイルがありません",
+    "nothingNext": "{method}: 書き込むものがないため、次の方法に進みます"
   },
   "stringItResult": {
     "title": "前回の String it",

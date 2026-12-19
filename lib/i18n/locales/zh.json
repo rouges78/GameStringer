@@ -6386,7 +6386,8 @@
     "skippedNoText": "已跳过：该方法找不到游戏文本",
     "skippedNoKsScripts": "已跳过：没有 .ks 脚本，不是 TyranoScript 游戏",
     "skippedNoMessagesCsv": "已跳过：缺少 game_messages.csv",
-    "skippedNoVisFile": "已跳过：缺少游戏的 .vis 文件"
+    "skippedNoVisFile": "已跳过：缺少游戏的 .vis 文件",
+    "nothingNext": "{method}：没有可写入的内容，转到下一个方法"
   },
   "stringItResult": {
     "title": "上次 String it 运行",

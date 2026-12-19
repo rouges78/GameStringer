@@ -6386,7 +6386,8 @@
     "skippedNoText": "Ignoré : la méthode ne trouverait aucun texte du jeu",
     "skippedNoKsScripts": "Ignoré : aucun script .ks, ce n'est pas un jeu TyranoScript",
     "skippedNoMessagesCsv": "Ignoré : game_messages.csv est absent",
-    "skippedNoVisFile": "Ignoré : le fichier .vis du jeu est absent"
+    "skippedNoVisFile": "Ignoré : le fichier .vis du jeu est absent",
+    "nothingNext": "{method} : rien à écrire, passage à la méthode suivante"
   },
   "stringItResult": {
     "title": "Dernier passage de String it",

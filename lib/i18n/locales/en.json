@@ -6386,7 +6386,8 @@
     "skippedNoText": "Skipped: the method would find no game text",
     "skippedNoKsScripts": "Skipped: no .ks scripts, not a TyranoScript game",
     "skippedNoMessagesCsv": "Skipped: game_messages.csv is missing",
-    "skippedNoVisFile": "Skipped: the game's .vis file is missing"
+    "skippedNoVisFile": "Skipped: the game's .vis file is missing",
+    "nothingNext": "{method}: nothing to write, moving on to the next method"
   },
   "stringItResult": {
     "title": "Last String it run",
