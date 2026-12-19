@@ -6386,7 +6386,8 @@
     "skippedNoText": "Пропущено: метод не нашёл бы текст игры",
     "skippedNoKsScripts": "Пропущено: нет сценариев .ks, это не игра на TyranoScript",
     "skippedNoMessagesCsv": "Пропущено: нет game_messages.csv",
-    "skippedNoVisFile": "Пропущено: нет файла .vis игры"
+    "skippedNoVisFile": "Пропущено: нет файла .vis игры",
+    "nothingNext": "{method}: нечего записывать, переходим к следующему методу"
   },
   "stringItResult": {
     "title": "Последний запуск String it",

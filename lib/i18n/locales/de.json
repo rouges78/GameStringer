@@ -6386,7 +6386,8 @@
     "skippedNoText": "Übersprungen: Die Methode fände keinen Spieltext",
     "skippedNoKsScripts": "Übersprungen: keine .ks-Skripte, kein TyranoScript-Spiel",
     "skippedNoMessagesCsv": "Übersprungen: game_messages.csv fehlt",
-    "skippedNoVisFile": "Übersprungen: die .vis-Datei des Spiels fehlt"
+    "skippedNoVisFile": "Übersprungen: die .vis-Datei des Spiels fehlt",
+    "nothingNext": "{method}: nichts zu schreiben, weiter mit der nächsten Methode"
   },
   "stringItResult": {
     "title": "Letzter String-it-Lauf",

@@ -6386,7 +6386,8 @@
     "skippedNoText": "Pominięto: metoda nie znalazłaby tekstu gry",
     "skippedNoKsScripts": "Pominięto: brak skryptów .ks, to nie gra TyranoScript",
     "skippedNoMessagesCsv": "Pominięto: brak game_messages.csv",
-    "skippedNoVisFile": "Pominięto: brak pliku .vis gry"
+    "skippedNoVisFile": "Pominięto: brak pliku .vis gry",
+    "nothingNext": "{method}: nic do zapisania, przechodzimy do następnej metody"
   },
   "stringItResult": {
     "title": "Ostatnie uruchomienie String it",

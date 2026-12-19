@@ -6,8 +6,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { invoke } from '@/lib/tauri-api';
 import { PreflightError } from '@/lib/string-it/preflight';
-import { fetchTranslationPlan, findMethod, methodAfterRuntime, ocrTranslatorHref, resolveEngine, type TranslationPlan } from '@/lib/string-it/plan';
-import { StringItPlan } from '@/components/game-detail/string-it-plan';
+import { fetchTranslationPlan, findMethod, methodAfterRuntime, ocrTranslatorHref, resolveEngine, type MethodId, type TranslationPlan } from '@/lib/string-it/plan';
+import { StringItPlan, skipReasonKey } from '@/components/game-detail/string-it-plan';
 
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -2369,6 +2369,30 @@ export default function GameDetailPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoTranslateResult, gameId]);
 
+  // AR-01, regola scelta da Davide il 19/12/2026: un metodo che non ha niente
+  // da scrivere, o che la sonda del piano ha escluso, passa al metodo
+  // successivo del piano (l'aggancio a runtime, e da lì l'OCR). Un errore vero
+  // invece ferma la corsa: niente runtime sopra una scrittura andata male, e il
+  // pannello della corsa offre il ripristino.
+  const passToNextMethod = (id: MethodId, why: string, toastId?: string | number) => {
+    clientLogger.info(`[StringIt] ${id}: niente da scrivere (${why}), si passa al metodo successivo`);
+    runToast.info(t('stringItPlan.nothingNext').replace('{method}', t(`stringItPlan.methods.${id}`)), {
+      description: why.slice(0, 180),
+      ...(toastId !== undefined ? { id: toastId } : {}),
+    });
+    setAutoTranslateBusy(false);
+    setAutoTranslateProgress('');
+    autoTranslateRunningRef.current = false;
+    void tryRuntimeFallback('failure', { injected: 0 }, 'engine-unsupported');
+  };
+  /** Il piano ha escluso il metodo: si passa al successivo senza provarlo. */
+  const skippedByPlan = (id: MethodId): boolean => {
+    const reason = findMethod(translationPlanRef.current, id)?.skip_reason;
+    if (!reason) return false;
+    passToNextMethod(id, t(skipReasonKey(reason)));
+    return true;
+  };
+
   const startAutoTranslate = async () => {
     if (!game?.installPath) {
       runToast.error(t('common.percorsoDiInstallazioneNonDisponibile'));
@@ -2470,7 +2494,11 @@ export default function GameDetailPage() {
             },
           });
           if (outcome.kind === 'error') throw outcome.error;
-          if (outcome.kind === 'nothing') throw new Error(outcome.reason);
+          if (outcome.kind === 'nothing') {
+            await dTracker.fail(new Error(outcome.reason));
+            passToNextMethod('danganronpa-wad', outcome.reason, toastId);
+            return;
+          }
           const r = outcome.report!;
           await dTracker.done(r.totalTranslated, r.total);
           recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
@@ -2485,7 +2513,6 @@ export default function GameDetailPage() {
         } catch (e) {
           await dTracker.fail(e);
           runToast.error(t('gameDetail.dr1Error'), { id: toastId, description: runErrorText(e).slice(0, 180) });
-          void tryRuntimeFallback('failure', {}, 'run-failed');
         } finally {
           setAutoTranslateBusy(false);
           setAutoTranslateProgress('');
@@ -2501,6 +2528,7 @@ export default function GameDetailPage() {
     {
       const engH = currentEngine().toLowerCase();
       if (engineMatches(engH, 'hendrix')) {
+        if (skippedByPlan('hendrix-csv')) return;
         const tgt = (targetLang || language || 'it').toLowerCase();
         // Tracking trasversale: guardia + progress globale + tray + Progetti
         const hTracker = startHeroTracking(progress, {
@@ -2530,14 +2558,17 @@ export default function GameDetailPage() {
             },
           });
           if (outcome.kind === 'error') throw outcome.error;
-          if (outcome.kind === 'nothing') throw new Error(outcome.reason);
+          if (outcome.kind === 'nothing') {
+            await hTracker.fail(new Error(outcome.reason));
+            passToNextMethod('hendrix-csv', outcome.reason, toastId);
+            return;
+          }
           await hTracker.done(outcome.written, outcome.extracted);
           recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
           runToast.success(`Tradotto: ${outcome.written}/${outcome.extracted} stringhe in ${hendrixLanguageName(tgt)}. Rilancia il gioco.`, { id: toastId });
         } catch (e) {
           await hTracker.fail(e);
           runToast.error(t('gameDetail.errHendrix'), { id: toastId, description: runErrorText(e) });
-          void tryRuntimeFallback('failure', {}, 'run-failed');
         } finally {
           setAutoTranslateBusy(false);
           setAutoTranslateProgress('');
@@ -2557,12 +2588,7 @@ export default function GameDetailPage() {
       if (engineMatches(engR, 'renpy')) {
         // La sonda del piano non ha trovato copioni .rpy (solo .rpyc
         // compilati): l'estrazione non avrebbe nulla. Si va al runtime.
-        if (findMethod(translationPlanRef.current, 'renpy-tl')?.skip_reason) {
-          runToast.info(t('stringItPlan.skippedNoRpySources'));
-          setAutoTranslateBusy(false); autoTranslateRunningRef.current = false;
-          void tryRuntimeFallback('failure', {}, 'engine-unsupported');
-          return;
-        }
+        if (skippedByPlan('renpy-tl')) return;
         const tgt = (targetLang || language || 'it').toLowerCase();
         const t0 = Date.now();
         // Esperienza "hero": stati chiari nel pannello stepper (non solo toast).
@@ -2619,7 +2645,13 @@ export default function GameDetailPage() {
             },
           });
           if (outcome.kind === 'error') throw outcome.error;
-          if (outcome.kind !== 'written' || !outcome.report) throw new Error(outcomeReason(outcome));
+          if (outcome.kind === 'nothing') {
+            rpStep(0, 'error', outcome.reason);
+            await rpTracker.fail(new Error(outcome.reason));
+            passToNextMethod('renpy-tl', outcome.reason);
+            return;
+          }
+          if (!outcome.report) throw new Error(outcomeReason(outcome));
           const r = outcome.report;
           recordRunCounts(r.total, r.translated, outcome.model, outcome);
           rpStep(3, 'done', `${r.translated}/${r.total} stringhe${r.glossaryTerms ? ` · glossario ${r.glossaryTerms}` : ''}${r.voiceProfiles ? ` · voci ${r.voiceProfiles}` : ''}`);
@@ -2682,7 +2714,6 @@ export default function GameDetailPage() {
           );
           await rpTracker.fail(e);
           runToast.error(t('gameDetail.errRenpy'), { description: String(e) });
-          void tryRuntimeFallback('failure', {}, 'run-failed');
         } finally {
           setAutoTranslateBusy(false);
           setAutoTranslateProgress('');
@@ -2698,6 +2729,7 @@ export default function GameDetailPage() {
     {
       const engV = currentEngine().toLowerCase();
       if (engineMatches(engV, 'visionaire')) {
+        if (skippedByPlan('visionaire-vis')) return;
         const tgt = (targetLang || language || 'it').toLowerCase();
         const t0 = Date.now();
         // catturata come const: il narrowing del guard non entra nelle closure
@@ -2778,7 +2810,12 @@ export default function GameDetailPage() {
             },
           });
           if (outcome.kind === 'error') throw outcome.error;
-          if (outcome.kind === 'nothing') throw new Error(outcome.reason);
+          if (outcome.kind === 'nothing') {
+            vStep(1, 'error', outcome.reason);
+            await visTracker.fail(new Error(outcome.reason));
+            passToNextMethod('visionaire-vis', outcome.reason);
+            return;
+          }
           const r = outcome.report!;
           // Anche una corsa annullata ha scritto la patch parziale: i numeri e
           // il modello vanno nel referto come per Ren'Py e Danganronpa.
@@ -2819,7 +2856,6 @@ export default function GameDetailPage() {
           setAutoTranslateError(_full);
           await visTracker.fail(new Error(_full));
           runToast.error(t('heroJob.visError').replace('{hint}', hint), { description: runErrorText(e) });
-          void tryRuntimeFallback('failure', {}, 'run-failed');
         } finally {
           setAutoTranslateBusy(false);
           setAutoTranslateProgress('');
@@ -2836,6 +2872,7 @@ export default function GameDetailPage() {
     {
       const engT = currentEngine().toLowerCase();
       if (engineMatches(engT, 'tyrano')) {
+        if (skippedByPlan('tyrano-asar')) return;
         const tgt = (targetLang || language || 'it').toLowerCase();
         const t0 = Date.now();
         // Come Visionaire: la scelta è dell'utente, non dedotta dalla presenza
@@ -2888,7 +2925,13 @@ export default function GameDetailPage() {
             },
           });
           if (outcome.kind === 'error') throw outcome.error;
-          if (outcome.kind === 'nothing') throw new Error(outcome.reason);
+          if (outcome.kind === 'nothing') {
+            const why = outcome.reason.includes(TYRANO_ERR_NO_ASAR) ? t('heroJob.tyranoNoAsar') : t('heroJob.tyranoNoStrings');
+            tyStep(1, 'error', why);
+            await tyTracker.fail(new Error(why));
+            passToNextMethod('tyrano-asar', why);
+            return;
+          }
           const r = outcome.report!;
           tyStep(3, 'done', `${r.applied}/${r.total}`);
           setAutoTranslateResult({
@@ -2926,7 +2969,6 @@ export default function GameDetailPage() {
           setAutoTranslateError(friendly);
           await tyTracker.fail(new Error(friendly));
           runToast.error(friendly, { description: msg.startsWith('TYRANO_') ? undefined : msg });
-          void tryRuntimeFallback('failure', {}, 'run-failed');
         } finally {
           setAutoTranslateBusy(false);
           setAutoTranslateProgress('');
@@ -3003,6 +3045,18 @@ export default function GameDetailPage() {
             recordDisplayHint({ kind: 'select-language', language: outcome.report.select_language });
             recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
             void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), `${done} ${detail}`);
+            setAutoTranslateBusy(false);
+            setAutoTranslateProgress('');
+            autoTranslateRunningRef.current = false;
+            return;
+          }
+          // Errore vero nella scrittura: la corsa si ferma (AR-01), non si
+          // installa XUnity sopra file toccati a metà.
+          if (outcome.kind === 'error') {
+            const why = outcomeReason(outcome).slice(0, 180);
+            setAutoTranslateSteps([{ label: stepLabel, status: 'error', detail: why }]);
+            setAutoTranslateError(why);
+            runToast.error(t('stringItPlan.unityStaticStep'), { description: why });
             setAutoTranslateBusy(false);
             setAutoTranslateProgress('');
             autoTranslateRunningRef.current = false;
@@ -3102,7 +3156,6 @@ export default function GameDetailPage() {
           } else {
             setAutoTranslateSteps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'error', detail: t('heroJob.unityRouteFail') }]);
             setAutoTranslateError(t('heroJob.unityRouteFail'));
-            void tryRuntimeFallback('failure', {}, 'run-failed');
           }
         } finally {
           setAutoTranslateBusy(false);
@@ -3210,6 +3263,15 @@ export default function GameDetailPage() {
               recordDisplayHint({ kind: 'select-language', language: outcome.report.select_language });
               recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
               void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), `${done} ${detail}`);
+              return;
+            }
+            // Errore vero (scrittura o ricomposizione del pak): la corsa si
+            // ferma (AR-01); il ripristino lo offre il pannello.
+            if (outcome.kind === 'error') {
+              const why = outcomeReason(outcome).slice(0, 180);
+              setAutoTranslateSteps([{ label: stepLabel, status: 'error', detail: why }]);
+              setAutoTranslateError(why);
+              runToast.error(t('stringItPlan.ueLangTableStep'), { description: why });
               return;
             }
             clientLogger.info(`[StringIt] tabella delle lingue Unreal ${outcome.kind}: ${outcomeReason(outcome)}`);
@@ -3524,7 +3586,6 @@ export default function GameDetailPage() {
             setAutoTranslateError(e instanceof PreflightError ? runErrorText(e) : `RPG Maker: ${String(e)} — Ollama è avviato?`);
             await rmTracker.fail(e);
             runToast.error(t('gameDetail.errRpgMaker'), { description: runErrorText(e) });
-            void tryRuntimeFallback('failure', {}, 'run-failed');
           } finally {
             setAutoTranslateBusy(false);
             setAutoTranslateProgress('');

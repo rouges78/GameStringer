@@ -21,6 +21,11 @@ const SKIP_KEY: Record<string, string> = {
   'no-vis-file': 'stringItPlan.skippedNoVisFile',
 };
 
+/** Chiave i18n del motivo per cui la sonda ha escluso un metodo. */
+export function skipReasonKey(reason: string): string {
+  return SKIP_KEY[reason] ?? 'stringItPlan.skippedNoText';
+}
+
 /**
  * Il piano di String it sotto il pulsante: quali metodi verranno provati e in
  * che ordine, quali sono saltati per l'anti-cheat, e da dove sappiamo il motore.
@@ -36,7 +41,7 @@ export function StringItPlan({ plan }: { plan: TranslationPlan }) {
           const blocked = method.blocked_by && plan.anti_cheat
             ? t('stringItPlan.blocked').replace('{name}', plan.anti_cheat)
             : method.skip_reason
-              ? t(SKIP_KEY[method.skip_reason] ?? 'stringItPlan.skippedNoText')
+              ? t(skipReasonKey(method.skip_reason))
               : null;
           return (
             <li

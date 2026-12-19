@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 const godot = vi.hoisted(() => vi.fn());
 const renpy = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/godot-translate', () => ({ runGodotTranslation: godot }));
-vi.mock('@/lib/renpy-translate', () => ({ runRenpyTranslation: renpy }));
+vi.mock('@/lib/renpy-translate', () => ({ runRenpyTranslation: renpy, RENPY_ERR_NO_STRINGS: 'Nessuna stringa traducibile trovata (.rpy)' }));
 
 import { godotExecutor } from '@/lib/string-it/executors/godot';
 import { renpyExecutor } from '@/lib/string-it/executors/renpy';
@@ -39,10 +39,18 @@ describe('renpyExecutor', () => {
     expect(renpy).toHaveBeenLastCalledWith(expect.objectContaining({ backend: 'cloud', limit: 150, sourceLang: 'en' }));
     expect(out).toEqual({ kind: 'written', extracted: 83489, written: 149, unchanged: 3, byCause: { incomplete: 83340 }, model: 'cloud:gemini', report });
   });
+
+  it('treats .rpy files with no strings as nothing to write, other failures as errors (AR-01)', async () => {
+    renpy.mockImplementationOnce(async () => { throw new Error('Nessuna stringa traducibile trovata (.rpy)'); });
+    expect((await renpyExecutor.run(ctx)).kind).toBe('nothing');
+
+    renpy.mockImplementationOnce(async () => { throw new Error('Estrazione Ren\'Py fallita'); });
+    expect((await renpyExecutor.run(ctx)).kind).toBe('error');
+  });
 });
 
 const tyrano = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/tyrano-translate', () => ({ runTyranoTranslation: tyrano }));
+vi.mock('@/lib/tyrano-translate', () => ({ runTyranoTranslation: tyrano, TYRANO_ERR_NO_ASAR: 'TYRANO_NO_ASAR', TYRANO_ERR_NO_STRINGS: 'TYRANO_NO_STRINGS' }));
 
 describe('tyranoExecutor', () => {
   it('writes the applied count and keeps the full report', async () => {
@@ -53,12 +61,18 @@ describe('tyranoExecutor', () => {
     expect(out).toEqual({ kind: 'written', extracted: 900, written: 880, model: 'cloud:gemini', report });
   });
 
-  it('keeps the TYRANO_ code in the error so the page can map it', async () => {
+  it('treats a missing app.asar or no .ks strings as nothing to write, keeping the code (AR-01)', async () => {
     const { tyranoExecutor } = await import('@/lib/string-it/executors/tyrano');
     tyrano.mockImplementationOnce(async () => { throw new Error('TYRANO_NO_ASAR'); });
-    const out = await tyranoExecutor.run(ctx);
-    expect(out.kind).toBe('error');
-    expect(outcomeReason(out)).toBe('TYRANO_NO_ASAR');
+    const noAsar = await tyranoExecutor.run(ctx);
+    expect(noAsar.kind).toBe('nothing');
+    expect(outcomeReason(noAsar)).toBe('TYRANO_NO_ASAR');
+
+    tyrano.mockImplementationOnce(async () => { throw new Error('TYRANO_NO_STRINGS'); });
+    expect((await tyranoExecutor.run(ctx)).kind).toBe('nothing');
+
+    tyrano.mockImplementationOnce(async () => { throw new Error('Ollama non risponde'); });
+    expect((await tyranoExecutor.run(ctx)).kind).toBe('error');
   });
 });
 

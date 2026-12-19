@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-19T19:10">
+<meta name="tt-rev" content="2026-12-19T21:00">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,7 +256,7 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-19 19:10",
+  "updated": "2026-12-19 21:00",
   "base": "branch bench-snapshot-threshold · e6f41351",
   "bench": { "passing": 3, "target": 20, "of": 25, "engines": 3, "enginesTarget": 8, "rows": 17, "games": 16 },
   "sections": [
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-19", "text": "AR-01: regola scelta da Davide per la corsa sui metodi del piano. Un metodo che non trova niente da scrivere, o che la sonda del piano ha escluso, passa al successivo (runtime, poi OCR); un errore vero ferma la corsa e il pannello offre il ripristino, senza più runtime sopra una scrittura fallita. Un solo punto di decisione nella pagina (`passToNextMethod`, `skippedByPlan`); Tyrano senza `app.asar`/`.ks` e Ren'Py senza stringhe ora danno «niente» invece di errore; Hendrix, Visionaire e Tyrano rispettano lo `skip_reason` del piano. Test Vitest (1.020), typecheck, i18n verdi. Corsa vera su Look Outside (Hendrix, motore AI su Locale, Ollama su una porta chiusa): la prova su 20 righe fallisce, il referto ha una sola riga «Hendrix: errore (Ollama avviato?)», nessun passo runtime né offerta OCR, cartella identica agli hash (4.282 file). Il caso «vuoto → successivo» non si è potuto provocare sui giochi installati: provato solo dai test." },
     { "date": "2026-12-19", "text": "AR-06: giro reale rifatto su Gabriel Knight 2 (percorso generico, Ollama locale): cambiato solo `INSTALL.TXT` (5/309), nessun `.cfg`/`.ini`, comando di avvio intatto. Ripristino identico agli hash e «Cartella uguale alla foto (904 file)». AR-04 chiusa." },
     { "date": "2026-12-19", "text": "AR-04: foto della cartella del gioco all'avvio di String it (percorso e dimensione di ogni file, solo a gioco pulito) in `runs/<gioco>/baseline.json`; dopo «Ripristina» il pannello dice se la cartella è tornata uguale o elenca i file diversi. Test Rust e Vitest. Corsa vera su DREAD FLATS: foto di 37 file (14,5 GB) all'avvio in un attimo, dopo il ripristino «Cartella uguale alla foto (37 file)»." },
     { "date": "2026-12-19", "text": "Esecutore Visionaire provato su Foolish Mortals (33.221 stringhe, annullato a 420): patch parziale e checkpoint ok. Il ripristino ora sposta anche `gamestringer_ckpt_<lingua>.json` nei dati dell'app: cartella del gioco identica a prima. Resta: il referto di una corsa Visionaire annullata non ha conteggi né modello." },
@@ -391,7 +392,7 @@ footer .led.on{background:var(--success)}
       "problem": "`components/game-detail-client.tsx` ha 4.918 righe e 68 `useState`, con sei stati di backend quasi uguali (`renpyBackend`, `dr1Backend`, `visBackendChoice`, `tyBackendChoice`, `hxBackendChoice`, `rpgBackendChoice`). Il registro dei metodi lo dice: portare un metodo nel piano richiede ancora un ramo scritto a mano.",
       "solution": "Creare `lib/string-it/executors/` con `interface MethodExecutor { id: MethodId; run(ctx): Promise<MethodOutcome> }`, dove l'esito è `written | nothing | blocked | error` più i conteggi. Un ciclo su `runnableMethods(plan)` sostituisce la cascata di `startAutoTranslate`, con lo stato in un solo `useReducer` (`useStringItRun`). Si sposta un ramo alla volta, cominciando da Hendrix (il più piccolo), con un test Vitest per ogni esecutore.",
       "files": ["components/game-detail-client.tsx", "lib/string-it/plan.ts"],
-      "impact": "Alto", "effort": "L", "priority": "P0", "notes": "Iniziata il 2026-12-18: `lib/string-it/executors/` con `MethodExecutor` ed esito `written | nothing | error` (conteggi e modello). Rami spostati: Hendrix (`hendrixExecutor`), poi i due statici, tabelle Unity e tabella lingue Unreal (`static-tables.ts`, la traduzione la passa la pagina e il provider diventa `cloud:<provider>`), poi Godot (`godot-pck`) e Ren'Py (`renpy-tl`); 11 test Vitest; la pagina tiene tracker e messaggi. L'esito porta il modello vero (`ollama:<modello>` o `cloud:<provider>`), che finisce nel referto della corsa (AR-04). 19/12: anche Tyrano (`tyrano.ts`), Visionaire (`visionaire.ts`) Danganronpa (`danganronpa.ts`) e il passo AI di XUnity (`xunity.ts`). Provati su giochi veri: Danganronpa (295/47.999, `cloud:ollama`, ripristino md5 ok) e Blake Manor XUnity (9.107/9.592, `cloud:ollama`); Visionaire su Foolish Mortals (annullato a 420/33.221, patch parziale e ripristino ok); Tyrano no, nessun gioco installato. Resta il ciclo su `runnableMethods(plan)` al posto della cascata. Nota per i test: con `beforeEach(mockReset/mockClear)` il mock che lancia un errore fa fallire anche i test seguenti; senza `beforeEach` no (non chiarito).",
+      "impact": "Alto", "effort": "L", "priority": "P0", "notes": "Iniziata il 2026-12-18: `lib/string-it/executors/` con `MethodExecutor` ed esito `written | nothing | error` (conteggi e modello). Rami spostati: Hendrix (`hendrixExecutor`), poi i due statici, tabelle Unity e tabella lingue Unreal (`static-tables.ts`, la traduzione la passa la pagina e il provider diventa `cloud:<provider>`), poi Godot (`godot-pck`) e Ren'Py (`renpy-tl`); 11 test Vitest; la pagina tiene tracker e messaggi. L'esito porta il modello vero (`ollama:<modello>` o `cloud:<provider>`), che finisce nel referto della corsa (AR-04). 19/12: anche Tyrano (`tyrano.ts`), Visionaire (`visionaire.ts`) Danganronpa (`danganronpa.ts`) e il passo AI di XUnity (`xunity.ts`). Provati su giochi veri: Danganronpa (295/47.999, `cloud:ollama`, ripristino md5 ok) e Blake Manor XUnity (9.107/9.592, `cloud:ollama`); Visionaire su Foolish Mortals (annullato a 420/33.221, patch parziale e ripristino ok); Tyrano no, nessun gioco installato. Resta il ciclo su `runnableMethods(plan)` al posto della cascata. 19/12 sera: decisa e applicata la regola del ciclo (Davide): metodo vuoto o escluso dal piano → si passa al successivo; errore vero → la corsa si ferma, niente runtime (prima ogni errore scendeva al runtime). Un solo punto di decisione (`passToNextMethod`, `skippedByPlan`) usato da tutti i rami a esecutore, Unity e Unreal compresi. Corsa vera su Look Outside: un errore (Ollama irraggiungibile) ferma la corsa senza runtime né OCR, cartella identica agli hash. Resta da togliere la cascata di `if` per motore: un esecutore per metodo chiamato da un ciclo sul piano. Nota per i test: con `beforeEach(mockReset/mockClear)` il mock che lancia un errore fa fallire anche i test seguenti; senza `beforeEach` no (non chiarito).",
   "status": "In corso", "freeze": "dentro"
     },
     {

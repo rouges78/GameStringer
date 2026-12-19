@@ -6386,7 +6386,8 @@
     "skippedNoText": "Omitido: el método no encontraría texto del juego",
     "skippedNoKsScripts": "Omitido: no hay guiones .ks, no es un juego TyranoScript",
     "skippedNoMessagesCsv": "Omitido: falta game_messages.csv",
-    "skippedNoVisFile": "Omitido: falta el archivo .vis del juego"
+    "skippedNoVisFile": "Omitido: falta el archivo .vis del juego",
+    "nothingNext": "{method}: nada que escribir, se pasa al siguiente método"
   },
   "stringItResult": {
     "title": "Última ejecución de String it",

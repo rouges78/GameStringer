@@ -6386,7 +6386,8 @@
     "skippedNoText": "건너뜀: 이 방법으로는 게임 텍스트를 찾을 수 없습니다",
     "skippedNoKsScripts": "건너뜀: .ks 스크립트가 없어 TyranoScript 게임이 아닙니다",
     "skippedNoMessagesCsv": "건너뜀: game_messages.csv가 없습니다",
-    "skippedNoVisFile": "건너뜀: 게임의 .vis 파일이 없습니다"
+    "skippedNoVisFile": "건너뜀: 게임의 .vis 파일이 없습니다",
+    "nothingNext": "{method}: 쓸 내용이 없어 다음 방법으로 넘어갑니다"
   },
   "stringItResult": {
     "title": "마지막 String it 실행",

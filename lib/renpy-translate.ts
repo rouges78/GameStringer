@@ -269,6 +269,9 @@ async function extractRpaSources(gamePath: string): Promise<string | null> {
   }
 }
 
+/** Le .rpy non hanno stringhe da tradurre: per String it è «niente da scrivere». */
+export const RENPY_ERR_NO_STRINGS = 'Nessuna stringa traducibile trovata (.rpy)';
+
 export async function runRenpyTranslation(opts: {
   gamePath: string;
   targetLang?: string;
@@ -366,7 +369,7 @@ export async function runRenpyTranslation(opts: {
   if (!extraction || !extraction.success) throw new Error(extraction?.message || "Estrazione Ren'Py fallita (né .rpy sciolti né sorgenti negli .rpa)");
   const rows = extraction.strings;
   const total = rows.length;
-  if (total === 0) throw new Error('Nessuna stringa traducibile trovata (.rpy)');
+  if (total === 0) throw new Error(RENPY_ERR_NO_STRINGS);
 
   // -- Glossario (coerenza termini/nomi) --
   report({ phase: 'glossary', done: 0, total });
