@@ -1259,7 +1259,7 @@ export default function GameDetailPage() {
   // Migliora con AI per giochi Unreal: extract → Ollama batch → _P.pak
   // Restituisce l'esito: String it! lo usa per non dipingere di verde un
   // fallimento (i pulsanti dei pannelli lo ignorano, a loro bastano i toast).
-  type UeUpgradeOutcome = { ok: boolean; changed: number; total: number; pakPath?: string; error?: string };
+  type UeUpgradeOutcome = { ok: boolean; changed: number; total: number; pakPath?: string; error?: string; byCause?: RunCounts['byCause'] };
   const upgradeUEWithAI = async (): Promise<UeUpgradeOutcome> => {
     if (!game?.installPath) return { ok: false, changed: 0, total: 0, error: t('common.percorsoDiInstallazioneNonDisponibile') };
     if (isUeAiUpgrading) return { ok: false, changed: 0, total: 0, error: t('heroJob.alreadyRunning') };
@@ -1316,10 +1316,15 @@ export default function GameDetailPage() {
       const BATCH = 15;
       const translated: {namespace: string; key: string; source_hash: string; original: string; translated: string}[] = [];
       let falliti = 0;
+      // Perché le righe mancanti (UI-01): nessuna risposta, scartata dal controllo
+      // finale (eco del prompt, segnaposto inventati) o restituita uguale.
+      const byCause: NonNullable<RunCounts['byCause']> = {};
+      const addMiss = (c: keyof NonNullable<RunCounts['byCause']>) => { byCause[c] = (byCause[c] ?? 0) + 1; };
 
       for (let i = 0; i < toTranslate.length; i += BATCH) {
         const batch = toTranslate.slice(i, i + BATCH);
         let parts: (string | null)[] = [];
+        let rejected = new Set<number>();
         try {
           const res = await translateWithFallback({
             texts: batch.map(e => e.value),
@@ -1328,6 +1333,7 @@ export default function GameDetailPage() {
             gameId: game.id || game.appid?.toString() || gameId,
           });
           parts = res?.translations || [];
+          rejected = new Set(res?.rejectedIndexes ?? []);
         } catch (err: unknown) {
           clientLogger.error(`[UE AI] batch ${i}: ${String(err)}`);
         }
@@ -1335,7 +1341,10 @@ export default function GameDetailPage() {
           const tr = parts[idx];
           // Una traduzione identica all'originale NON è una traduzione: contala
           // come fallita, così il conteggio finale resta onesto.
-          if (!tr || tr === e.value) falliti++;
+          if (!tr || tr === e.value) {
+            falliti++;
+            addMiss(!tr ? 'incomplete' : rejected.has(idx) ? 'tags' : 'untranslated');
+          }
           translated.push({
             namespace: e.namespace,
             key: e.key,
@@ -1357,7 +1366,7 @@ export default function GameDetailPage() {
         const msg = t('gameDetail.errNoTranslationEffect');
         clientLogger.error(`[UE AI] 0 stringhe cambiate su ${translated.length} (${falliti} fallite): pak NON creato`);
         toast.error(msg, { description: `0/${translated.length} — ${falliti} ${t('common.failed')}` });
-        return { ok: false, changed: 0, total: translated.length, error: msg };
+        return { ok: false, changed: 0, total: translated.length, error: msg, byCause };
       }
       if (falliti > 0) {
         toast.warning(`${cambiate}/${translated.length} ${t('gameDetail.stringsTranslated')} — ${falliti} ${t('common.failed')}`);
@@ -1439,7 +1448,7 @@ export default function GameDetailPage() {
 
       await loadUeLocStatus();
       toast.success(`✅ ${result?.message || `PAK creato con ${translated.filter(e => e.translated !== e.original).length} stringhe`}`);
-      return { ok: true, changed: cambiate, total: translated.length, pakPath: result?.pak_path };
+      return { ok: true, changed: cambiate, total: translated.length, pakPath: result?.pak_path, ...(falliti > 0 ? { byCause } : {}) };
 
     } catch (e: unknown) {
       clientLogger.error('[UE AI]', String(e));
@@ -3225,6 +3234,7 @@ export default function GameDetailPage() {
                 targetLang: targetLang || language || 'it',
                 stringsTranslated: esito.changed,
                 stringsTotal: esito.total,
+                ...(esito.byCause ? { byCause: esito.byCause } : {}),
                 // auto_translate_unreal risponde Ok solo dopo aver scritto il
                 // pak (e, sui giochi IoStore, verificato la tripletta su disco).
                 verification: {

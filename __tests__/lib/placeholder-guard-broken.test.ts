@@ -32,5 +32,6 @@ describe('rejectBrokenTranslations', () => {
     const r = rejectBrokenTranslations(['Kill', 'Output'], ['Uccidi', 'Regole: traduci solo il testo']);
     expect(r.translations).toEqual(['Uccidi', 'Output']);
     expect(r.rejected).toBe(1);
+    expect(r.rejectedIndexes).toEqual([1]);
   });
 });
