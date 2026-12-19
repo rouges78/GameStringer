@@ -6245,6 +6245,35 @@ pub struct WorkflowExecutionResult {
     /// Righe scritte con a' e' … perché i font del gioco non hanno gli accenti (FN-03).
     #[serde(default)]
     pub folded_strings: usize,
+    /// Stringhe non scritte, per causa (UI-01). `None` dove il ramo non le conta.
+    #[serde(default)]
+    pub miss_causes: Option<MissCauses>,
+}
+
+/// Perché una stringa estratta non è entrata nel gioco: le stesse cause di
+/// `MissCause` in `lib/string-it/run-log.ts`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MissCauses {
+    /// Nessuna risposta dal motore, o riga mai tentata.
+    pub incomplete: u64,
+    /// La traduzione aveva perso tag o codici di controllo.
+    pub tags: u64,
+    /// Il motore ha rimandato l'originale.
+    pub untranslated: u64,
+    /// Troppo lunga per lo spazio del gioco.
+    pub too_long: u64,
+}
+
+impl MissCauses {
+    fn add(&mut self, cause: &str) {
+        match cause {
+            "tags" => self.tags += 1,
+            "untranslated" => self.untranslated += 1,
+            "tooLong" => self.too_long += 1,
+            _ => self.incomplete += 1,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -6952,6 +6981,7 @@ async fn execute_workflow_from_prediction(
             runtime_translation: false,
             display_slot: None,
             folded_strings: 0,
+            miss_causes: None,
         });
     }
 
@@ -7051,7 +7081,7 @@ async fn execute_workflow_from_prediction(
         };
         let mut gm_recovered = 0u64;
         // Righe da ritentare a fine giro: (indice, originale, testa, corpo mascherato, codici, coda).
-        let mut gm_retry: Vec<(usize, String, String, String, Vec<String>, String)> = Vec::new();
+        let mut gm_retry: Vec<(usize, String, String, String, Vec<String>, String, &'static str)> = Vec::new();
 
         let mut translations: std::collections::HashMap<usize, String> = std::collections::HashMap::new();
         let mut translated_count = 0u64;
@@ -7151,12 +7181,14 @@ async fn execute_workflow_from_prediction(
                 // Nessuna risposta (lotto illeggibile, Google muto) o la riga
                 // tornata identica: DELTARUNE (16/12/2026), 313 righe senza
                 // codici restavano in inglese così, a blocchi di dieci.
+                let mut cause = "incomplete";
                 if let Some(t) = t {
                     let restored = rebuild(j, &t);
                     if restored != originals[j] && super::gm_placeholder::codes_preserved(originals[j], &restored) {
                         results[j] = Some(restored);
                         continue;
                     }
+                    cause = if restored == originals[j] { "untranslated" } else { "tags" };
                 }
                 // Prima di arrendersi si ritenta a fine giro, riga per riga.
                 // Non qui: alternare due modelli riga dopo riga costringe
@@ -7164,7 +7196,7 @@ async fn execute_workflow_from_prediction(
                 // da 146 a 45 stringhe al minuto).
                 let (pre, _, post) = &edges[j];
                 gm_retry.push((batch_indices[j], originals[j].to_string(), pre.clone(),
-                    masked[j].0.clone(), masked[j].1.clone(), post.clone()));
+                    masked[j].0.clone(), masked[j].1.clone(), post.clone(), cause));
             }
 
             for (j, &idx) in batch_indices.iter().enumerate() {
@@ -7184,13 +7216,14 @@ async fn execute_workflow_from_prediction(
                 }
                 emit_progress!("gm_translate_batch", 6, format!("🔁 GameMaker: ritento {} stringhe con {}...", gm_retry.len(), m), 84);
                 let mut still = Vec::new();
-                for (idx, orig, pre, body, codes, post) in gm_retry.drain(..) {
+                for (idx, orig, pre, body, codes, post, mut cause) in gm_retry.drain(..) {
                     let ok = match ollama_translate_one(&client, &ollama_base, m, &body, lang_name).await {
                         Some(t) => {
                             let r = format!("{}{}{}", pre, super::gm_placeholder::unmask_gm_codes(t.trim(), &codes), post);
+                            cause = if r == orig { "untranslated" } else { "tags" };
                             (r != orig && super::gm_placeholder::codes_preserved(&orig, &r)).then_some(r)
                         }
-                        None => None,
+                        None => { cause = "incomplete"; None }
                     };
                     match ok {
                         Some(r) => {
@@ -7198,7 +7231,7 @@ async fn execute_workflow_from_prediction(
                             translated_count += 1;
                             gm_recovered += 1;
                         }
-                        None => still.push((idx, orig, pre, body, codes, post)),
+                        None => still.push((idx, orig, pre, body, codes, post, cause)),
                     }
                 }
                 gm_retry = still;
@@ -7206,6 +7239,10 @@ async fn execute_workflow_from_prediction(
         }
         // niente traduzione: queste stringhe restano com'erano nel gioco
         gm_codes_lost += gm_retry.len() as u64;
+        let mut gm_causes = MissCauses::default();
+        for r in &gm_retry {
+            gm_causes.add(r.6);
+        }
         t_outputs.push(format!("✅ Tradotte: {}/{}", translated_count, gm_str_vec.len()));
         if gm_recovered > 0 {
             t_outputs.push(format!("🔁 {} stringhe recuperate ritraducendole una per una dopo che il lotto aveva perso un codice.", gm_recovered));
@@ -7337,6 +7374,14 @@ async fn execute_workflow_from_prediction(
             runtime_translation: false,
             display_slot: if patch_success && gm_ja_slot { Some("ja".into()) } else { None },
             folded_strings: gm_folded,
+            // Le mancanti che nessuna causa spiega (non estratte o non
+            // applicate) contano come senza risposta: un nuovo giro le ritenta.
+            miss_causes: Some({
+                let total = if gm_total_in_game > 0 { gm_total_in_game as u64 } else { gm_str_vec.len() as u64 };
+                let known = gm_causes.incomplete + gm_causes.tags + gm_causes.untranslated + gm_causes.too_long;
+                gm_causes.incomplete += total.saturating_sub(gm_injected).saturating_sub(known);
+                gm_causes
+            }),
         });
     }
 
@@ -7487,6 +7532,7 @@ async fn execute_workflow_from_prediction(
             runtime_translation: false,
             display_slot: None,
             folded_strings: 0,
+            miss_causes: None,
         });
     }
 
@@ -7651,6 +7697,7 @@ async fn execute_workflow_from_prediction(
             runtime_translation: false,
             display_slot: None,
             folded_strings: 0,
+            miss_causes: None,
         });
     }
 
@@ -7782,6 +7829,7 @@ async fn execute_workflow_from_prediction(
                 runtime_translation: false,
                 display_slot: None,
                 folded_strings: 0,
+                miss_causes: None,
             });
         }
     }
@@ -7881,6 +7929,7 @@ async fn execute_workflow_from_prediction(
                             runtime_translation: true,
                             display_slot: None,
                             folded_strings: 0,
+                            miss_causes: None,
                         });
                     }
                     Err(e) => {
@@ -8695,6 +8744,7 @@ async fn execute_workflow_from_prediction(
         runtime_translation: false,
         display_slot: None,
         folded_strings: 0,
+        miss_causes: None,
     })
 }
 
@@ -10018,5 +10068,18 @@ mod effect_proof_tests {
         let n = ExecutionDeliverable::neutral("del_report", "Execution Report".into(), None, 0.01);
         assert_eq!(n.strings_written, 0);
         assert_eq!(n.proof, EffectProof::None);
+    }
+
+    /// UI-01: le cause arrivano al frontend con i nomi di `MissCause`.
+    #[test]
+    fn miss_causes_use_the_frontend_names() {
+        let mut c = MissCauses::default();
+        for cause in ["tags", "tags", "untranslated", "tooLong", "incomplete", "altro"] {
+            c.add(cause);
+        }
+        assert_eq!(c, MissCauses { incomplete: 2, tags: 2, untranslated: 1, too_long: 1 });
+        let json = serde_json::to_value(&c).unwrap();
+        assert_eq!(json["tooLong"], 1);
+        assert_eq!(json["incomplete"], 2);
     }
 }

@@ -18,7 +18,7 @@ export const renpyExecutor: MethodExecutor<RenpyReport> = {
         limit: ctx.limit,
         onProgress: ctx.onProgress,
       });
-      return { kind: 'written', extracted: r.total, written: r.translated, model: r.model, report: r };
+      return { kind: 'written', extracted: r.total, written: r.translated, unchanged: r.identical, byCause: r.byCause, model: r.model, report: r };
     } catch (error) {
       return { kind: 'error', error };
     }

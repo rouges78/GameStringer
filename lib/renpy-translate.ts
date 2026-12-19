@@ -17,6 +17,7 @@ import { clientLogger } from '@/lib/client-logger';
 import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
 import { getTranslationBackend, type TranslationBackend } from '@/lib/translation-backend';
 import { ollamaArgs } from '@/lib/ai/ollama-endpoint';
+import type { MissCause } from '@/lib/string-it/run-log';
 import {
   loadVoiceProfiles,
   getVoiceProfile,
@@ -318,6 +319,12 @@ export async function runRenpyTranslation(opts: {
    */
   identical: number;
   /**
+   * Righe rimaste senza traduzione, per causa (UI-01): `incomplete` se il
+   * motore non ha risposto o la riga non è mai stata tentata, `tags` se ha
+   * perso tag o variabili, `untranslated` se ha rimandato l'originale.
+   */
+  byCause: Partial<Record<MissCause, number>>;
+  /**
    * Stringhe uniche TENTATE in questa passata e quante ne sono state accettate.
    * Servono a non mentire quando c'è un tetto o un checkpoint precedente:
    * riportare 149/83.489 come «0% riuscito, 83.340 errori» — come faceva il
@@ -480,6 +487,8 @@ export async function runRenpyTranslation(opts: {
   // run fermata a mano in «migliaia di errori» — lo stesso sbaglio del banner
   // che divideva per 83.489 (vedi `attempted`/`accepted` qui sotto).
   const attemptedOriginals: string[] = [];
+  // Perché l'ultimo tentativo su una riga non è stato accettato (UI-01).
+  const lastMiss: Record<string, MissCause> = {};
   for (let i = 0; i < pendingOriginals.length; i += CHUNK) {
     // STOP cooperativo, controllato PRIMA di spendere il chunk successivo: chi
     // preme Stop non deve pagare altre 30 stringhe per essere ascoltato.
@@ -560,6 +569,8 @@ export async function runRenpyTranslation(opts: {
       if (!bad && codeKey(out) === codeKey(raws[k])) {
         if (out !== raws[k]) { byOriginal[slice[k]] = out; realAcceptedHere++; }
         else identityPending.push([slice[k], out]);
+      } else {
+        lastMiss[slice[k]] = !out || out.startsWith('[ERRORE]') ? 'incomplete' : echoed ? 'untranslated' : 'tags';
       }
     });
     if (realAcceptedHere > 0) {
@@ -607,6 +618,12 @@ export async function runRenpyTranslation(opts: {
   });
 
   const translated = rows.filter(r => r.translated).length;
+  const byCause: Partial<Record<MissCause, number>> = {};
+  for (const r of rows) {
+    if (r.translated) continue;
+    const c = lastMiss[r.original] ?? 'incomplete';
+    byCause[c] = (byCause[c] ?? 0) + 1;
+  }
   report({ phase: 'done', done: translated, total });
   return {
     translated, total, files,
@@ -615,6 +632,7 @@ export async function runRenpyTranslation(opts: {
     voiceProfiles: voiceProfilesUsed,
     stopped,
     identical: identityKept,
+    byCause,
     attempted: attemptedOriginals.length,
     accepted: attemptedOriginals.filter(o => byOriginal[o]).length,
   };

@@ -481,6 +481,8 @@ export default function GameDetailPage() {
       stringsTotal?: number;   // stringhe trovate, quando il percorso le misura
       runtimeOnly: boolean;    // traduzione a runtime (BepInEx): niente da scrivere
     };
+    /** Stringhe non scritte, per causa, quando il percorso le conta (UI-01). */
+    byCause?: RunCounts['byCause'];
   } | null>(null);
 
   // Pre-computed translation strategy (populated on page load)
@@ -2353,7 +2355,7 @@ export default function GameDetailPage() {
   useEffect(() => {
     const r = autoTranslateResult;
     if (!r || r.verification?.runtimeOnly) return;
-    recordRunCounts(r.verification?.stringsTotal ?? r.stringsTotal, r.verification?.stringsWritten ?? r.stringsTranslated);
+    recordRunCounts(r.verification?.stringsTotal ?? r.stringsTotal, r.verification?.stringsWritten ?? r.stringsTranslated, undefined, r.byCause ? { byCause: r.byCause } : undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoTranslateResult, gameId]);
 
@@ -2601,7 +2603,7 @@ export default function GameDetailPage() {
           if (outcome.kind === 'error') throw outcome.error;
           if (outcome.kind !== 'written' || !outcome.report) throw new Error(outcomeReason(outcome));
           const r = outcome.report;
-          recordRunCounts(r.total, r.translated, outcome.model);
+          recordRunCounts(r.total, r.translated, outcome.model, outcome);
           rpStep(3, 'done', `${r.translated}/${r.total} stringhe${r.glossaryTerms ? ` · glossario ${r.glossaryTerms}` : ''}${r.voiceProfiles ? ` · voci ${r.voiceProfiles}` : ''}`);
           // Percentuale ed errori si misurano su ciò che è stato TENTATO in
           // questa passata, non sul copione intero. Con un lotto di prova (o
@@ -2760,6 +2762,9 @@ export default function GameDetailPage() {
           if (outcome.kind === 'error') throw outcome.error;
           if (outcome.kind === 'nothing') throw new Error(outcome.reason);
           const r = outcome.report!;
+          // Anche una corsa annullata ha scritto la patch parziale: i numeri e
+          // il modello vanno nel referto come per Ren'Py e Danganronpa.
+          recordRunCounts(outcome.extracted, outcome.written, outcome.model);
           if (r.stopped) {
             // Interrotto dall'utente col pulsante Annulla: NON è né un
             // successo da wizard né un errore — il lavoro è nel checkpoint
@@ -2786,7 +2791,6 @@ export default function GameDetailPage() {
             },
           });
           await visTracker.done(r.translated, r.total);
-          recordRunCounts(outcome.extracted, outcome.written, outcome.model);
           runToast.success(t('heroJob.visDone').replace('{n}', String(r.translated)).replace('{total}', String(r.total)));
         } catch (e) {
           vStep(2, 'error', runErrorText(e));
@@ -3603,6 +3607,8 @@ export default function GameDetailPage() {
         injectedStrings?: number; runtimeTranslation?: boolean;
         /** Lingua del gioco in cui è finita la traduzione (es. "ja" per GameMaker). */
         displaySlot?: string | null;
+        /** Stringhe non scritte, per causa (UI-01): oggi solo GameMaker. */
+        missCauses?: RunCounts['byCause'] | null;
       }>('execute_complete_workflow', {
         installPath: game.installPath,
         gameTitle: game.title || game.name || 'Unknown Game',
@@ -3863,6 +3869,7 @@ export default function GameDetailPage() {
           stringsTotal: verdict.stringsTotal ?? undefined,
           runtimeOnly,
         },
+        ...(executionResult?.missCauses ? { byCause: executionResult.missCauses } : {}),
       });
 
     } catch (error: unknown) {

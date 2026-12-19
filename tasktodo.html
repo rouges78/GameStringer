@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-19T05:05">
+<meta name="tt-rev" content="2026-12-19T10:55">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,7 +256,7 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-19 05:05",
+  "updated": "2026-12-19 10:55",
   "base": "branch bench-snapshot-threshold · e6f41351",
   "bench": { "passing": 3, "target": 20, "of": 25, "engines": 3, "enginesTarget": 8, "rows": 17, "games": 16 },
   "sections": [
@@ -268,6 +268,8 @@ footer .led.on{background:var(--success)}
   ],
   "changelog": [
     { "date": "2026-12-19", "text": "Esecutore Visionaire provato su Foolish Mortals (33.221 stringhe, annullato a 420): patch parziale e checkpoint ok. Il ripristino ora sposta anche `gamestringer_ckpt_<lingua>.json` nei dati dell'app: cartella del gioco identica a prima. Resta: il referto di una corsa Visionaire annullata non ha conteggi né modello." },
+    { "date": "2026-12-19", "text": "Visionaire: anche una corsa annullata scrive nel referto conteggi e modello (`recordRunCounts` prima del controllo `stopped`, come Ren'Py). Typecheck e 98 test Vitest verdi; non ancora riprovato sul gioco." },
+    { "date": "2026-12-19", "text": "UI-01: la barra della soglia divide le mancanti per causa anche per Ren'Py e GameMaker (prima solo Godot). Unreal resta da fare." },
     { "date": "2026-12-19", "text": "Ripristino Danganronpa pulito: \"Ripristina file originali\" sposta anche `GameStringer_Translation/translations.json` (il checkpoint) in `checkpoints/<gioco>/` nei dati dell'app e toglie la cartella se resta vuota. Provato sul gioco vero: cartella del gioco senza file nostri, WAD all'md5 originale." },
     { "date": "2026-12-19", "text": "AR-01, quinto passo: TyranoScript (`tyrano-asar`), Visionaire (`visionaire-vis`), Danganronpa (`danganronpa-wad`) e il passo AI di XUnity (`unity-xunity`) girano come esecutori e portano il modello nel referto (`ollama:…` o `cloud:<provider>`; con Ollama senza modello scelto, solo `ollama`). Tracker, passi, Annulla e messaggi restano nella pagina. L'installazione di BepInEx+XUnity resta alla pagina. Manca il ciclo su `runnableMethods`." },
     { "date": "2026-12-19", "text": "UI-01: la barra della soglia mostra le righe invariate e colora le mancanti per causa (senza risposta, tag persi, rimaste in originale, troppo lunghe). Per ora le cause le passa solo Godot." },
@@ -322,7 +324,7 @@ footer .led.on{background:var(--success)}
       "problem": "Il pannello della corsa (`lib/string-it/run-log.ts`) conserva frasi, non numeri: «2.946 scritte su 6.121» su DELTARUNE era solo il testo di un toast, e la soglia del 95% non si vede da nessuna parte.",
       "solution": "Aggiungere a `RunResult` un campo `counts { extracted, written, unchanged, byCause }` (cause: risposta incompleta, `gm_codes_lost`, scartate perché rotte, troppo lunghe). Sotto il pulsante, barra a 20 tacche in stile Save Slot con la tacca d'oro al 95% e le cause come segmenti colorati. I rami GameMaker e Unreal (scarti di 6d30071a) hanno già i conteggi: basta passarli.",
       "files": ["lib/string-it/run-log.ts", "components/game-detail-client.tsx"],
-      "impact": "Alto", "effort": "M", "priority": "P0", "notes": "Fatta il 2026-12-16: `RunResult.counts { extracted, written }` riempito da ogni ramo tramite `autoTranslateResult` (salvo le corse a runtime); barra a 20 tacche con la tacca d'oro al 95% (`lib/string-it/threshold.ts`), verde se regge, ambra se no. Provata con test del componente; non vista nell'app (manca una corsa vera). Le cause per segmento (`byCause`) non ci sono: i rami non le passano in modo uniforme. 18/12: riaperta (revisione Codex): mancano `unchanged` e `byCause` in `RunCounts` e i segmenti colorati per causa. I metodi statici Unity e Unreal (tabella delle lingue) ora registrano i conteggi: prima non lo facevano. 18/12 notte: `RunCounts` ha `unchanged` e `byCause` (senza risposta, tag persi, rimaste in originale, troppo lunghe); la barra mostra le invariate in tono scuro dentro le piene e le tacche vuote colorate per causa (divise in proporzione, così un ramo può contare in righe uniche), con la legenda sotto. Li passa Godot; gli altri rami danno ancora solo `extracted`/`written` (tacche vuote grigie). Test Vitest per la barra e il pannello; non vista nell'app su una corsa vera. Restano: le cause negli altri rami (Ren'Py, GameMaker `gm_codes_lost`, Unreal).",
+      "impact": "Alto", "effort": "M", "priority": "P0", "notes": "Fatta il 2026-12-16: `RunResult.counts { extracted, written }` riempito da ogni ramo tramite `autoTranslateResult` (salvo le corse a runtime); barra a 20 tacche con la tacca d'oro al 95% (`lib/string-it/threshold.ts`), verde se regge, ambra se no. Provata con test del componente; non vista nell'app (manca una corsa vera). Le cause per segmento (`byCause`) non ci sono: i rami non le passano in modo uniforme. 18/12: riaperta (revisione Codex): mancano `unchanged` e `byCause` in `RunCounts` e i segmenti colorati per causa. I metodi statici Unity e Unreal (tabella delle lingue) ora registrano i conteggi: prima non lo facevano. 18/12 notte: `RunCounts` ha `unchanged` e `byCause` (senza risposta, tag persi, rimaste in originale, troppo lunghe); la barra mostra le invariate in tono scuro dentro le piene e le tacche vuote colorate per causa (divise in proporzione, così un ramo può contare in righe uniche), con la legenda sotto. Li passa Godot; gli altri rami danno ancora solo `extracted`/`written` (tacche vuote grigie). Test Vitest per la barra e il pannello; non vista nell'app su una corsa vera. 19/12: Ren'Py (cause per riga e invariate) e GameMaker (`missCauses` dal Rust, `gm_codes_lost` diviso per causa) passano le cause; test Vitest e Rust, non visto su una corsa vera. Resta Unreal: gli scarti avvengono dentro `translateWithFallback`, condivisa.",
   "status": "In corso", "freeze": "dentro"
     },
     {

@@ -4583,7 +4583,9 @@ gioco (`data.vis`, con l'originale in `data.vis.gs_bak`) e il checkpoint
 `gamestringer_ckpt_it.json` resta accanto. Il pannello dice "Traduzione
 interrotta: 420 su 33221 al sicuro nel checkpoint". Il referto della corsa però
 non ha i conteggi né il modello: il ramo Visionaire, quando l'utente annulla,
-esce senza `recordRunCounts` (Danganronpa annullato li scrive).
+esce senza `recordRunCounts` (Danganronpa annullato li scrive). Corretto
+il 19/12: il ramo registra conteggi e modello prima di guardare `stopped`,
+come Ren'Py. Non ancora riprovato sul gioco.
 
 **Ripristino.** Riporta `data.vis` all'md5 originale (`69ac28db…`). Il
 checkpoint restava nella cartella del gioco: ora `string_it_restore.rs` lo
@@ -4592,3 +4594,27 @@ Ren'Py, Godot e Danganronpa. Provato sul gioco: cartella identica alla foto di
 prima (nomi, dimensioni e date di tutti i 270 file).
 
 Memoria (Daedalic, Visionaire) è comprato ma non ancora installato.
+
+## Cause delle righe mancanti anche per Ren'Py e GameMaker (19/12/2026)
+
+La barra della soglia divide le tacche vuote per causa (`MissCause`: senza
+risposta, tag persi, rimaste in originale, troppo lunghe), ma fino a oggi le
+passava solo Godot.
+
+- **Ren'Py** (`renpy-translate.ts`): per ogni riga scartata si ricorda l'ultima
+  causa. Risposta vuota o `[ERRORE]` → `incomplete`; la sorgente rimandata
+  tale e quale → `untranslated`; tag `{..}`/`[..]` che non combaciano →
+  `tags`. Le righe mai tentate (Stop, lotto di prova) contano come
+  `incomplete`. Le «invariate» sono le identità legittime (`identical`).
+- **GameMaker** (`prediction_tool.rs`): `gm_codes_lost` mescolava tre cose
+  (risposta mancante, riga identica, codici persi). Ora ogni riga da ritentare
+  porta la sua causa, aggiornata a ogni nuovo tentativo, e il risultato espone
+  `missCauses`. Le mancanti che nessuna causa spiega (non applicate) vanno in
+  `incomplete`.
+- **Unreal** resta senza cause: le traduzioni rotte vengono rimesse in
+  originale dentro `translateWithFallback` (`placeholder-guard.ts`), che è
+  condivisa da molti percorsi; contarle lì chiede un canale apposta.
+
+Provato con test (Vitest su Ren'Py, Rust sui nomi dei campi), non su una corsa
+vera.
+

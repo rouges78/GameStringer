@@ -33,11 +33,11 @@ describe('godotExecutor', () => {
 
 describe('renpyExecutor', () => {
   it('passes the test-batch limit and returns the full report', async () => {
-    const report = { translated: 149, total: 83489, model: 'cloud:gemini', files: 'tl/it', glossaryTerms: 0, voiceProfiles: 0, stopped: false, identical: 3, attempted: 150, accepted: 149 };
+    const report = { translated: 149, total: 83489, model: 'cloud:gemini', files: 'tl/it', glossaryTerms: 0, voiceProfiles: 0, stopped: false, identical: 3, byCause: { incomplete: 83340 }, attempted: 150, accepted: 149 };
     renpy.mockImplementationOnce(async () => report);
     const out = await renpyExecutor.run({ ...ctx, backend: 'cloud', limit: 150 });
     expect(renpy).toHaveBeenLastCalledWith(expect.objectContaining({ backend: 'cloud', limit: 150, sourceLang: 'en' }));
-    expect(out).toEqual({ kind: 'written', extracted: 83489, written: 149, model: 'cloud:gemini', report });
+    expect(out).toEqual({ kind: 'written', extracted: 83489, written: 149, unchanged: 3, byCause: { incomplete: 83340 }, model: 'cloud:gemini', report });
   });
 });
 
