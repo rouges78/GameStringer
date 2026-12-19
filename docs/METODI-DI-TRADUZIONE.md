@@ -4537,6 +4537,29 @@ italiano: `isLikelyName` ora accetta `?`/`!` finali e gli `@nome`, e contano
 come invariati. Restano 3 frasi vere che il modello sbaglia anche una alla
 volta: 2 note lunghe con `[indent]` e una con `[url={…}]`.
 
+## Esecutori Danganronpa e XUnity: prova su giochi veri (19/12/2026)
+
+AR-01, quinto passo. Tyrano e Visionaire non sono provati: nessun gioco
+installato.
+
+**Danganronpa: Trigger Happy Havoc.** Partito dal checkpoint a 215/47.999,
+annullato dopo circa 1,5 minuti: il WAD viene comunque ricostruito. Referto:
+estratte 47.999, scritte 295, modello `cloud:ollama`. "Ripristina file
+originali" riporta `dr1_data_us.wad` all'md5 dell'originale (`af9ddb2c…`) e
+toglie i `.gsbackup`.
+
+**Blake Manor (XUnity, BepInEx già installato).** Passo AI su 9.592 testi:
+circa 74 al minuto, 2 ore. Referto: estratte 9.592, scritte 9.107, modello
+`cloud:ollama`. Il file `BepInEx/Translation/it/Text/` passa da 11.943 a
+21.050 righe.
+
+**Da sapere.**
+- Il passo AI di XUnity non si ferma a mano; salva ogni 10 gruppi.
+- L'app mostra "Italiano è già presente" perché vede il nostro file XUnity:
+  per rifare la corsa serve "Traduci comunque".
+- Il ripristino Danganronpa lasciava `GameStringer_Translation/`
+  (translations.json) nella cartella del gioco: corretto, vedi sotto.
+
 ## Danganronpa: il ripristino toglie anche il checkpoint (19/12/2026)
 
 `GameStringer_Translation/translations.json` è il checkpoint di
