@@ -27,7 +27,7 @@ export const hendrixExecutor: MethodExecutor = {
         onProgress: ctx.onProgress,
       });
       if (!(r.total > 0)) return { kind: 'nothing', reason: 'nessuna stringa in game_messages.csv' };
-      return { kind: 'written', extracted: r.total, written: r.translated, model: r.model };
+      return { kind: 'written', extracted: r.total, written: r.translated, model: r.model, ...(r.byCause ? { byCause: r.byCause } : {}) };
     } catch (error) {
       return { kind: 'error', error };
     }

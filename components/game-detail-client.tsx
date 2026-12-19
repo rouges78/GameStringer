@@ -2464,7 +2464,7 @@ export default function GameDetailPage() {
           if (outcome.kind === 'nothing') throw new Error(outcome.reason);
           const r = outcome.report!;
           await dTracker.done(r.totalTranslated, r.total);
-          recordRunCounts(outcome.extracted, outcome.written, outcome.model);
+          recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
           const detail = r.rebuild
             ? `${r.totalTranslated}/${r.total} · ${r.rebuild.wads_rebuilt.join(', ')} · ${r.rebuild.strings_written} nel WAD · verifica ${r.rebuild.verified_sample}/${r.rebuild.verified_sample_total}`
             : `${r.totalTranslated}/${r.total}`;
@@ -2773,7 +2773,7 @@ export default function GameDetailPage() {
           const r = outcome.report!;
           // Anche una corsa annullata ha scritto la patch parziale: i numeri e
           // il modello vanno nel referto come per Ren'Py e Danganronpa.
-          recordRunCounts(outcome.extracted, outcome.written, outcome.model);
+          recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
           if (r.stopped) {
             // Interrotto dall'utente col pulsante Annulla: NON è né un
             // successo da wizard né un errore — il lavoro è nel checkpoint
@@ -2900,7 +2900,7 @@ export default function GameDetailPage() {
             },
           });
           await tyTracker.done(r.translated, r.total);
-          recordRunCounts(outcome.extracted, outcome.written, outcome.model);
+          recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
           runToast.success(t('heroJob.tyranoDone').replace('{n}', String(r.translated)).replace('{total}', String(r.total)));
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);

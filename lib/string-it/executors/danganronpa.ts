@@ -19,7 +19,7 @@ export const danganronpaExecutor: MethodExecutor<DanganronpaReport> = {
       });
       // `totalTranslated` conta anche il checkpoint di corse precedenti; `stopped`
       // e `rebuild` restano nel report per i messaggi della pagina.
-      return { kind: 'written', extracted: r.total, written: r.totalTranslated, model: r.model, report: r };
+      return { kind: 'written', extracted: r.total, written: r.totalTranslated, model: r.model, report: r, ...(r.byCause ? { byCause: r.byCause } : {}) };
     } catch (error) {
       return { kind: 'error', error };
     }

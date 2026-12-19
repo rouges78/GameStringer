@@ -4626,6 +4626,20 @@ passava solo Godot.
   `GameStringer` rimasta). REANIMAL (5 stringhe, 5/5) non aveva mancanti.
   DREAD FLATS, Townfall e When Sirens Fall Silent passano dalla tabella delle
   lingue, che non chiama `upgradeUEWithAI`.
+- **Tyrano, Visionaire, Hendrix, Danganronpa** (19/12 sera): stessa regola per
+  tutti in `run-log.ts`. `missCauseOf(originale, risposta)` dice perché il
+  filtro del motore ha scartato una riga: vuota o `[ERRORE]` → `incomplete`,
+  uguale alla sorgente → `untranslated`, altrimenti codici/tag che non
+  combaciano → `tags`. `countMisses` somma l'ultima causa di ogni riga rimasta
+  fuori; quelle mai tentate (Stop, freno anti-batch-a-vuoto) contano
+  `incomplete`. Hendrix conta in frasi uniche, come il suo `total`. Visionaire
+  le passa anche quando la corsa è fermata. Limite: una riga che il controllo
+  finale di `translateWithFallback` rimette in originale (eco del prompt,
+  segnaposto inventati) qui risulta `untranslated`, perché
+  `translateWithFallbackBatched` non porta ancora gli indici scartati.
+- Restano senza cause i metodi statici (tabelle Unity, tabella delle lingue
+  Unreal) e XUnity: traducono con la funzione della pagina e il conteggio
+  finale lo fa il loro modulo.
 
 Provato con test (Vitest su Ren'Py, Rust sui nomi dei campi), non su una corsa
 vera.

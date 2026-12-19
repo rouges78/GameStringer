@@ -17,7 +17,7 @@ export const tyranoExecutor: MethodExecutor<TyranoReport> = {
         onProgress: ctx.onProgress,
       });
       // `written` = stringhe realmente scritte nei file (`applied`), non quelle tradotte.
-      return { kind: 'written', extracted: r.total, written: r.applied, model: r.model, report: r };
+      return { kind: 'written', extracted: r.total, written: r.applied, model: r.model, report: r, ...(r.byCause ? { byCause: r.byCause } : {}) };
     } catch (error) {
       // Le costanti TYRANO_ERR_* restano nel messaggio: la pagina le mappa su testi specifici.
       return { kind: 'error', error };

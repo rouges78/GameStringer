@@ -7,6 +7,7 @@ import { invoke } from '@/lib/tauri-api';
 import { autoFixPlaceholders } from '@/lib/ai/placeholder-guard';
 import { ollamaArgs } from '@/lib/ai/ollama-endpoint';
 import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
+import { countMisses, missCauseOf, type MissCause } from '@/lib/string-it/run-log';
 import { getTranslationBackend, type TranslationBackend } from '@/lib/translation-backend';
 import { clientLogger } from '@/lib/client-logger';
 import { runPreflight } from '@/lib/string-it/preflight';
@@ -107,7 +108,7 @@ export async function runHendrixTranslation(opts: {
   chunkSize?: number;
   backend?: TranslationBackend;
   onProgress?: (p: HendrixProgress) => void;
-}): Promise<{ applied: number; translated: number; total: number; model: string }> {
+}): Promise<{ applied: number; translated: number; total: number; model: string; byCause?: Partial<Record<MissCause, number>> }> {
   const tgt = (opts.targetLang || 'it').toLowerCase();
   const name = opts.targetName || 'Italiano';
   const model = opts.model || lsGet('gs_hendrix_model') || 'gemma4:e4b';
@@ -208,6 +209,7 @@ export async function runHendrixTranslation(opts: {
   const MAX_VUOTI = 3;
   let batchVuoti = 0;
   let sinceSave = 0;
+  const lastMiss = new Map<string, MissCause>(); // perché una frase resta fuori (UI-01)
   for (let i = 0; i < todo.length; i += CHUNK) {
     const slice = todo.slice(i, i + CHUNK);
     const outs = await translateSlice(slice.map(r => r.original));
@@ -216,6 +218,7 @@ export async function runHendrixTranslation(opts: {
       const orig = slice[k].original;
       const kept = accept(orig, (raw || '').trim());
       if (kept !== null) { translations[orig] = kept; accettateNelBatch++; }
+      else lastMiss.set(orig, missCauseOf(orig, raw));
     });
     if (accettateNelBatch === 0) {
       batchVuoti++;
@@ -259,5 +262,7 @@ export async function runHendrixTranslation(opts: {
   return {
     applied: applied.applied, translated: Object.keys(translations).length, total,
     model: backend === 'cloud' ? `cloud:${cloudProvider || 'sconosciuto'}` : `ollama:${model}`,
+    // Frasi uniche come `total` (i nomi di file restano fuori di proposito).
+    byCause: countMisses(new Set(todo.map(r => r.original).filter(o => !translations[o])), lastMiss),
   };
 }
