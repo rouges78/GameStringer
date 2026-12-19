@@ -2975,7 +2975,7 @@ export default function GameDetailPage() {
                   detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(done)).replace('{total}', String(total)),
                 }]),
               );
-              return { translations: res.success ? res.translations : texts.map(() => null), provider: res.provider };
+              return { translations: res.success ? res.translations : texts.map(() => null), provider: res.provider, rejectedIndexes: res.rejectedIndexes };
             },
             onProgress: p => {
               if (p.phase === 'writing') {
@@ -3053,7 +3053,7 @@ export default function GameDetailPage() {
             const detail = outcome.stopped ? `${failedPart} ${t('stringItPlan.xunityAiStopped')}` : failedPart;
             setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail }]);
             runToast.success(done, { description: detail === done ? undefined : detail, duration: 20000 });
-            recordRunCounts(result.extracted, result.written, result.model);
+            recordRunCounts(result.extracted, result.written, result.model, result);
             void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), detail);
           } else if (result.kind === 'nothing') {
             const msg = t('stringItPlan.xunityAiNoCaptures');
@@ -3183,7 +3183,7 @@ export default function GameDetailPage() {
                     detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(done)).replace('{total}', String(total)),
                   }]),
                 );
-                return { translations: res.success ? res.translations : texts.map(() => null), provider: res.provider };
+                return { translations: res.success ? res.translations : texts.map(() => null), provider: res.provider, rejectedIndexes: res.rejectedIndexes };
               },
               onProgress: p => {
                 if (p.phase === 'writing') {

@@ -4637,9 +4637,19 @@ passava solo Godot.
   finale di `translateWithFallback` rimette in originale (eco del prompt,
   segnaposto inventati) qui risulta `untranslated`, perché
   `translateWithFallbackBatched` non porta ancora gli indici scartati.
-- Restano senza cause i metodi statici (tabelle Unity, tabella delle lingue
-  Unreal) e XUnity: traducono con la funzione della pagina e il conteggio
-  finale lo fa il loro modulo.
+- **Metodi statici (tabelle Unity, tabella delle lingue Unreal) e XUnity**
+  (19/12 sera). I metodi statici traducono con la funzione della pagina: lo
+  stesso esecutore (`static-tables.ts`) registra per ogni testo mandato cosa è
+  tornato e somma le cause. `translateWithFallbackBatched` ora porta
+  `rejectedIndexes` (indici nell'intero elenco, non nel lotto), quindi qui una
+  riga rimandata all'originale dal controllo finale vale `tags`, non
+  `untranslated`. XUnity calcola le cause in `xunity-ai.ts` sull'ultima
+  risposta di ogni testo (`missCauseOf`); lì il controllo dei tag è
+  `sameMarkup`, quindi non usa `rejectedIndexes` e una riga rimasta in
+  originale per il controllo finale vale `untranslated`. Corsa vera sulla
+  tabella delle lingue di DREAD FLATS (Unreal, Ollama locale): 51/52 scritte,
+  referto con `byCause: {untranslated: 1}`, barra «1 rimaste in originale»;
+  gioco ripristinato. Unity statico e XUnity provati solo con test.
 
 Provato con test (Vitest su Ren'Py, Rust sui nomi dei campi), non su una corsa
 vera.

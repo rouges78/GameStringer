@@ -37,6 +37,7 @@ export function xunityExecutor(extras: XUnityExtras): MethodExecutor<XUnityRepor
         return {
           kind: 'written', extracted: outcome.total, written: outcome.changed,
           model: `cloud:${provider || 'sconosciuto'}`, report: outcome,
+          ...(outcome.byCause ? { byCause: outcome.byCause } : {}),
         };
       } catch (error) {
         return { kind: 'error', error };
