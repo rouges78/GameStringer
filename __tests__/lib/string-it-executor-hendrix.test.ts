@@ -19,6 +19,13 @@ describe('hendrixExecutor', () => {
     }));
   });
 
+  it('passes the miss causes on (UI-01)', async () => {
+    run.mockResolvedValue({ applied: 10, translated: 8, total: 10, model: 'ollama:x', byCause: { tags: 1, untranslated: 1 } });
+    await expect(hendrixExecutor.run(ctx)).resolves.toEqual({
+      kind: 'written', extracted: 10, written: 8, model: 'ollama:x', byCause: { tags: 1, untranslated: 1 },
+    });
+  });
+
   it('says nothing was there when the CSV has no strings', async () => {
     run.mockResolvedValue({ applied: 0, translated: 0, total: 0, model: 'ollama:x' });
     const out = await hendrixExecutor.run(ctx);

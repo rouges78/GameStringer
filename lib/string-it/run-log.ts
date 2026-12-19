@@ -28,6 +28,36 @@ export interface RunLogEntry {
 export type MissCause = 'incomplete' | 'tags' | 'untranslated' | 'tooLong';
 export const MISS_CAUSES: MissCause[] = ['incomplete', 'tags', 'untranslated', 'tooLong'];
 
+/**
+ * Perché il filtro di un motore ha scartato una riga, con la stessa regola per
+ * tutti: nessuna risposta (o `[ERRORE]`), la sorgente rimandata uguale,
+ * altrimenti codici e tag che non combaciano.
+ */
+export function missCauseOf(original: string, raw: string | null | undefined): MissCause {
+  const out = (raw ?? '').trim();
+  if (!out || out.startsWith('[ERRORE]')) return 'incomplete';
+  return out === original.trim() ? 'untranslated' : 'tags';
+}
+
+/**
+ * Somma per causa le righe rimaste senza traduzione: ognuna con l'ultima causa
+ * vista, quelle mai tentate (Stop, freno, lotto di prova) come `incomplete`.
+ * `undefined` se non ne manca nessuna.
+ */
+export function countMisses<K>(
+  missing: Iterable<K>,
+  lastMiss: Map<K, MissCause>,
+): Partial<Record<MissCause, number>> | undefined {
+  const byCause: Partial<Record<MissCause, number>> = {};
+  let any = false;
+  for (const k of missing) {
+    const c = lastMiss.get(k) ?? 'incomplete';
+    byCause[c] = (byCause[c] ?? 0) + 1;
+    any = true;
+  }
+  return any ? byCause : undefined;
+}
+
 /** Quante stringhe la corsa ha estratto e quante sono entrate nel gioco. */
 export interface RunCounts {
   extracted: number;

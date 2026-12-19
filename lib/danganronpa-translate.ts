@@ -15,6 +15,7 @@ import { acceptOfflineTranslation } from '@/lib/hendrix-translate';
 import { clientLogger } from '@/lib/client-logger';
 import { runPreflight } from '@/lib/string-it/preflight';
 import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
+import { countMisses, missCauseOf, type MissCause } from '@/lib/string-it/run-log';
 import { getTranslationBackend, type TranslationBackend } from '@/lib/translation-backend';
 import { ollamaArgs } from '@/lib/ai/ollama-endpoint';
 
@@ -63,7 +64,7 @@ export async function runDanganronpaTranslation(opts: {
   backend?: TranslationBackend;
   gameId?: string;
   onProgress?: (p: DanganronpaProgress) => void;
-}): Promise<{ translatedNow: number; totalTranslated: number; total: number; stopped: boolean; frenato: boolean; rebuild: DanganronpaRebuildResult | null; model: string }> {
+}): Promise<{ translatedNow: number; totalTranslated: number; total: number; stopped: boolean; frenato: boolean; rebuild: DanganronpaRebuildResult | null; model: string; byCause?: Partial<Record<MissCause, number>> }> {
   const tgt = (opts.targetLang || 'it').toLowerCase();
   const model = opts.model || lsGet('gs_hendrix_model') || 'gemma4:e4b';
   const backend = opts.backend || getTranslationBackend('danganronpa');
@@ -198,6 +199,7 @@ export async function runDanganronpaTranslation(opts: {
   const MAX_VUOTI = 3;
   let batchVuoti = 0;
   let frenato = false;
+  const lastMiss = new Map<TranslationRow, MissCause>(); // perché una riga resta fuori (UI-01)
   for (let i = 0; i < todo.length; i += CHUNK) {
     if (STOPS.has(opts.gamePath)) { stopped = true; break; }
     const slice = todo.slice(i, i + CHUNK);
@@ -212,6 +214,8 @@ export async function runDanganronpaTranslation(opts: {
         translatedNow++;
         translatedTotal++;
         accettateNelBatch++;
+      } else {
+        lastMiss.set(slice[k], missCauseOf(slice[k].original, raw));
       }
     });
 
@@ -252,5 +256,6 @@ export async function runDanganronpaTranslation(opts: {
   return {
     translatedNow, totalTranslated: translatedTotal, total, stopped, frenato, rebuild,
     model: backend === 'cloud' ? `cloud:${cloudProvider || 'sconosciuto'}` : `ollama:${model}`,
+    byCause: countMisses(rows.filter(r => !r.translated), lastMiss),
   };
 }

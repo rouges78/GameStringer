@@ -18,6 +18,7 @@ import { runPreflight } from '@/lib/string-it/preflight';
 import { get, set, del } from 'idb-keyval';
 import { gamePathKey } from '@/lib/game-path';
 import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
+import { countMisses, missCauseOf, type MissCause } from '@/lib/string-it/run-log';
 import { ollamaArgs } from '@/lib/ai/ollama-endpoint';
 
 export type TyranoBackend = 'ollama' | 'cloud';
@@ -87,7 +88,7 @@ export async function runTyranoTranslation(opts: {
   model?: string;
   chunkSize?: number;
   onProgress?: (p: TyranoProgress) => void;
-}): Promise<{ applied: number; total: number; translated: number; backend: TyranoBackend; sourceLang: string; model: string }> {
+}): Promise<{ applied: number; total: number; translated: number; backend: TyranoBackend; sourceLang: string; model: string; byCause?: Partial<Record<MissCause, number>> }> {
   const tgt = (opts.targetLang || 'it').toLowerCase();
   const backend: TyranoBackend = opts.backend || 'ollama';
   const model = opts.model || lsGet('gs_hendrix_model') || 'gemma4:e4b';
@@ -155,6 +156,7 @@ export async function runTyranoTranslation(opts: {
 
   // 3) Traduzione a blocchi (checkpoint periodico, resume automatico)
   let sinceSave = 0;
+  const lastMiss = new Map<string, MissCause>(); // perché una riga resta fuori (UI-01)
   for (let i = 0; i < todo.length; i += CHUNK) {
     const slice = todo.slice(i, i + CHUNK);
     const outs = await translate(slice.map(s => s.original), src);
@@ -164,6 +166,8 @@ export async function runTyranoTranslation(opts: {
       const bad = !out || out.startsWith('[ERRORE]');
       if (!bad && accept(s.original, out) !== null) {
         translations[s.id] = out;
+      } else {
+        lastMiss.set(s.id, missCauseOf(s.original, raw));
       }
     });
     done += slice.length;
@@ -190,5 +194,6 @@ export async function runTyranoTranslation(opts: {
   return {
     applied: result?.strings_replaced ?? translated, total, translated, backend, sourceLang: src,
     model: backend === 'cloud' ? `cloud:${cloudProvider || 'sconosciuto'}` : `ollama:${model}`,
+    byCause: countMisses(all.filter(s => translations[s.id] === undefined).map(s => s.id), lastMiss),
   };
 }
