@@ -263,12 +263,12 @@ export function isBrokenTranslation(source: string, translation: string): boolea
 export function rejectBrokenTranslations(
   sources: string[],
   translations: string[],
-): { translations: string[]; rejected: number } {
-  let rejected = 0;
+): { translations: string[]; rejected: number; rejectedIndexes: number[] } {
+  const rejectedIndexes: number[] = [];
   const out = translations.map((t, i) => {
     const src = sources[i] ?? '';
-    if (isBrokenTranslation(src, t)) { rejected++; return src; }
+    if (isBrokenTranslation(src, t)) { rejectedIndexes.push(i); return src; }
     return t;
   });
-  return { translations: out, rejected };
+  return { translations: out, rejected: rejectedIndexes.length, rejectedIndexes };
 }

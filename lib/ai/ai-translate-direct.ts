@@ -87,6 +87,8 @@ export interface TranslateResult {
   error?: string;
   /** Statistiche del passaggio di riflessione (write → reflect → refine), se eseguito */
   reflection?: { candidates: number; refined: number; repaired?: number };
+  /** Posizioni scartate dall'ultimo controllo (eco del prompt, segnaposto inventati): tornate all'originale. */
+  rejectedIndexes?: number[];
 }
 
 
@@ -2233,7 +2235,7 @@ export async function translateWithFallback(
             translations = sane.translations;
           }
 
-          return { translations, provider: provider.name, success: true, reflection: reflectionStats };
+          return { translations, provider: provider.name, success: true, reflection: reflectionStats, ...(sane.rejected > 0 ? { rejectedIndexes: sane.rejectedIndexes } : {}) };
         }
         break;
       } catch (err: unknown) {

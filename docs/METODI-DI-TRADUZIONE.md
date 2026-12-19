@@ -4611,9 +4611,13 @@ passava solo Godot.
   porta la sua causa, aggiornata a ogni nuovo tentativo, e il risultato espone
   `missCauses`. Le mancanti che nessuna causa spiega (non applicate) vanno in
   `incomplete`.
-- **Unreal** resta senza cause: le traduzioni rotte vengono rimesse in
-  originale dentro `translateWithFallback` (`placeholder-guard.ts`), che è
-  condivisa da molti percorsi; contarle lì chiede un canale apposta.
+- **Unreal**: il canale c'è dal 19/12 sera. `rejectBrokenTranslations`
+  restituisce anche `rejectedIndexes` e `translateWithFallback` li passa nel
+  risultato (solo se ce n'è almeno uno). `upgradeUEWithAI` conta ogni riga
+  non cambiata: nessuna risposta → `incomplete`, scartata dal controllo finale
+  (eco del prompt, segnaposto inventati) → `tags`, restituita uguale →
+  `untranslated`. Le identità legittime (nomi propri) finiscono in
+  `untranslated`, come già nel conteggio dei «falliti».
 
 Provato con test (Vitest su Ren'Py, Rust sui nomi dei campi), non su una corsa
 vera.
