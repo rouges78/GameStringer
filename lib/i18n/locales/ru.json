@@ -6396,6 +6396,8 @@
     "restoreManual": "{method}: нужно восстановить вручную",
     "restoreError": "{method}: не удалось восстановить",
     "restoreNothing": "В этой папке нет изменений GameStringer для отмены.",
+    "folderSame": "Папка совпадает со снимком до String it ({files} файлов).",
+    "folderDiffers": "После восстановления папка отличается от снимка до String it: добавлено {added}, удалено {removed}, другой размер у {changed}.",
     "showAll": "Показать все ({n})",
     "showLess": "Свернуть",
     "howToSeeTitle": "Как увидеть это в игре",

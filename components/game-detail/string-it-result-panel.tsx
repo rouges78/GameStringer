@@ -6,7 +6,7 @@ import { CheckCircle2, AlertTriangle, XCircle, Info, RotateCcw, Loader2, Eye, Sh
 
 import { useTranslation } from '@/lib/i18n';
 import { MISS_CAUSES, type MissCause, type RunLogEntry, type RunLogLevel, type RunResult } from '@/lib/string-it/run-log';
-import { probeStringItRestore, restoreStringIt, steamAppState, steamValidation } from '@/lib/string-it/restore';
+import { compareGameFolder, probeStringItRestore, restoreStringIt, steamAppState, steamValidation } from '@/lib/string-it/restore';
 import { hintLanguage } from '@/lib/string-it/display-hint';
 import { thresholdBar, TICKS } from '@/lib/string-it/threshold';
 
@@ -44,11 +44,14 @@ const VERIFY_TIMEOUT_MS = 15 * 60 * 1000;
 export function StringItResultPanel({
   lastRun,
   gamePath,
+  gameKey,
   busy,
   onEntry,
 }: {
   lastRun: RunResult | null;
   gamePath?: string;
+  /** Chiave del referto su disco: serve a trovare la foto della cartella. */
+  gameKey?: string;
   busy: boolean;
   onEntry: (entry: RunLogEntry) => void;
 }) {
@@ -81,6 +84,20 @@ export function StringItResultPanel({
       for (const r of report.restored) onEntry({ level: 'success', message: t('stringItResult.restored').replace('{method}', r.method), description: r.detail, at });
       for (const s of report.skipped) onEntry({ level: 'warning', message: t('stringItResult.restoreManual').replace('{method}', s.method), description: s.reason, at });
       for (const e of report.errors) onEntry({ level: 'error', message: t('stringItResult.restoreError').replace('{method}', e.method), description: e.error, at });
+      // La cartella torna come nella foto dell'avvio? Solo percorso e dimensione (AR-04).
+      const diff = report.restored.length > 0 && gameKey ? await compareGameFolder(gameKey, gamePath).catch(() => null) : null;
+      if (diff) {
+        const same = diff.added + diff.removed + diff.changed === 0;
+        onEntry(same
+          ? { level: 'success', message: t('stringItResult.folderSame').replace('{files}', String(diff.files)), at }
+          : {
+            level: 'warning',
+            message: t('stringItResult.folderDiffers')
+              .replace('{added}', String(diff.added)).replace('{removed}', String(diff.removed)).replace('{changed}', String(diff.changed)),
+            description: diff.examples.join(' · '),
+            at,
+          });
+      }
       if (report.restored.length > 0) setVerifyOffer((await steamAppState(gamePath).catch(() => null)) !== null);
       if (report.restored.length + report.skipped.length + report.errors.length === 0) {
         onEntry({ level: 'info', message: t('stringItResult.restoreNothing'), at });

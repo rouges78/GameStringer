@@ -6396,6 +6396,8 @@
     "restoreManual": "{method}: precisa ser restaurado manualmente",
     "restoreError": "{method}: falha ao restaurar",
     "restoreNothing": "Nenhuma alteração do GameStringer para desfazer nesta pasta.",
+    "folderSame": "Pasta idêntica à foto tirada antes do String it ({files} arquivos).",
+    "folderDiffers": "Após a restauração a pasta difere da foto tirada antes do String it: {added} adicionados, {removed} removidos, {changed} com tamanho diferente.",
     "showAll": "Mostrar tudo ({n})",
     "showLess": "Mostrar menos",
     "howToSeeTitle": "Como ver no jogo",

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-19T15:55">
+<meta name="tt-rev" content="2026-12-19T18:20">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,7 +256,7 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-19 15:55",
+  "updated": "2026-12-19 18:20",
   "base": "branch bench-snapshot-threshold · e6f41351",
   "bench": { "passing": 3, "target": 20, "of": 25, "engines": 3, "enginesTarget": 8, "rows": 17, "games": 16 },
   "sections": [
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-19", "text": "AR-04: foto della cartella del gioco all'avvio di String it (percorso e dimensione di ogni file, solo a gioco pulito) in `runs/<gioco>/baseline.json`; dopo «Ripristina» il pannello dice se la cartella è tornata uguale o elenca i file diversi. Test Rust e Vitest. Corsa vera su DREAD FLATS: foto di 37 file (14,5 GB) all'avvio in un attimo, dopo il ripristino «Cartella uguale alla foto (37 file)»." },
     { "date": "2026-12-19", "text": "Esecutore Visionaire provato su Foolish Mortals (33.221 stringhe, annullato a 420): patch parziale e checkpoint ok. Il ripristino ora sposta anche `gamestringer_ckpt_<lingua>.json` nei dati dell'app: cartella del gioco identica a prima. Resta: il referto di una corsa Visionaire annullata non ha conteggi né modello." },
     { "date": "2026-12-19", "text": "Visionaire: anche una corsa annullata scrive nel referto conteggi e modello (`recordRunCounts` prima del controllo `stopped`, come Ren'Py). Typecheck e 98 test Vitest verdi; non ancora riprovato sul gioco." },
     { "date": "2026-12-19", "text": "UI-01: cause delle righe mancanti anche per Tyrano, Visionaire, Hendrix e Danganronpa, con una regola sola (`missCauseOf`). Restano i metodi statici e XUnity." },
@@ -410,7 +411,7 @@ footer .led.on{background:var(--success)}
       "problem": "Il registro della corsa vive in `localStorage` (`gs.stringit.lastRun.*`, al massimo 40 righe). Su DELTARUNE il conteggio per causa è stato cancellato dal ripristino prima che qualcuno lo leggesse.",
       "solution": "Un comando Rust `save_run_report` scrive `%LOCALAPPDATA%\\GameStringer\\runs\\<gioco>\\<ISO>.json` (accanto alle sessioni spostate da 920d3317) con piano, modello, conteggi per causa, durate e hash della foto. `string_it_restore.rs` non lo tocca mai; il pannello legge l'ultimo.",
       "files": ["src-tauri/src/commands/run_report.rs", "lib/string-it/run-log.ts", "components/game-detail-client.tsx"],
-      "notes": "Fatto il 2026-12-17: `save_run_report` / `load_last_run_report` in `run_report.rs` (scrittura atomica, ultimi 20 per gioco, chiave ripulita); ogni `saveRunResult` scrive anche su disco e la scheda legge il referto più recente. Test: 3 Rust, 3 Vitest. Non ancora provato nell'app su una corsa vera. Il referto oggi contiene solo le righe del pannello: piano, modello e conteggi per causa arrivano con UI-01. 18/12: riaperta (revisione Codex): il referto non ha ancora piano, modello e hash della foto iniziale. 18/12 sera: il referto registra all'avvio il piano (motore, fiducia, metodi in ordine con i bloccati), la lingua e la scelta cloud/locale del motore (`summarizePlan`, test Vitest). Restano: il nome esatto del modello, che ogni ramo sceglie da sé (arriva con AR-01), e l'impronta della foto iniziale, perché String it oggi non fotografa la cartella (lo fa solo `bench-snapshot.js`, a mano).",
+      "notes": "Fatto il 2026-12-17: `save_run_report` / `load_last_run_report` in `run_report.rs` (scrittura atomica, ultimi 20 per gioco, chiave ripulita); ogni `saveRunResult` scrive anche su disco e la scheda legge il referto più recente. Test: 3 Rust, 3 Vitest. Non ancora provato nell'app su una corsa vera. Il referto oggi contiene solo le righe del pannello: piano, modello e conteggi per causa arrivano con UI-01. 18/12: riaperta (revisione Codex): il referto non ha ancora piano, modello e hash della foto iniziale. 18/12 sera: il referto registra all'avvio il piano (motore, fiducia, metodi in ordine con i bloccati), la lingua e la scelta cloud/locale del motore (`summarizePlan`, test Vitest). Restano: il nome esatto del modello, che ogni ramo sceglie da sé (arriva con AR-01), e l'impronta della foto iniziale, perché String it oggi non fotografa la cartella (lo fa solo `bench-snapshot.js`, a mano). 19/12 sera: il nome del modello è nel referto (`model`, dagli esecutori). Foto della cartella: `snapshot_game_folder` all'avvio, solo se il gioco non ha niente da ripristinare (altrimenti resta la foto pulita di prima), percorso e dimensione senza hash (scelta di Davide: l'hash costa minuti sui giochi grandi); `compare_game_folder` dopo «Ripristina» scrive nel pannello «cartella uguale» o i file aggiunti/tolti/cambiati. Una modifica a parità di dimensione non si vede: per quella resta `bench-snapshot.js --hash`. Provata su DREAD FLATS: 37 file, 14,5 GB, cartella uguale dopo il ripristino.",
       "impact": "Alto", "effort": "S", "priority": "P0", "status": "In corso", "freeze": "dentro"
     },
     {

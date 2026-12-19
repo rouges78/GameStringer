@@ -6396,6 +6396,8 @@
     "restoreManual": "{method}: 수동 복원 필요",
     "restoreError": "{method}: 복원 실패",
     "restoreNothing": "이 폴더에는 되돌릴 GameStringer 변경 사항이 없습니다.",
+    "folderSame": "폴더가 String it 이전 스냅샷과 같습니다 ({files}개 파일).",
+    "folderDiffers": "복원 후 폴더가 String it 이전 스냅샷과 다릅니다: 추가 {added}, 삭제 {removed}, 크기 다름 {changed}.",
     "showAll": "모두 보기 ({n})",
     "showLess": "간단히 보기",
     "howToSeeTitle": "게임에서 확인하는 방법",

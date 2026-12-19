@@ -6396,6 +6396,8 @@
     "restoreManual": "{method}: needs a manual restore",
     "restoreError": "{method}: restore failed",
     "restoreNothing": "No GameStringer changes to undo in this folder.",
+    "folderSame": "Folder identical to the photo taken before String it ({files} files).",
+    "folderDiffers": "After the restore the folder differs from the photo taken before String it: {added} added, {removed} removed, {changed} with a different size.",
     "showAll": "Show all ({n})",
     "showLess": "Show less",
     "howToSeeTitle": "How to see it in the game",

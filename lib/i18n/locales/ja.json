@@ -6396,6 +6396,8 @@
     "restoreManual": "{method}: 手動での復元が必要です",
     "restoreError": "{method}: 復元に失敗しました",
     "restoreNothing": "このフォルダーには元に戻す GameStringer の変更はありません。",
+    "folderSame": "フォルダーは String it 前のスナップショットと同一です（{files} ファイル）。",
+    "folderDiffers": "復元後のフォルダーは String it 前のスナップショットと異なります：追加 {added}、削除 {removed}、サイズ違い {changed}。",
     "showAll": "すべて表示 ({n})",
     "showLess": "表示を減らす",
     "howToSeeTitle": "ゲーム内で確認する方法",

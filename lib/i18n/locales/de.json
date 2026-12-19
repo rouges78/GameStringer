@@ -6396,6 +6396,8 @@
     "restoreManual": "{method}: muss manuell wiederhergestellt werden",
     "restoreError": "{method}: Wiederherstellung fehlgeschlagen",
     "restoreNothing": "Keine GameStringer-Änderungen in diesem Ordner rückgängig zu machen.",
+    "folderSame": "Ordner identisch mit dem Foto vor String it ({files} Dateien).",
+    "folderDiffers": "Nach der Wiederherstellung weicht der Ordner vom Foto vor String it ab: {added} hinzugefügt, {removed} entfernt, {changed} mit anderer Größe.",
     "showAll": "Alle anzeigen ({n})",
     "showLess": "Weniger anzeigen",
     "howToSeeTitle": "So siehst du es im Spiel",

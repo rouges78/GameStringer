@@ -12,6 +12,7 @@
 import { invoke, isTauri } from '@/lib/tauri-api';
 import type { DisplayHint } from '@/lib/string-it/display-hint';
 import type { TranslationPlan } from '@/lib/string-it/plan';
+import type { FolderSnapshot } from '@/lib/string-it/restore';
 
 export type RunLogLevel = 'success' | 'error' | 'info' | 'warning';
 
@@ -101,6 +102,8 @@ export interface RunResult {
   display?: DisplayHint;
   /** Assente nelle corse a runtime e in quelle che non misurano (vedi threshold.ts). */
   counts?: RunCounts;
+  /** Foto della cartella del gioco presa all'avvio, per controllare il ripristino (AR-04). */
+  snapshot?: FolderSnapshot;
 }
 
 const KEY_PREFIX = 'gs.stringit.lastRun.';

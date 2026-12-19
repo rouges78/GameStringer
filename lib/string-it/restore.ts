@@ -45,6 +45,36 @@ export function restoreStringIt(gamePath: string): Promise<StringItRestoreReport
   return invoke<StringItRestoreReport>('string_it_restore', { gamePath });
 }
 
+/** Foto della cartella del gioco prima di String it: percorso e dimensione di ogni file (AR-04). */
+export interface FolderSnapshot {
+  files: number;
+  bytes: number;
+  takenAt: number;
+  /** `false`: il gioco aveva già file nostri, vale la foto pulita di una corsa precedente. */
+  fresh: boolean;
+}
+
+/** La cartella dopo il ripristino, confrontata con la foto. */
+export interface FolderDiff {
+  takenAt: number;
+  files: number;
+  added: number;
+  removed: number;
+  changed: number;
+  /** `+ percorso`, `- percorso`, `~ percorso` (dimensione diversa); i primi 12. */
+  examples: string[];
+}
+
+/** `null` se il gioco ha già file nostri e non esiste una foto pulita. */
+export function snapshotGameFolder(gameKey: string, gamePath: string): Promise<FolderSnapshot | null> {
+  return invoke<FolderSnapshot | null>('snapshot_game_folder', { gameKey, gamePath });
+}
+
+/** `null` se per il gioco non c'è una foto. */
+export function compareGameFolder(gameKey: string, gamePath: string): Promise<FolderDiff | null> {
+  return invoke<FolderDiff | null>('compare_game_folder', { gameKey, gamePath });
+}
+
 /** Il gioco visto da Steam (appmanifest_*.acf). */
 export interface SteamAppState {
   appId: string;

@@ -6396,6 +6396,8 @@
     "restoreManual": "{method} : à restaurer manuellement",
     "restoreError": "{method} : échec de la restauration",
     "restoreNothing": "Aucune modification de GameStringer à annuler dans ce dossier.",
+    "folderSame": "Dossier identique à la photo prise avant String it ({files} fichiers).",
+    "folderDiffers": "Après la restauration, le dossier diffère de la photo prise avant String it : {added} ajoutés, {removed} supprimés, {changed} de taille différente.",
     "showAll": "Tout afficher ({n})",
     "showLess": "Afficher moins",
     "howToSeeTitle": "Comment le voir dans le jeu",

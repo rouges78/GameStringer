@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('@/lib/i18n', () => ({
@@ -11,12 +11,19 @@ vi.mock('@/lib/i18n', () => ({
     language: 'it',
   }),
 }));
+const restore = vi.hoisted(() => ({
+  probe: vi.fn(() => Promise.resolve({ restorable: [] as { method: string; detail: string }[], manual: [] })),
+  restore: vi.fn(),
+  compare: vi.fn(),
+}));
 vi.mock('@/lib/string-it/restore', () => ({
-  probeStringItRestore: () => Promise.resolve({ restorable: [], manual: [] }),
-  restoreStringIt: vi.fn(),
+  probeStringItRestore: restore.probe,
+  restoreStringIt: restore.restore,
+  compareGameFolder: restore.compare,
   steamAppState: () => Promise.resolve(null),
   steamValidation: vi.fn(),
 }));
+vi.mock('@/lib/confirm-dialog', () => ({ confirmDialog: () => Promise.resolve(true) }));
 
 import { StringItResultPanel } from '@/components/game-detail/string-it-result-panel';
 import type { RunCounts } from '@/lib/string-it/run-log';
@@ -51,5 +58,28 @@ describe('StringItResultPanel: barra della soglia', () => {
     expect(meter.querySelectorAll('[data-tick="incomplete"]')).toHaveLength(1);
     expect(screen.getByText('stringItResult.unchanged')).toBeTruthy();
     expect(screen.getByText('stringItResult.cause.tags')).toBeTruthy();
+  });
+});
+
+describe('StringItResultPanel: ripristino e foto della cartella (AR-04)', () => {
+  const restoreOnce = async (diff: unknown) => {
+    restore.probe.mockResolvedValueOnce({ restorable: [{ method: 'unreal', detail: 'pak' }], manual: [] });
+    restore.restore.mockResolvedValueOnce({ restored: [{ method: 'unreal', detail: 'pak' }], skipped: [], errors: [] });
+    restore.compare.mockResolvedValueOnce(diff);
+    const onEntry = vi.fn();
+    render(<StringItResultPanel lastRun={run()} gamePath="g" gameKey="steam_1" busy={false} onEntry={onEntry} />);
+    fireEvent.click(await screen.findByText('stringItResult.restore'));
+    await waitFor(() => expect(restore.compare).toHaveBeenCalledWith('steam_1', 'g'));
+    return onEntry;
+  };
+
+  it('dice che la cartella è tornata come nella foto', async () => {
+    const onEntry = await restoreOnce({ takenAt: 1, files: 3, added: 0, removed: 0, changed: 0, examples: [] });
+    await waitFor(() => expect(onEntry).toHaveBeenCalledWith(expect.objectContaining({ level: 'success', message: 'stringItResult.folderSame' })));
+  });
+
+  it('avvisa se la cartella è diversa, con i percorsi', async () => {
+    const onEntry = await restoreOnce({ takenAt: 1, files: 3, added: 1, removed: 0, changed: 0, examples: ['+ a_P.pak'] });
+    await waitFor(() => expect(onEntry).toHaveBeenCalledWith(expect.objectContaining({ level: 'warning', description: '+ a_P.pak' })));
   });
 });
