@@ -4276,6 +4276,16 @@ sostituzione di stringhe che sembrano `chiave = valore`, opzioni (`-c`,
 contano nell'esito dello stadio. Test con le righe di GK2; giro reale non
 rifatto.
 
+**Giro reale rifatto (19/12/2026).** String it su GK2 (`generic-workflow`,
+Ollama locale, ~20 min): 309 stringhe estratte da un solo file, 5 scritte
+(1%, sotto la soglia: giusto, non è testo del gioco). Diff con hash
+(`bench-snapshot.js --hash`): cambiato **solo** `GK2/INSTALL.TXT`;
+`RESOURCE.CFG`, `SierraLauncher.ini` e il comando di avvio intatti. La guardia
+tiene. Ripristino: identico agli hash, e il pannello ha detto «Cartella uguale
+alla foto (904 file)» (AR-04). Resta: `INSTALL.TXT` è il testo
+dell'installatore DOS, non del gioco; il testo vero sta nei `RESOURCE.*` SCI,
+che nessun metodo legge.
+
 ## Unreal — DREAD FLATS: String it non scrive nulla e passa all'OCR (13/12/2026)
 
 String it su DREAD FLATS (Unreal, senza italiano: banco valido) ha trovato
