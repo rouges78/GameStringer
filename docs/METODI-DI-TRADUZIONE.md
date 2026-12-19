@@ -4618,6 +4618,14 @@ passava solo Godot.
   (eco del prompt, segnaposto inventati) → `tags`, restituita uguale →
   `untranslated`. Le identità legittime (nomi propri) finiscono in
   `untranslated`, come già nel conteggio dei «falliti».
+  Corsa vera il 19/12 su Heritage (UE, pak di localizzazione, 110 stringhe,
+  Ollama `qwen3.5:35b-a3b` in locale, circa 4 minuti): 101/110 scritte (91%),
+  referto `byCause: { untranslated: 9 }`, la barra mostra «9 rimaste in
+  originale». Nessuno scarto del controllo finale, quindi `tags` non si è
+  visto su un gioco. Ripristino pulito (via `_P.pak`, nessuna cartella
+  `GameStringer` rimasta). REANIMAL (5 stringhe, 5/5) non aveva mancanti.
+  DREAD FLATS, Townfall e When Sirens Fall Silent passano dalla tabella delle
+  lingue, che non chiama `upgradeUEWithAI`.
 
 Provato con test (Vitest su Ren'Py, Rust sui nomi dei campi), non su una corsa
 vera.
