@@ -4716,8 +4716,18 @@ libera (l'XML si ricomprime tutto, niente vincolo «a parità di regione»).
 
 Prova sull'archivio vero, solo in memoria: 13.849 battute inglesi, 1979
 traduzioni di prova scritte e rilette identiche, le altre invariate, tutte le
-altre voci con le stesse dimensioni. Da fare: corsa vera dall'app + ripristino
-con hash, e **prova in gioco** (il gioco potrebbe controllare l'archivio).
+altre voci con le stesse dimensioni.
+
+**Corsa vera dall'app (21/12/2026, Ollama locale, 33 minuti):** 13.849 battute
+lette, **3.891 scritte (28%, sotto la soglia del 95%)**. `data.vis` riscritto
+(80.470.139 -> 80.433.852 byte), salvataggi incrementali tutti andati a buon
+fine (`Archivio patchato: N su N proposte`), nessuna traduzione uguale
+all'originale. «Ripristina file originali»: hash **identici** allo snapshot,
+`.gs_bak` e checkpoint spariti. Il 72% mancante non è un guasto della scrittura:
+`accept` in `lib/visionaire-translate.ts` scarta le uscite uguali all'originale
+o con segnaposto diversi, e le battute brevi (nomi, «...», numeri) escono
+uguali. Da fare: contare quante sono per motivo, e la **prova in gioco** (il
+gioco potrebbe controllare l'archivio).
 
 ## Campione prima/dopo nel referto: prova su Danganronpa (21/12/2026, UI-05)
 

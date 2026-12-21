@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-21T16:00">
+<meta name="tt-rev" content="2026-12-21T20:00">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,7 +256,7 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-21 16:00",
+  "updated": "2026-12-21 20:00",
   "base": "branch bench-snapshot-threshold · e6f41351",
   "bench": { "passing": 3, "target": 20, "of": 25, "engines": 3, "enginesTarget": 8, "rows": 17, "games": 16 },
   "sections": [
@@ -267,6 +267,7 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-21", "text": "Visionaire 3, corsa vera su Memoria (Ollama locale, 33 min): 3891/13849 battute scritte (28%, sotto la soglia del 95%), `data.vis` riscritto e ripristinato con hash identico allo snapshot. Il resto è scartato da `accept` (uscita uguale all'originale o segnaposto diversi): da contare per motivo. Manca la prova in gioco." },
     { "date": "2026-12-21", "text": "Visionaire 3: Memoria non aveva un VBIN perché è un archivio `VIS3` (Visionaire del 2013), con i testi in un XML cifrato e compresso a blocchi. Nuovo `src-tauri/src/commands/vis3.rs`: ricava la chiave XOR della directory dalla struttura (quella di Memoria non è tra le note), legge le battute inglesi (`T255/T256` con la lingua `EN|EN`) e le riscrive sopra l'inglese partendo sempre dal `.gs_bak`, ricomprimendo e spostando gli offset; gli altri file restano identici. Agganciato ai comandi Visionaire esistenti, nessuna modifica lato TypeScript. Scelta di Davide: italiano sopra l'inglese. Test Rust (4 nuovi, 88 Visionaire verdi); prova sull'archivio vero solo in memoria: 13.849 battute, 1.979 traduzioni scritte e rilette identiche. Da fare: corsa vera dall'app, ripristino con hash e prova in gioco." },
     { "date": "2026-12-21", "text": "UI-05: il referto della corsa conserva un campione delle coppie scritte nel gioco (`lib/string-it/sample.ts`: tutte quelle con segnaposto fino a 30, le 10 più lunghe, 15 a caso, testi tagliati a 400 caratteri). Lo riempiono Hendrix, Ren'Py, Godot, Tyrano, Visionaire, Danganronpa, le tabelle statiche Unity/Unreal e XUnity. Nel pannello del risultato «Campione (N)» apre una tabella Hex (chiave, originale, tradotto, Δ, controlli) con chip rossi per segnaposto, a capo ed eco e □ per i caratteri che i font sciolti del gioco non hanno (`loadGameFontCoverages`). Test Vitest (1.035), typecheck, i18n, lint verdi. Corsa vera su Danganronpa (Ollama locale, Stop a 600/47.999): «Campione (25)», 0 difetti, ripristino identico alla foto con hash. Memoria (Visionaire) invece si ferma subito con «VBIN non trovato nell'archivio .vis», senza toccare il gioco: annotato in METODI." },
     { "date": "2026-12-21", "text": "UI-04: una sola risposta a «il gioco ha già la lingua?» con la sua fonte, `resolveLanguagePresence` (store, file, tabelle Unity) in `components/game-detail/target-language.ts`. La usano l'etichetta della scheda, l'avviso prima di String it e la scheda «Da tradurre» della sidebar, che per i giochi installati ora legge anche i file e non propone più un gioco che ha la lingua nei file. LED «store: no · file: sì (14)» (`language-source-leds.tsx`, grigio = fonte muta). Test Vitest (1.026), typecheck, i18n verdi. Nell'app è emerso che `scan_steam_with_steamlocate` dava come cartella del gioco la radice della libreria Steam: la scansione leggeva tutti i giochi insieme e la sidebar diceva «tutti hanno la lingua». Corretto (`steamapps/common/<gioco>`, lo usa solo la sidebar). Visto nell'app: sidebar «store: no · file: non detto», scheda di Look Outside «Italiano: assente» con «store: no · file: no»." },
