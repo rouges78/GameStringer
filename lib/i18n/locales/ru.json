@@ -3783,6 +3783,29 @@
     "version": "v",
     "required": "Обязательно для продолжения"
   },
+  "stringItSample": {
+    "title": "Образец прогона",
+    "summary": "{n} пар записано в игру, {flagged} с дефектами. Проверьте красные строки перед игрой.",
+    "key": "Ключ",
+    "source": "Оригинал",
+    "target": "Перевод",
+    "checks": "Проверки",
+    "flag": {
+      "placeholders": "заполнители",
+      "lineBreaks": "переносы строк",
+      "echo": "эхо"
+    },
+    "glyphsTitle": "В шрифте игры нет: {chars}",
+    "open": "Образец ({n})",
+    "flaggedShort": "{n} проверить"
+  },
+  "languagePresence": {
+    "store": "магазин",
+    "files": "файлы",
+    "yes": "да",
+    "no": "нет",
+    "unknown": "нет данных"
+  },
   "widget": {
     "recommendedToTranslate": "К переводу",
     "missing": "Отсутствует",

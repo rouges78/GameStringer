@@ -4860,6 +4860,29 @@
     "acceptButton": "Διάβασα και αποδέχομαι",
     "scrollToRead": "Κάντε κύλιση για να διαβάσετε"
   },
+  "stringItSample": {
+    "title": "Δείγμα εκτέλεσης",
+    "summary": "{n} ζεύγη γράφτηκαν στο παιχνίδι, {flagged} με σφάλματα. Ελέγξτε τις κόκκινες γραμμές πριν παίξετε.",
+    "key": "Κλειδί",
+    "source": "Πρωτότυπο",
+    "target": "Μετάφραση",
+    "checks": "Έλεγχοι",
+    "flag": {
+      "placeholders": "σύμβολα θέσης",
+      "lineBreaks": "αλλαγές γραμμής",
+      "echo": "ηχώ"
+    },
+    "glyphsTitle": "Η γραμματοσειρά του παιχνιδιού δεν έχει: {chars}",
+    "open": "Δείγμα ({n})",
+    "flaggedShort": "{n} για έλεγχο"
+  },
+  "languagePresence": {
+    "store": "κατάστημα",
+    "files": "αρχεία",
+    "yes": "ναι",
+    "no": "όχι",
+    "unknown": "δεν αναφέρεται"
+  },
   "widget": {
     "recommendedToTranslate": "Προς μετάφραση",
     "missing": "Λείπει",

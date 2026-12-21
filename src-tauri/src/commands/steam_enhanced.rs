@@ -191,7 +191,12 @@ fn convert_steam_app_to_game_info(app: &steamlocate::App, library_path: &str) ->
         id: app_id_str.clone(),
         title: name,
         platform: "Steam".to_string(),
-        install_path: Some(library_path.to_string()),
+        // La cartella del gioco, non la radice della libreria: chi la scansiona
+        // (le lingue della sidebar, UI-04) leggerebbe tutti i giochi insieme.
+        install_path: Some(
+            std::path::Path::new(library_path).join("steamapps").join("common").join(&app.install_dir)
+                .display().to_string(),
+        ),
         executable_path: None,
         icon: None,
         image_url: Some(format!("https://cdn.akamai.steamstatic.com/steam/apps/{}/header.jpg", app.app_id)),

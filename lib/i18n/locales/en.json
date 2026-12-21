@@ -4854,6 +4854,29 @@
     "acceptButton": "I have read and accept",
     "scrollToRead": "Scroll to read"
   },
+  "stringItSample": {
+    "title": "Run sample",
+    "summary": "{n} pairs written to the game, {flagged} with defects. Check the red rows before playing.",
+    "key": "Key",
+    "source": "Original",
+    "target": "Translated",
+    "checks": "Checks",
+    "flag": {
+      "placeholders": "placeholders",
+      "lineBreaks": "line breaks",
+      "echo": "echo"
+    },
+    "glyphsTitle": "The game font lacks: {chars}",
+    "open": "Sample ({n})",
+    "flaggedShort": "{n} to check"
+  },
+  "languagePresence": {
+    "store": "store",
+    "files": "files",
+    "yes": "yes",
+    "no": "no",
+    "unknown": "not stated"
+  },
   "widget": {
     "recommendedToTranslate": "To Translate",
     "missing": "Missing",

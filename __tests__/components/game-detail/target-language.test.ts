@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mergeGameLanguages, hasTargetLanguage } from '@/components/game-detail/target-language';
+import { mergeGameLanguages, hasTargetLanguage, parseStoreLanguages, resolveLanguagePresence } from '@/components/game-detail/target-language';
 
 /**
  * La regola dietro l'etichetta «Italiano: già presente» della scheda gioco.
@@ -35,5 +35,41 @@ describe('hasTargetLanguage', () => {
     expect(hasTargetLanguage(['English'], 'it', ['en', 'it'])).toBe(true);
     expect(hasTargetLanguage(['English'], 'it-IT', ['it'])).toBe(true);
     expect(hasTargetLanguage(['English'], 'it', ['en', 'fr'])).toBe(false);
+  });
+});
+
+describe('parseStoreLanguages', () => {
+  it('legge il testo di Steam senza tag né asterischi', () => {
+    expect(parseStoreLanguages('English<strong>*</strong>, French, Italian')).toEqual(['English', 'French', 'Italian']);
+  });
+
+  it('dà null se lo store non elenca lingue', () => {
+    expect(parseStoreLanguages(undefined)).toBeNull();
+    expect(parseStoreLanguages('')).toBeNull();
+  });
+});
+
+describe('resolveLanguagePresence (UI-04)', () => {
+  it('Lost Host Demo: lo store dice no, i file dicono sì, e la risposta dice entrambe', () => {
+    const files = ['English', 'French', 'German', 'Italian', 'Japanese', 'Korean', 'Polish', 'Portuguese', 'Russian', 'Spanish', 'Turkish', 'Ukrainian', 'Chinese', 'Czech'];
+    expect(resolveLanguagePresence('it', { store: ['English'], files })).toEqual({
+      present: true, store: false, files: true, fileLanguages: 14,
+    });
+  });
+
+  it('senza file letti la fonte file è sconosciuta, non «no»', () => {
+    expect(resolveLanguagePresence('it', { store: ['English', 'French'] })).toEqual({
+      present: false, store: false, files: null, fileLanguages: 0,
+    });
+  });
+
+  it('senza lingue nello store la fonte store è sconosciuta', () => {
+    expect(resolveLanguagePresence('it', { store: [], files: ['Italian'] })).toMatchObject({ present: true, store: null, files: true });
+  });
+
+  it('le tabelle Unity contano come file, senza contare due volte la stessa lingua', () => {
+    expect(resolveLanguagePresence('it', { store: null, files: ['English'], unityLocLanguages: ['en', 'it'] })).toEqual({
+      present: true, store: null, files: true, fileLanguages: 2,
+    });
   });
 });

@@ -13,6 +13,7 @@ import { invoke, isTauri } from '@/lib/tauri-api';
 import type { DisplayHint } from '@/lib/string-it/display-hint';
 import type { TranslationPlan } from '@/lib/string-it/plan';
 import type { FolderSnapshot } from '@/lib/string-it/restore';
+import type { SamplePair } from '@/lib/string-it/sample';
 
 export type RunLogLevel = 'success' | 'error' | 'info' | 'warning';
 
@@ -104,6 +105,8 @@ export interface RunResult {
   counts?: RunCounts;
   /** Foto della cartella del gioco presa all'avvio, per controllare il ripristino (AR-04). */
   snapshot?: FolderSnapshot;
+  /** Una trentina di coppie scritte nel gioco, per vederle senza giocare (UI-05). */
+  sample?: SamplePair[];
 }
 
 const KEY_PREFIX = 'gs.stringit.lastRun.';

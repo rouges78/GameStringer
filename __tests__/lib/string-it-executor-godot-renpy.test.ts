@@ -114,7 +114,7 @@ describe('xunityExecutor', () => {
     const { xunityExecutor } = await import('@/lib/string-it/executors/xunity');
     const done = { status: 'done', changed: 90, failed: 10, total: 100, path: 'p', stopped: false };
     xu.mockImplementationOnce(async (o: { translate: (t: string[]) => Promise<unknown> }) => { await o.translate(['a']); return done; });
-    expect(await xunityExecutor(extras).run(ctx)).toEqual({ kind: 'written', extracted: 100, written: 90, model: 'cloud:gemini', report: done });
+    expect(await xunityExecutor(extras).run(ctx)).toEqual({ kind: 'written', extracted: 100, written: 90, model: 'cloud:gemini', report: done, sample: [{ source: 'a', target: 'x' }] });
 
     xu.mockImplementationOnce(async () => ({ status: 'no-captures' }));
     expect((await xunityExecutor(extras).run(ctx)).kind).toBe('nothing');

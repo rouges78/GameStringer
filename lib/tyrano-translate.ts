@@ -14,6 +14,7 @@
 // orchestratore lib/<engine>-translate.ts + ramo in startAutoTranslate.
 
 import { invoke } from '@/lib/tauri-api';
+import { buildSample, pairsFromMap, type SamplePair } from '@/lib/string-it/sample';
 import { runPreflight } from '@/lib/string-it/preflight';
 import { get, set, del } from 'idb-keyval';
 import { gamePathKey } from '@/lib/game-path';
@@ -88,7 +89,7 @@ export async function runTyranoTranslation(opts: {
   model?: string;
   chunkSize?: number;
   onProgress?: (p: TyranoProgress) => void;
-}): Promise<{ applied: number; total: number; translated: number; backend: TyranoBackend; sourceLang: string; model: string; byCause?: Partial<Record<MissCause, number>> }> {
+}): Promise<{ applied: number; total: number; translated: number; backend: TyranoBackend; sourceLang: string; model: string; byCause?: Partial<Record<MissCause, number>>; sample?: SamplePair[] }> {
   const tgt = (opts.targetLang || 'it').toLowerCase();
   const backend: TyranoBackend = opts.backend || 'ollama';
   const model = opts.model || lsGet('gs_hendrix_model') || 'gemma4:e4b';
@@ -195,5 +196,6 @@ export async function runTyranoTranslation(opts: {
     applied: result?.strings_replaced ?? translated, total, translated, backend, sourceLang: src,
     model: backend === 'cloud' ? `cloud:${cloudProvider || 'sconosciuto'}` : `ollama:${model}`,
     byCause: countMisses(all.filter(s => translations[s.id] === undefined).map(s => s.id), lastMiss),
+    sample: buildSample(payload.map(s => ({ key: String(s.id), source: s.original, target: s.translated }))),
   };
 }

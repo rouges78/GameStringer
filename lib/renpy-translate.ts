@@ -12,6 +12,7 @@
 // de-escapa la chiave e ri-escapa il valore in modo coerente).
 
 import { invoke } from '@/lib/tauri-api';
+import { buildSample, pairsFromMap, type SamplePair } from '@/lib/string-it/sample';
 import { cleanGamePath, gamePathKey } from '@/lib/game-path';
 import { clientLogger } from '@/lib/client-logger';
 import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
@@ -336,6 +337,7 @@ export async function runRenpyTranslation(opts: {
    */
   attempted: number;
   accepted: number;
+  sample?: SamplePair[];
 }> {
   const tgt = (opts.targetLang || 'it').toLowerCase();
   const src = (opts.sourceLang || 'en').toLowerCase();
@@ -638,5 +640,6 @@ export async function runRenpyTranslation(opts: {
     byCause,
     attempted: attemptedOriginals.length,
     accepted: attemptedOriginals.filter(o => byOriginal[o]).length,
+    sample: buildSample(rows.filter(r => r.translated && r.translated !== r.original).map(r => ({ source: r.original, target: r.translated as string }))),
   };
 }

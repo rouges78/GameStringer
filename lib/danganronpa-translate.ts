@@ -11,6 +11,7 @@
 // c'è e si ferma dichiarando l'esito parziale.
 
 import { invoke } from '@/lib/tauri-api';
+import { buildSample, pairsFromMap, type SamplePair } from '@/lib/string-it/sample';
 import { acceptOfflineTranslation } from '@/lib/hendrix-translate';
 import { clientLogger } from '@/lib/client-logger';
 import { runPreflight } from '@/lib/string-it/preflight';
@@ -64,7 +65,7 @@ export async function runDanganronpaTranslation(opts: {
   backend?: TranslationBackend;
   gameId?: string;
   onProgress?: (p: DanganronpaProgress) => void;
-}): Promise<{ translatedNow: number; totalTranslated: number; total: number; stopped: boolean; frenato: boolean; rebuild: DanganronpaRebuildResult | null; model: string; byCause?: Partial<Record<MissCause, number>> }> {
+}): Promise<{ translatedNow: number; totalTranslated: number; total: number; stopped: boolean; frenato: boolean; rebuild: DanganronpaRebuildResult | null; model: string; byCause?: Partial<Record<MissCause, number>>; sample?: SamplePair[] }> {
   const tgt = (opts.targetLang || 'it').toLowerCase();
   const model = opts.model || lsGet('gs_hendrix_model') || 'gemma4:e4b';
   const backend = opts.backend || getTranslationBackend('danganronpa');
@@ -257,5 +258,6 @@ export async function runDanganronpaTranslation(opts: {
     translatedNow, totalTranslated: translatedTotal, total, stopped, frenato, rebuild,
     model: backend === 'cloud' ? `cloud:${cloudProvider || 'sconosciuto'}` : `ollama:${model}`,
     byCause: countMisses(rows.filter(r => !r.translated), lastMiss),
+    sample: buildSample(rows.filter(r => r.translated && r.translated !== r.original).map(r => ({ key: `${r.file}#${r.index}`, source: r.original, target: r.translated }))),
   };
 }

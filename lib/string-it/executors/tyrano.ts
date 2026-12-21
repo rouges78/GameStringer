@@ -17,7 +17,7 @@ export const tyranoExecutor: MethodExecutor<TyranoReport> = {
         onProgress: ctx.onProgress,
       });
       // `written` = stringhe realmente scritte nei file (`applied`), non quelle tradotte.
-      return { kind: 'written', extracted: r.total, written: r.applied, model: r.model, report: r, ...(r.byCause ? { byCause: r.byCause } : {}) };
+      return { kind: 'written', extracted: r.total, written: r.applied, model: r.model, report: r, sample: r.sample, ...(r.byCause ? { byCause: r.byCause } : {}) };
     } catch (error) {
       // Niente app.asar o nessun copione .ks: il metodo non ha di che
       // scrivere, e la corsa passa al metodo successivo del piano. Le

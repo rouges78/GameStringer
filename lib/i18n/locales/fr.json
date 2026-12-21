@@ -3753,6 +3753,29 @@
     "version": "v",
     "required": "Requis pour continuer"
   },
+  "stringItSample": {
+    "title": "Échantillon de l'exécution",
+    "summary": "{n} paires écrites dans le jeu, {flagged} avec des défauts. Vérifiez les lignes rouges avant de jouer.",
+    "key": "Clé",
+    "source": "Original",
+    "target": "Traduit",
+    "checks": "Contrôles",
+    "flag": {
+      "placeholders": "variables",
+      "lineBreaks": "retours à la ligne",
+      "echo": "écho"
+    },
+    "glyphsTitle": "La police du jeu n'a pas : {chars}",
+    "open": "Échantillon ({n})",
+    "flaggedShort": "{n} à vérifier"
+  },
+  "languagePresence": {
+    "store": "boutique",
+    "files": "fichiers",
+    "yes": "oui",
+    "no": "non",
+    "unknown": "non indiqué"
+  },
   "widget": {
     "recommendedToTranslate": "À Traduire",
     "missing": "Manque",

@@ -3753,6 +3753,29 @@
     "version": "v",
     "required": "Erforderlich, um fortzufahren"
   },
+  "stringItSample": {
+    "title": "Stichprobe des Laufs",
+    "summary": "{n} ins Spiel geschriebene Paare, {flagged} mit Fehlern. Rote Zeilen vor dem Spielen prüfen.",
+    "key": "Schlüssel",
+    "source": "Original",
+    "target": "Übersetzt",
+    "checks": "Prüfungen",
+    "flag": {
+      "placeholders": "Platzhalter",
+      "lineBreaks": "Zeilenumbrüche",
+      "echo": "Echo"
+    },
+    "glyphsTitle": "Der Spielfont hat nicht: {chars}",
+    "open": "Stichprobe ({n})",
+    "flaggedShort": "{n} prüfen"
+  },
+  "languagePresence": {
+    "store": "Store",
+    "files": "Dateien",
+    "yes": "ja",
+    "no": "nein",
+    "unknown": "keine Angabe"
+  },
   "widget": {
     "recommendedToTranslate": "Zu Übersetzen",
     "missing": "Fehlt",

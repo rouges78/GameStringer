@@ -3783,6 +3783,29 @@
     "version": "v",
     "required": "Wymagane, aby kontynuować"
   },
+  "stringItSample": {
+    "title": "Próbka przebiegu",
+    "summary": "{n} par zapisanych w grze, {flagged} z błędami. Sprawdź czerwone wiersze przed grą.",
+    "key": "Klucz",
+    "source": "Oryginał",
+    "target": "Tłumaczenie",
+    "checks": "Kontrole",
+    "flag": {
+      "placeholders": "symbole zastępcze",
+      "lineBreaks": "podziały wierszy",
+      "echo": "echo"
+    },
+    "glyphsTitle": "Czcionka gry nie ma: {chars}",
+    "open": "Próbka ({n})",
+    "flaggedShort": "{n} do sprawdzenia"
+  },
+  "languagePresence": {
+    "store": "sklep",
+    "files": "pliki",
+    "yes": "tak",
+    "no": "nie",
+    "unknown": "brak danych"
+  },
   "widget": {
     "recommendedToTranslate": "Do Przetłumaczenia",
     "missing": "Brak",

@@ -83,3 +83,22 @@ describe('StringItResultPanel: ripristino e foto della cartella (AR-04)', () => 
     await waitFor(() => expect(onEntry).toHaveBeenCalledWith(expect.objectContaining({ level: 'warning', description: '+ a_P.pak' })));
   });
 });
+
+describe('StringItResultPanel: campione prima/dopo (UI-05)', () => {
+  it('apre la tabella e segna in rosso la riga con il segnaposto perso', async () => {
+    const lastRun = { ...run(), sample: [
+      { key: 'a', source: 'Hello {0}', target: 'Ciao' },
+      { key: 'b', source: 'Door', target: 'Porta' },
+    ] };
+    render(<StringItResultPanel lastRun={lastRun} busy={false} onEntry={() => {}} />);
+    fireEvent.click(screen.getByText('stringItSample.open'));
+    await waitFor(() => expect(screen.getByText('stringItSample.flag.placeholders')).toBeTruthy());
+    expect(screen.getByText('Porta')).toBeTruthy();
+    expect(screen.getAllByText('stringItSample.flag.placeholders')).toHaveLength(1);
+  });
+
+  it('senza campione niente pulsante', () => {
+    render(<StringItResultPanel lastRun={run()} gamePath="g" busy={false} onEntry={() => {}} />);
+    expect(screen.queryByText('stringItSample.open')).toBeNull();
+  });
+});

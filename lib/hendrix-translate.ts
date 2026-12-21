@@ -4,6 +4,7 @@
 // job lungo (decine di migliaia di stringhe in locale) sopravvive a interruzioni.
 
 import { invoke } from '@/lib/tauri-api';
+import { buildSample, pairsFromMap, type SamplePair } from '@/lib/string-it/sample';
 import { autoFixPlaceholders } from '@/lib/ai/placeholder-guard';
 import { ollamaArgs } from '@/lib/ai/ollama-endpoint';
 import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
@@ -108,7 +109,7 @@ export async function runHendrixTranslation(opts: {
   chunkSize?: number;
   backend?: TranslationBackend;
   onProgress?: (p: HendrixProgress) => void;
-}): Promise<{ applied: number; translated: number; total: number; model: string; byCause?: Partial<Record<MissCause, number>> }> {
+}): Promise<{ applied: number; translated: number; total: number; model: string; byCause?: Partial<Record<MissCause, number>>; sample?: SamplePair[] }> {
   const tgt = (opts.targetLang || 'it').toLowerCase();
   const name = opts.targetName || 'Italiano';
   const model = opts.model || lsGet('gs_hendrix_model') || 'gemma4:e4b';
@@ -264,5 +265,6 @@ export async function runHendrixTranslation(opts: {
     model: backend === 'cloud' ? `cloud:${cloudProvider || 'sconosciuto'}` : `ollama:${model}`,
     // Frasi uniche come `total` (i nomi di file restano fuori di proposito).
     byCause: countMisses(new Set(todo.map(r => r.original).filter(o => !translations[o])), lastMiss),
+    sample: buildSample(pairsFromMap(translations)),
   };
 }

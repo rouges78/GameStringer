@@ -20,7 +20,8 @@ import publisherWhitelistData from '@/data/publisher-whitelist.json';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { LanguageFlags, getCountryCode } from '@/components/ui/language-flags';
-import { mergeGameLanguages, hasTargetLanguage } from '@/components/game-detail/target-language';
+import { mergeGameLanguages, hasTargetLanguage, parseStoreLanguages, resolveLanguagePresence } from '@/components/game-detail/target-language';
+import { LanguageSourceLeds } from '@/components/game-detail/language-source-leds';
 import { ollamaArgs } from '@/lib/ai/ollama-endpoint';
 import { activityHistory } from '@/lib/activity-history';
 import { useTranslation } from '@/lib/i18n';
@@ -38,6 +39,7 @@ import { unityStaticExecutor, unrealLanguageTableExecutor } from '@/lib/string-i
 import { outcomeReason } from '@/lib/string-it/executors/types';
 import { ENGINE_PAGE_ROUTES, engineMatches } from '@/lib/string-it/route';
 import type { DisplayHint } from '@/lib/string-it/display-hint';
+import type { SamplePair } from '@/lib/string-it/sample';
 import { appendEntry, linkAction, loadLatestRunResult, loadRunResult, recordingToast, saveRunResult, summarizePlan, type RunCounts, type RunResult } from '@/lib/string-it/run-log';
 import { StringItResultPanel } from '@/components/game-detail/string-it-result-panel';
 import { snapshotGameFolder } from '@/lib/string-it/restore';
@@ -157,9 +159,7 @@ function compatRefFor(game: Game): CompatGameRef {
 /** Separatore fra le stringhe concatenate in una sola richiesta di traduzione. */
 /** Le lingue che lo store dichiara per il gioco, senza tag HTML né asterischi. */
 function storeLanguages(game: Game | null | undefined): string[] {
-  return typeof game?.supported_languages === 'string'
-    ? game.supported_languages.split(',').map(s => s.replace(/<[^>]*>/g, '').replace(/\*/g, '').trim()).filter(Boolean)
-    : [];
+  return parseStoreLanguages(game?.supported_languages) ?? [];
 }
 
 const SEP_TRADUZIONE = '\n||||\n';
@@ -2094,6 +2094,14 @@ export default function GameDetailPage() {
   };
 
   // ═══ STRING IT! — entry point: controlli di copia legale, publisher e lingua, poi parte ═══
+  // La lingua c'è? Una sola risposta, con la sua fonte (UI-04): la usano
+  // l'etichetta della scheda, l'avviso prima di String it e i suoi LED.
+  const languagePresence = () => resolveLanguagePresence(targetLang, {
+    store: parseStoreLanguages(game?.supported_languages),
+    files: detectedLanguages.length > 0 ? detectedLanguages : null,
+    unityLocLanguages: translationPlanRef.current?.unity_loc_languages ?? translationPlan?.unity_loc_languages,
+  });
+
   const handleStringIt = async () => {
     if (!game?.installPath) {
       toast.error(t('common.percorsoDiInstallazioneNonDisponibile'));
@@ -2133,7 +2141,7 @@ export default function GameDetailPage() {
       const unityLoc = translationPlanRef.current?.unity_loc_languages;
       const unityStops = currentEngine().toLowerCase().includes('unity')
         && hasTargetLanguage(storeLanguages(game), targetLang, unityLoc);
-      const present = hasTargetLanguage(mergeGameLanguages(detectedLanguages, storeLanguages(game)), targetLang, unityLoc);
+      const { present } = languagePresence();
       if (present && !unityStops && !langPresentAckRef.current) {
         setLangPresentGateOpen(true);
         return;
@@ -2353,11 +2361,11 @@ export default function GameDetailPage() {
   // 95% (UI-01). Quasi tutti i rami chiudono con setAutoTranslateResult;
   // Danganronpa, Hendrix, Godot e i metodi statici Unity e Unreal (tabella
   // delle lingue) no, e chiamano recordRunCounts da sé.
-  const recordRunCounts = (extracted: number, written: number, model?: string, extra?: Pick<RunCounts, 'unchanged' | 'byCause'>) => {
+  const recordRunCounts = (extracted: number, written: number, model?: string, extra?: Pick<RunCounts, 'unchanged' | 'byCause'> & { sample?: SamplePair[] }) => {
     if (!(extracted > 0)) return;
     setLastRun(prev => {
       const counts: RunCounts = { extracted, written, ...(extra?.unchanged ? { unchanged: extra.unchanged } : {}), ...(extra?.byCause ? { byCause: extra.byCause } : {}) };
-      const next = { ...(prev ?? { startedAt: Date.now(), entries: [] }), counts, ...(model ? { model } : {}) };
+      const next = { ...(prev ?? { startedAt: Date.now(), entries: [] }), counts, ...(model ? { model } : {}), ...(extra?.sample?.length ? { sample: extra.sample } : {}) };
       if (gameId) saveRunResult(gameId, next);
       return next;
     });
@@ -4402,7 +4410,8 @@ export default function GameDetailPage() {
               //    già tradotto. È un falso negativo che costa una traduzione
               //    mai fatta — il contrario esatto dello scopo dell'app.
               //    Quindi la risposta si SCRIVE, non si fa dedurre.
-              const hasTarget = hasTargetLanguage(merged, targetLang, translationPlan?.unity_loc_languages);
+              const presence = languagePresence();
+              const hasTarget = presence.present;
               const targetName = currentFlag?.label ?? targetLang.toUpperCase();
               return (
                 <div className="flex items-center gap-2 flex-wrap">
@@ -4423,6 +4432,7 @@ export default function GameDetailPage() {
                       : t('gameDetails.targetLangMissing')
                     ).replace('{lang}', targetName)}
                   </span>
+                  <LanguageSourceLeds presence={presence} />
                 </div>
               );
             })()}
@@ -5041,6 +5051,7 @@ export default function GameDetailPage() {
             </div>
             <div className="p-5">
               <p className="text-sm text-noir-300">{t('gameDetail.langPresentGateBody')}</p>
+              <LanguageSourceLeds presence={languagePresence()} className="mt-3" />
             </div>
             <div className="flex gap-3 p-4 pt-0">
               <button

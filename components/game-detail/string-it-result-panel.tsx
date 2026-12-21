@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, AlertTriangle, XCircle, Info, RotateCcw, Loader2, Eye, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, XCircle, Info, RotateCcw, Loader2, Eye, ShieldCheck, Table2 } from 'lucide-react';
 
 import { useTranslation } from '@/lib/i18n';
 import { MISS_CAUSES, type MissCause, type RunLogEntry, type RunLogLevel, type RunResult } from '@/lib/string-it/run-log';
 import { compareGameFolder, probeStringItRestore, restoreStringIt, steamAppState, steamValidation } from '@/lib/string-it/restore';
 import { hintLanguage } from '@/lib/string-it/display-hint';
 import { thresholdBar, TICKS } from '@/lib/string-it/threshold';
+import { sampleFlags } from '@/lib/string-it/sample';
+import { StringItSampleTable } from '@/components/game-detail/string-it-sample-table';
 
 const ICON: Record<RunLogLevel, typeof Info> = {
   success: CheckCircle2,
@@ -62,6 +64,7 @@ export function StringItResultPanel({
   // Dopo un ripristino si offre la verifica di Steam (solo giochi Steam).
   const [verifyOffer, setVerifyOffer] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  const [sampleOpen, setSampleOpen] = useState(false);
 
   // Si ricontrolla a fine corsa e dopo ogni ripristino.
   useEffect(() => {
@@ -224,6 +227,23 @@ export function StringItResultPanel({
               .replace('{language}', hintLanguage(lastRun.display))}
           </p>
         </div>
+      )}
+      {!!lastRun?.sample?.length && (
+        <>
+          <button
+            type="button"
+            onClick={() => setSampleOpen(true)}
+            className="mt-1.5 inline-flex items-center gap-1 font-mono text-noir-300 underline-offset-2 hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rouge-300"
+          >
+            <Table2 className="h-3 w-3" aria-hidden="true" />
+            {t('stringItSample.open').replace('{n}', String(lastRun.sample.length))}
+            {(() => {
+              const n = lastRun.sample.filter(p => sampleFlags(p).length > 0).length;
+              return n > 0 ? <span className="text-rouge-400">· {t('stringItSample.flaggedShort').replace('{n}', String(n))}</span> : null;
+            })()}
+          </button>
+          <StringItSampleTable open={sampleOpen} onOpenChange={setSampleOpen} sample={lastRun.sample} gamePath={gamePath} />
+        </>
       )}
       <div className="mt-1.5 flex items-center justify-between gap-2">
         {entries.length > VISIBLE ? (

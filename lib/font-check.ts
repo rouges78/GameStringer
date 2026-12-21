@@ -18,7 +18,7 @@
 
 import { invoke } from '@/lib/tauri-api';
 import { clientLogger } from './client-logger';
-import { analyzeFontForLanguage, scriptsForLanguage, type FontLanguageReport } from './font-coverage';
+import { analyzeFontForLanguage, parseFontCoverage, scriptsForLanguage, type FontCoverage, type FontLanguageReport } from './font-coverage';
 
 // ── Tipi ───────────────────────────────────────────────────
 
@@ -115,6 +115,25 @@ export async function checkGameFonts(installPath: string, targetLang: string, en
   }
 
   return { verdict, targetLang, scripts, fonts, adviceKey };
+}
+
+/**
+ * La copertura dei font sciolti del gioco, per segnare i caratteri che
+ * diventerebbero □ (UI-05). Vuota se i font stanno dentro asset compilati:
+ * allora non si segna niente, invece di indovinare.
+ */
+export async function loadGameFontCoverages(installPath: string): Promise<FontCoverage[]> {
+  const found = await invoke<ScannedFile[]>('scan_localization_files', {
+    path: installPath, extensions: ['ttf', 'otf', 'ttc'], maxDepth: 6,
+  }).catch(() => [] as ScannedFile[]);
+  const out: FontCoverage[] = [];
+  for (const f of (found || []).slice(0, MAX_FONTS_TO_ANALYZE)) {
+    if (f.size > MAX_FONT_SIZE) continue;
+    const b64 = await invoke<string>('read_binary_file_base64', { path: f.path }).catch(() => null);
+    const cov = b64 ? parseFontCoverage(base64ToArrayBuffer(b64)) : null;
+    if (cov) out.push(cov);
+  }
+  return out;
 }
 
 /** Consiglio operativo per engine (chiavi i18n in fontCheck.*). */

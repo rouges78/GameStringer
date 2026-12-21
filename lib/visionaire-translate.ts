@@ -9,6 +9,7 @@
 // orchestratore lib/<engine>-translate.ts + ramo in startAutoTranslate.
 
 import { invoke } from '@/lib/tauri-api';
+import { buildSample, pairsFromMap, type SamplePair } from '@/lib/string-it/sample';
 import { runPreflight } from '@/lib/string-it/preflight';
 import { get, set, del } from 'idb-keyval';
 import { gamePathKey } from '@/lib/game-path';
@@ -138,7 +139,7 @@ export async function runVisionaireTranslation(opts: {
   gameName?: string;
   gameImage?: string;
   onProgress?: (p: VisionaireProgress) => void;
-}): Promise<{ applied: number; total: number; translated: number; backend: VisionaireBackend; stopped?: boolean; model: string; byCause?: Partial<Record<MissCause, number>> }> {
+}): Promise<{ applied: number; total: number; translated: number; backend: VisionaireBackend; stopped?: boolean; model: string; byCause?: Partial<Record<MissCause, number>>; sample?: SamplePair[] }> {
   const tgt = (opts.targetLang || 'it').toLowerCase();
   const backend: VisionaireBackend = opts.backend || 'ollama';
   // Niente default cablato. Il 03/08/2026 'gemma4:e4b' hardcoded ha prodotto
@@ -308,13 +309,14 @@ export async function runVisionaireTranslation(opts: {
   // Perché una riga resta fuori (UI-01); le righe ancora da fare a fine corsa.
   const lastMiss = new Map<number, MissCause>();
   const missing = () => countMisses(all.filter(daFare).map(s => s.index), lastMiss);
+  const sample = () => buildSample(Object.entries(translations).filter(([i]) => sources[i as unknown as number] !== undefined).map(([i, target]) => ({ key: i, source: sources[i as unknown as number], target })));
   for (let i = 0; i < todo.length; i += CHUNK) {
     if (stopRequests.delete(gamePathKey(opts.gamePath))) {
       // Stop pulito: salva e applica quanto fatto, poi esci senza errore.
       await flush();
       const translated = Object.keys(translations).length;
       report({ phase: 'done', done, total });
-      return { applied: translated, total, translated, backend, stopped: true, model: modelLabel(), byCause: missing() };
+      return { applied: translated, total, translated, backend, stopped: true, model: modelLabel(), byCause: missing(), sample: sample() };
     }
     const slice = todo.slice(i, i + CHUNK);
     const outs = await translate(slice.map(s => s.text));
@@ -345,5 +347,8 @@ export async function runVisionaireTranslation(opts: {
   const translated = Object.keys(translations).length;
   await syncProject(); // progresso finale nella pagina "Progetti"
   report({ phase: 'done', done: total, total });
-  return { applied: result?.patched ?? translated, total, translated, backend, model: modelLabel(), byCause: missing() };
+  return {
+    applied: result?.patched ?? translated, total, translated, backend, model: modelLabel(), byCause: missing(),
+    sample: sample(),
+  };
 }

@@ -4415,6 +4415,29 @@
     "data": "日付:",
     "tauri2": "Tauri 2"
   },
+  "stringItSample": {
+    "title": "実行サンプル",
+    "summary": "ゲームに書き込まれた {n} 組のうち {flagged} 組に問題があります。プレイ前に赤い行を確認してください。",
+    "key": "キー",
+    "source": "原文",
+    "target": "翻訳",
+    "checks": "チェック",
+    "flag": {
+      "placeholders": "プレースホルダー",
+      "lineBreaks": "改行",
+      "echo": "エコー"
+    },
+    "glyphsTitle": "ゲームのフォントにない文字: {chars}",
+    "open": "サンプル ({n})",
+    "flaggedShort": "要確認 {n}"
+  },
+  "languagePresence": {
+    "store": "ストア",
+    "files": "ファイル",
+    "yes": "あり",
+    "no": "なし",
+    "unknown": "不明"
+  },
   "widget": {
     "recommendedToTranslate": "翻訳推奨",
     "missing": "不足",

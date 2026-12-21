@@ -3783,6 +3783,29 @@
     "version": "v",
     "required": "Obrigatório para continuar"
   },
+  "stringItSample": {
+    "title": "Amostra da execução",
+    "summary": "{n} pares escritos no jogo, {flagged} com defeitos. Verifique as linhas vermelhas antes de jogar.",
+    "key": "Chave",
+    "source": "Original",
+    "target": "Traduzido",
+    "checks": "Verificações",
+    "flag": {
+      "placeholders": "marcadores",
+      "lineBreaks": "quebras de linha",
+      "echo": "eco"
+    },
+    "glyphsTitle": "A fonte do jogo não tem: {chars}",
+    "open": "Amostra ({n})",
+    "flaggedShort": "{n} para verificar"
+  },
+  "languagePresence": {
+    "store": "loja",
+    "files": "arquivos",
+    "yes": "sim",
+    "no": "não",
+    "unknown": "sem dados"
+  },
   "widget": {
     "recommendedToTranslate": "Para Traduzir",
     "missing": "Falta",

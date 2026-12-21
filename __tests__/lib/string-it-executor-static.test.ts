@@ -21,6 +21,7 @@ describe('static table executors', () => {
     const out = await unityStaticExecutor.run({ ...base, translate });
     expect(out).toEqual({
       kind: 'written', extracted: 2, written: 1, model: 'cloud:gemini', report: { select_language: 'English' },
+      sample: [{ source: 'Hello', target: 'Ciao' }],
     });
     expect(translate).toHaveBeenCalledWith(['Hello'], 'en');
   });

@@ -6,6 +6,8 @@ import { Languages, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { useTranslation } from '@/lib/i18n';
 import { invoke } from '@tauri-apps/api/core';
 import { clientLogger } from '@/lib/client-logger';
+import { parseStoreLanguages, resolveLanguagePresence, type LanguagePresence } from '@/components/game-detail/target-language';
+import { LanguageSourceLeds } from '@/components/game-detail/language-source-leds';
 
 interface FeaturedGameWidgetProps {
   collapsed?: boolean;
@@ -16,22 +18,15 @@ interface GameInfo {
   cover?: string;
   appid?: number;
   reason?: string;
+  presence?: LanguagePresence;
 }
 
 interface UserGame {
   appid: number;
   name: string;
   cover: string;
+  presence: LanguagePresence;
 }
-
-// Mapping lingua UI -> nome Steam
-const STEAM_LANG_MAP: Record<string, string[]> = {
-  it: ['italian', 'italiano'],
-  en: ['english', 'inglese'],
-  fr: ['french', 'francese', 'français'],
-  de: ['german', 'tedesco', 'deutsch'],
-  es: ['spanish', 'spagnolo', 'español'],
-};
 
 // Nomi lingue per il messaggio "Manca X"
 const LANG_NAMES: Record<string, Record<string, string>> = {
@@ -41,14 +36,6 @@ const LANG_NAMES: Record<string, Record<string, string>> = {
   de: { it: 'tedesco', en: 'German', es: 'alemán', fr: 'allemand', de: 'Deutsch' },
   es: { it: 'spagnolo', en: 'Spanish', es: 'español', fr: 'espagnol', de: 'Spanisch' },
 };
-
-// Controlla se il gioco ha la lingua target
-function gameHasLanguage(supportedLangs: string, targetLang: string): boolean {
-  if (!supportedLangs) return true; // Se non abbiamo info, assumiamo che ce l'abbia
-  const langsLower = supportedLangs.toLowerCase();
-  const steamNames = STEAM_LANG_MAP[targetLang] || [targetLang];
-  return steamNames.some(name => langsLower.includes(name));
-}
 
 export function FeaturedGameWidget({ collapsed = false }: FeaturedGameWidgetProps) {
   const { t, language } = useTranslation();
@@ -128,17 +115,27 @@ export function FeaturedGameWidget({ collapsed = false }: FeaturedGameWidgetProp
           
           try {
             const details = await invoke<Record<string, unknown>>('fetch_steam_game_details', { appId: gameAppId });
-            if (details && details.supported_languages) {
-              const hasLang = gameHasLanguage(details.supported_languages as string, targetLang);
-              if (!hasLang) {
-                filtered.push({
-                  appid: gameAppId,
-                  name: (details.name as string) || gameName,
-                  cover: `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${gameAppId}/header.jpg`,
-                });
-                if (filtered.length >= 10) break;
-              }
+            // Senza lingue dallo store non sappiamo niente: il gioco non si propone.
+            const store = parseStoreLanguages(details?.supported_languages);
+            if (!store) continue;
+            let presence = resolveLanguagePresence(targetLang, { store });
+            if (presence.present) continue;
+            // Lo store dice che manca: i file del gioco installato possono dire
+            // il contrario (Lost Host Demo, 14 lingue nei file). Stessa regola
+            // della scheda del gioco (UI-04).
+            const installPath = (g.install_path ?? g.installPath) as string | undefined;
+            if (installPath) {
+              const files = await invoke<string[]>('detect_languages_from_files', { gamePath: installPath }).catch(() => null);
+              presence = resolveLanguagePresence(targetLang, { store, files: files && files.length > 0 ? files : null });
+              if (presence.present) continue;
             }
+            filtered.push({
+              appid: gameAppId,
+              name: (details.name as string) || gameName,
+              cover: `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${gameAppId}/header.jpg`,
+              presence,
+            });
+            if (filtered.length >= 10) break;
           } catch {
             // Ignora errori singoli giochi
           }
@@ -186,7 +183,8 @@ export function FeaturedGameWidget({ collapsed = false }: FeaturedGameWidgetProp
       name: userGame.name,
       appid: userGame.appid,
       cover: userGame.cover,
-      reason: `${t('widget.missing') || 'Manca'} ${langName}`
+      reason: `${t('widget.missing') || 'Manca'} ${langName}`,
+      presence: userGame.presence,
     });
   }, [currentIndex, gamesWithoutLang, language, t]);
 
@@ -331,6 +329,7 @@ export function FeaturedGameWidget({ collapsed = false }: FeaturedGameWidgetProp
                   {game.reason}
                 </span>
               )}
+              {game.presence && <LanguageSourceLeds presence={game.presence} className="flex flex-wrap gap-y-0" />}
             </div>
           </div>
           

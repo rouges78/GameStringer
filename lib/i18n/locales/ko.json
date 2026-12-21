@@ -3783,6 +3783,29 @@
     "version": "v",
     "required": "계속하려면 필수"
   },
+  "stringItSample": {
+    "title": "실행 샘플",
+    "summary": "게임에 기록된 {n}쌍 중 {flagged}쌍에 결함이 있습니다. 플레이 전에 빨간 행을 확인하세요.",
+    "key": "키",
+    "source": "원문",
+    "target": "번역",
+    "checks": "검사",
+    "flag": {
+      "placeholders": "자리표시자",
+      "lineBreaks": "줄바꿈",
+      "echo": "에코"
+    },
+    "glyphsTitle": "게임 폰트에 없는 문자: {chars}",
+    "open": "샘플 ({n})",
+    "flaggedShort": "확인 필요 {n}"
+  },
+  "languagePresence": {
+    "store": "스토어",
+    "files": "파일",
+    "yes": "있음",
+    "no": "없음",
+    "unknown": "정보 없음"
+  },
   "widget": {
     "recommendedToTranslate": "번역 대상",
     "missing": "누락",

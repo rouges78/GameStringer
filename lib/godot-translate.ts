@@ -7,6 +7,7 @@
 // senza path override, non caricano). Checkpoint/resume come Hendrix.
 
 import { invoke } from '@/lib/tauri-api';
+import { buildSample, pairsFromMap, type SamplePair } from '@/lib/string-it/sample';
 import { ollamaArgs } from '@/lib/ai/ollama-endpoint';
 import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
 import { getGlobalTranslationBackend, type TranslationBackend } from '@/lib/translation-backend';
@@ -73,7 +74,7 @@ export async function runGodotTranslation(opts: {
   chunkSize?: number;
   backend?: TranslationBackend;
   onProgress?: (p: GodotProgress) => void;
-}): Promise<{ applied: number; total: number; unchanged: number; byCause: Partial<Record<MissCause, number>>; model: string }> {
+}): Promise<{ applied: number; total: number; unchanged: number; byCause: Partial<Record<MissCause, number>>; model: string; sample?: SamplePair[] }> {
   const tgt = (opts.targetLang || 'it').toLowerCase();
   const model = opts.model || 'gemma4:e4b';
   const backend = opts.backend || getGlobalTranslationBackend() || 'ollama';
@@ -215,6 +216,7 @@ export async function runGodotTranslation(opts: {
   report({ phase: 'done', done, total });
   return {
     applied: r.translated, total: r.total, unchanged, byCause,
+    sample: buildSample(pairsFromMap(translations)),
     model: backend === 'cloud' ? `cloud:${cloudProvider || 'sconosciuto'}` : `ollama:${model}`,
   };
 }

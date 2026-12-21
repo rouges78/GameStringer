@@ -4415,6 +4415,29 @@
     "data": "日期：",
     "tauri2": "Tauri 2"
   },
+  "stringItSample": {
+    "title": "运行样本",
+    "summary": "写入游戏的 {n} 对中有 {flagged} 对有缺陷。游戏前请检查红色行。",
+    "key": "键",
+    "source": "原文",
+    "target": "译文",
+    "checks": "检查",
+    "flag": {
+      "placeholders": "占位符",
+      "lineBreaks": "换行",
+      "echo": "回声"
+    },
+    "glyphsTitle": "游戏字体缺少：{chars}",
+    "open": "样本 ({n})",
+    "flaggedShort": "{n} 待检查"
+  },
+  "languagePresence": {
+    "store": "商店",
+    "files": "文件",
+    "yes": "有",
+    "no": "无",
+    "unknown": "未说明"
+  },
   "widget": {
     "recommendedToTranslate": "待翻译",
     "missing": "缺少",

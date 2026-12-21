@@ -3753,6 +3753,29 @@
     "version": "v",
     "required": "Obligatorio para continuar"
   },
+  "stringItSample": {
+    "title": "Muestra de la ejecución",
+    "summary": "{n} pares escritos en el juego, {flagged} con defectos. Revisa las filas rojas antes de jugar.",
+    "key": "Clave",
+    "source": "Original",
+    "target": "Traducido",
+    "checks": "Controles",
+    "flag": {
+      "placeholders": "marcadores",
+      "lineBreaks": "saltos de línea",
+      "echo": "eco"
+    },
+    "glyphsTitle": "La fuente del juego no tiene: {chars}",
+    "open": "Muestra ({n})",
+    "flaggedShort": "{n} por revisar"
+  },
+  "languagePresence": {
+    "store": "tienda",
+    "files": "archivos",
+    "yes": "sí",
+    "no": "no",
+    "unknown": "sin datos"
+  },
   "widget": {
     "recommendedToTranslate": "Para Traducir",
     "missing": "Falta",

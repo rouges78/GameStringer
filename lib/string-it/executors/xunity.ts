@@ -3,6 +3,7 @@
 // resta alla pagina; questo esecutore parte a installazione fatta.
 
 import { runXUnityAiTranslation, type XUnityAiOutcome } from '@/lib/string-it/xunity-ai';
+import { buildSample, type SamplePair } from '@/lib/string-it/sample';
 import type { MethodExecutor } from './types';
 
 export type XUnityReport = Extract<XUnityAiOutcome, { status: 'done' }>;
@@ -20,6 +21,8 @@ export function xunityExecutor(extras: XUnityExtras): MethodExecutor<XUnityRepor
     id: 'unity-xunity',
     async run(ctx) {
       let provider = '';
+      // Le coppie tradotte, per il campione del referto (UI-05).
+      const pairs: SamplePair[] = [];
       try {
         const outcome = await runXUnityAiTranslation({
           gamePath: ctx.gamePath,
@@ -28,6 +31,10 @@ export function xunityExecutor(extras: XUnityExtras): MethodExecutor<XUnityRepor
           translate: async (texts, context, bulk) => {
             const res = await extras.translate(texts, context, bulk);
             if (res.provider) provider = res.provider;
+            texts.forEach((text, i) => {
+              const got = res.translations[i]?.trim();
+              if (got && got !== text.trim()) pairs.push({ source: text, target: got });
+            });
             return res.translations;
           },
           onProgress: (done, total) => ctx.onProgress({ phase: 'translate', done, total }),
@@ -37,6 +44,7 @@ export function xunityExecutor(extras: XUnityExtras): MethodExecutor<XUnityRepor
         return {
           kind: 'written', extracted: outcome.total, written: outcome.changed,
           model: `cloud:${provider || 'sconosciuto'}`, report: outcome,
+          sample: buildSample(pairs),
           ...(outcome.byCause ? { byCause: outcome.byCause } : {}),
         };
       } catch (error) {

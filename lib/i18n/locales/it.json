@@ -4854,6 +4854,29 @@
     "acceptButton": "Ho letto e accetto",
     "scrollToRead": "Scorri per leggere"
   },
+  "stringItSample": {
+    "title": "Campione della corsa",
+    "summary": "{n} coppie scritte nel gioco, {flagged} con difetti. Le righe rosse vanno guardate prima di giocare.",
+    "key": "Chiave",
+    "source": "Originale",
+    "target": "Tradotto",
+    "checks": "Controlli",
+    "flag": {
+      "placeholders": "segnaposto",
+      "lineBreaks": "a capo",
+      "echo": "eco"
+    },
+    "glyphsTitle": "Il font del gioco non ha: {chars}",
+    "open": "Campione ({n})",
+    "flaggedShort": "{n} da guardare"
+  },
+  "languagePresence": {
+    "store": "store",
+    "files": "file",
+    "yes": "sì",
+    "no": "no",
+    "unknown": "non detto"
+  },
   "widget": {
     "recommendedToTranslate": "Da Tradurre",
     "missing": "Manca",
