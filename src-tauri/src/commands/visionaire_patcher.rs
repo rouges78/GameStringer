@@ -179,6 +179,26 @@ fn get_filename_xor_key(filename: &str) -> Vec<u8> {
 /// cambiato anche lì (lo controlla `__tests__/lib/vis-missing-message.test.ts`).
 const NO_VIS_FILE: &str = "Nessun file .vis trovato";
 
+/// Visionaire 3 (`VIS3`, es. Memoria): testi in XML dentro un file cifrato, vedi
+/// `vis3.rs`. Si legge sempre l'archivio originale: il backup, se c'è, perché
+/// l'archivio nel gioco può avere già l'italiano al posto dell'inglese.
+fn vis3_original(vis_path: &Path) -> Option<Vec<u8>> {
+    let mut magic = [0u8; 4];
+    File::open(vis_path).ok()?.read_exact(&mut magic).ok()?;
+    if &magic != crate::commands::vis3::VIS3_MAGIC {
+        return None;
+    }
+    let backup = PathBuf::from(format!("{}.gs_bak", vis_path.display()));
+    fs::read(if backup.exists() { &backup } else { vis_path }).ok()
+}
+
+fn vis3_strings(data: &[u8]) -> Result<Vec<VisString>, String> {
+    Ok(crate::commands::vis3::read_strings(data)?
+        .into_iter()
+        .map(|(index, text)| VisString { index, text, offset_in_veb: 0, language_id: 1 })
+        .collect())
+}
+
 pub(crate) fn find_vis_file(game_path: &str) -> Option<PathBuf> {
     let dir = Path::new(game_path);
     if !dir.is_dir() { return None; }
@@ -646,7 +666,11 @@ pub async fn detect_visionaire(game_path: String) -> Result<VisInfo, String> {
     
     let (version, file_count) = read_vis_header(&mut file)?;
     let file_size = file.seek(SeekFrom::End(0)).map_err(|e| format!("Seek: {}", e))?;
-    let has_veb = find_vbin_in_file(&mut file, file_size).is_ok();
+    let has_veb = if version == "VIS3" {
+        vis3_original(&vis_path).map(|d| crate::commands::vis3::read_strings(&d).is_ok()).unwrap_or(false)
+    } else {
+        find_vbin_in_file(&mut file, file_size).is_ok()
+    };
     
     Ok(VisInfo {
         is_visionaire: true,
@@ -699,9 +723,13 @@ pub async fn scan_vis_strings(game_path: String) -> Result<VisInfo, String> {
     })?;
     let file_size = file.seek(SeekFrom::End(0)).map_err(|e| format!("Seek: {}", e))?;
     
-    let vbin_loc = find_vbin_in_file(&mut file, file_size)?;
-    let payload = read_vbin_payload(&mut file, &vbin_loc)?;
-    let strings = parse_vbin_strings(&payload)?;
+    let strings = if let Some(original) = vis3_original(&vis_path) {
+        vis3_strings(&original)?
+    } else {
+        let vbin_loc = find_vbin_in_file(&mut file, file_size)?;
+        let payload = read_vbin_payload(&mut file, &vbin_loc)?;
+        parse_vbin_strings(&payload)?
+    };
     
     log::info!("[VIS] Trovate {} stringhe traducibili (cached)", strings.len());
     set_cached_strings(&vis_path_str, strings.clone());
@@ -732,6 +760,11 @@ pub async fn extract_vis_strings(
         cached
     } else {
         log::info!("[VIS] extract_vis_strings: cache miss, loading from disk");
+        if let Some(original) = vis3_original(&vis_path) {
+            let strings = vis3_strings(&original)?;
+            set_cached_strings(&vis_path_str, strings.clone());
+            return Ok(paginate(strings, offset, limit));
+        }
         let mut file = File::open(&vis_path)
             .map_err(|e| format!("Errore apertura: {}", e))?;
         let file_size = file.seek(SeekFrom::End(0)).map_err(|e| format!("Seek: {}", e))?;
@@ -742,16 +775,17 @@ pub async fn extract_vis_strings(
         strings
     };
     
-    // Apply pagination
+    Ok(paginate(all_strings, offset, limit))
+}
+
+fn paginate(all_strings: Vec<VisString>, offset: Option<usize>, limit: Option<usize>) -> Vec<VisString> {
     let start = offset.unwrap_or(0);
     let count = limit.unwrap_or(all_strings.len());
     let end = (start + count).min(all_strings.len());
-    
     if start >= all_strings.len() {
-        return Ok(vec![]);
+        return vec![];
     }
-    
-    Ok(all_strings[start..end].to_vec())
+    all_strings[start..end].to_vec()
 }
 
 /// Patch translated strings back into the Visionaire archive
@@ -773,6 +807,27 @@ pub async fn patch_vis_strings(
         log::info!("[VIS] Backup creato: {}", backup_path.display());
     }
     
+    // VIS3: si riscrive sempre dall'originale (il backup appena fatto).
+    if let Some(original) = vis3_original(&vis_path) {
+        let (new_data, applied) = crate::commands::vis3::patch(&original, &translations)?;
+        let tmp_path = PathBuf::from(format!("{}.gs_tmp", vis_path.display()));
+        fs::write(&tmp_path, &new_data)
+            .map_err(|e| format!("Errore scrittura file temporaneo: {}", e))?;
+        fs::rename(&tmp_path, &vis_path).map_err(|e| {
+            let _ = fs::remove_file(&tmp_path);
+            format!("Errore rename atomico: {}", e)
+        })?;
+        invalidate_cache();
+        log::info!("[VIS3] Archivio patchato: {} stringhe su {} proposte", applied, translations.len());
+        return Ok(serde_json::json!({
+            "success": applied > 0,
+            "message": format!("{} stringhe tradotte e applicate", applied),
+            "applied": applied,
+            "proposed": translations.len(),
+            "backup": backup_path.to_string_lossy().to_string(),
+        }));
+    }
+
     // Patch requires full file read for rebuild
     let data = fs::read(&vis_path)
         .map_err(|e| format!("Errore lettura: {}", e))?;

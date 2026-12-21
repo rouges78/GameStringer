@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- tt-rev changes on every edit on disk: the auto-refresh compares it. -->
-<meta name="tt-rev" content="2026-12-19T21:00">
+<meta name="tt-rev" content="2026-12-21T16:00">
 <title>GameStringer · Plancia R&amp;D</title>
 <style>
 :root{
@@ -256,7 +256,7 @@ footer .led.on{background:var(--success)}
 -->
 <script type="application/json" id="tt-data">
 {
-  "updated": "2026-12-19 21:00",
+  "updated": "2026-12-21 16:00",
   "base": "branch bench-snapshot-threshold · e6f41351",
   "bench": { "passing": 3, "target": 20, "of": 25, "engines": 3, "enginesTarget": 8, "rows": 17, "games": 16 },
   "sections": [
@@ -267,6 +267,9 @@ footer .led.on{background:var(--success)}
     { "id": "sig", "name": "Modalità mai vista prima", "short": "Signature" }
   ],
   "changelog": [
+    { "date": "2026-12-21", "text": "Visionaire 3: Memoria non aveva un VBIN perché è un archivio `VIS3` (Visionaire del 2013), con i testi in un XML cifrato e compresso a blocchi. Nuovo `src-tauri/src/commands/vis3.rs`: ricava la chiave XOR della directory dalla struttura (quella di Memoria non è tra le note), legge le battute inglesi (`T255/T256` con la lingua `EN|EN`) e le riscrive sopra l'inglese partendo sempre dal `.gs_bak`, ricomprimendo e spostando gli offset; gli altri file restano identici. Agganciato ai comandi Visionaire esistenti, nessuna modifica lato TypeScript. Scelta di Davide: italiano sopra l'inglese. Test Rust (4 nuovi, 88 Visionaire verdi); prova sull'archivio vero solo in memoria: 13.849 battute, 1.979 traduzioni scritte e rilette identiche. Da fare: corsa vera dall'app, ripristino con hash e prova in gioco." },
+    { "date": "2026-12-21", "text": "UI-05: il referto della corsa conserva un campione delle coppie scritte nel gioco (`lib/string-it/sample.ts`: tutte quelle con segnaposto fino a 30, le 10 più lunghe, 15 a caso, testi tagliati a 400 caratteri). Lo riempiono Hendrix, Ren'Py, Godot, Tyrano, Visionaire, Danganronpa, le tabelle statiche Unity/Unreal e XUnity. Nel pannello del risultato «Campione (N)» apre una tabella Hex (chiave, originale, tradotto, Δ, controlli) con chip rossi per segnaposto, a capo ed eco e □ per i caratteri che i font sciolti del gioco non hanno (`loadGameFontCoverages`). Test Vitest (1.035), typecheck, i18n, lint verdi. Corsa vera su Danganronpa (Ollama locale, Stop a 600/47.999): «Campione (25)», 0 difetti, ripristino identico alla foto con hash. Memoria (Visionaire) invece si ferma subito con «VBIN non trovato nell'archivio .vis», senza toccare il gioco: annotato in METODI." },
+    { "date": "2026-12-21", "text": "UI-04: una sola risposta a «il gioco ha già la lingua?» con la sua fonte, `resolveLanguagePresence` (store, file, tabelle Unity) in `components/game-detail/target-language.ts`. La usano l'etichetta della scheda, l'avviso prima di String it e la scheda «Da tradurre» della sidebar, che per i giochi installati ora legge anche i file e non propone più un gioco che ha la lingua nei file. LED «store: no · file: sì (14)» (`language-source-leds.tsx`, grigio = fonte muta). Test Vitest (1.026), typecheck, i18n verdi. Nell'app è emerso che `scan_steam_with_steamlocate` dava come cartella del gioco la radice della libreria Steam: la scansione leggeva tutti i giochi insieme e la sidebar diceva «tutti hanno la lingua». Corretto (`steamapps/common/<gioco>`, lo usa solo la sidebar). Visto nell'app: sidebar «store: no · file: non detto», scheda di Look Outside «Italiano: assente» con «store: no · file: no»." },
     { "date": "2026-12-19", "text": "AR-01: regola scelta da Davide per la corsa sui metodi del piano. Un metodo che non trova niente da scrivere, o che la sonda del piano ha escluso, passa al successivo (runtime, poi OCR); un errore vero ferma la corsa e il pannello offre il ripristino, senza più runtime sopra una scrittura fallita. Un solo punto di decisione nella pagina (`passToNextMethod`, `skippedByPlan`); Tyrano senza `app.asar`/`.ks` e Ren'Py senza stringhe ora danno «niente» invece di errore; Hendrix, Visionaire e Tyrano rispettano lo `skip_reason` del piano. Test Vitest (1.020), typecheck, i18n verdi. Corsa vera su Look Outside (Hendrix, motore AI su Locale, Ollama su una porta chiusa): la prova su 20 righe fallisce, il referto ha una sola riga «Hendrix: errore (Ollama avviato?)», nessun passo runtime né offerta OCR, cartella identica agli hash (4.282 file). Il caso «vuoto → successivo» non si è potuto provocare sui giochi installati: provato solo dai test." },
     { "date": "2026-12-19", "text": "AR-06: giro reale rifatto su Gabriel Knight 2 (percorso generico, Ollama locale): cambiato solo `INSTALL.TXT` (5/309), nessun `.cfg`/`.ini`, comando di avvio intatto. Ripristino identico agli hash e «Cartella uguale alla foto (904 file)». AR-04 chiusa." },
     { "date": "2026-12-19", "text": "AR-04: foto della cartella del gioco all'avvio di String it (percorso e dimensione di ogni file, solo a gioco pulito) in `runs/<gioco>/baseline.json`; dopo «Ripristina» il pannello dice se la cartella è tornata uguale o elenca i file diversi. Test Rust e Vitest. Corsa vera su DREAD FLATS: foto di 37 file (14,5 GB) all'avvio in un attimo, dopo il ripristino «Cartella uguale alla foto (37 file)»." },
@@ -356,14 +359,14 @@ footer .led.on{background:var(--success)}
       "problem": "Per Lost Host Demo la scheda «Da tradurre» della sidebar diceva «Manca italiano» mentre i file del gioco avevano 14 lingue: due fonti (`steam-languages.ts` dallo store, `detect_languages_from_files`) che non si parlano.",
       "solution": "Una sola funzione, `resolveLanguagePresence(store, files, plan.unity_loc_languages)`, usata dalla scheda della sidebar e dall'avviso `langPresentGate`. Il badge mostra due LED Hex: «store: no · file: sì (14)».",
       "files": ["lib/steam-languages.ts", "src-tauri/src/commands/game_lang_scan.rs", "components/layout/main-layout.tsx"],
-      "impact": "Medio", "effort": "S", "priority": "P1", "status": "Proposta", "freeze": "dentro"
+      "impact": "Medio", "effort": "S", "priority": "P1", "notes": "Fatta il 21/12/2026: `resolveLanguagePresence(target, {store, files, unityLocLanguages})` restituisce `present` più cosa dice ogni fonte (`null` = la fonte non dice niente, distinto da «no») e quante lingue hanno i file. La usano l'etichetta «già presente/assente» della scheda, l'avviso `langPresentGate` e la scheda «Da tradurre» della sidebar (`featured-game-widget.tsx`), che prima guardava solo lo store con un confronto di sottostringhe e ora, per i giochi installati, chiama anche `detect_languages_from_files`. LED in `language-source-leds.tsx`. La sidebar non legge le tabelle Unity dentro `data.unity3d` (servirebbe il piano per ogni gioco, lento): lì vale solo la scansione dei file. Corretto anche `install_path` in `scan_steam_with_steamlocate` (era la radice della libreria). Test Vitest; visto nell'app su Look Outside e Danganronpa (l'avviso prima di String it non visto: serve un gioco che abbia la lingua).", "status": "Completata", "freeze": "dentro"
     },
     {
       "id": "UI-05", "sec": "ui", "title": "Anteprima prima/dopo in tabella Hex, senza aprire il gioco",
       "problem": "Difetti come l'eco del prompt o i segnaposto inventati (77 righe su DREAD FLATS) si scoprono solo dopo, a mano. Dopo la corsa l'utente non vede cosa è stato scritto.",
       "solution": "Il referto della corsa conserva un campione di circa 30 coppie: alcune a caso, le 10 più lunghe e tutte quelle con segnaposto. Tabella Hex con colonne chiave, originale, tradotto e Δ lunghezza; chip rossi se il conteggio di `{0}` `%s` `\\n` cambia (`placeholder-guard.ts`), glifo □ se manca nel font (`font-coverage.ts`).",
       "files": ["lib/ai/placeholder-guard.ts", "lib/font-coverage.ts", "lib/string-it/run-log.ts"],
-      "impact": "Alto", "effort": "M", "priority": "P1", "status": "Proposta", "freeze": "dentro"
+      "impact": "Alto", "effort": "M", "priority": "P1", "notes": "Fatta il 21/12/2026. Il campione sono le coppie davvero scritte (dopo i filtri), non le risposte grezze del modello. Restano senza campione RPG Maker MV/MZ, la via della pagina di Godot e il workflow generico, che non passano da un esecutore. I □ si segnano solo se il gioco ha font sciolti (ttf/otf/ttc): con i font dentro asset compilati la colonna resta vuota, invece di indovinare. Provata su Danganronpa: 25 coppie, 0 difetti, ripristino pulito. Anche lo Stop di Visionaire ora porta il campione.", "status": "Completata", "freeze": "dentro"
     },
     {
       "id": "UI-06", "sec": "ui", "title": "Il tasto di emergenza si vede quando c'è qualcosa sopra il gioco",

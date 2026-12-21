@@ -4664,3 +4664,65 @@ passava solo Godot.
 Provato con test (Vitest su Ren'Py, Rust sui nomi dei campi), non su una corsa
 vera.
 
+
+## Visionaire — Memoria: «VBIN non trovato nell'archivio .vis» (21/12/2026)
+
+The Dark Eye: Memoria (Daedalic, 2013, Steam) è Visionaire, ma String it si
+ferma subito: `visionaire_patcher.rs` cerca il blocco VBIN (testi compressi)
+dentro `data.vis` e non lo trova. Il messaggio all'utente è «Visionaire: errore
+(Ollama avviato?) — VBIN non trovato nell'archivio .vis»: la parte «Ollama
+avviato?» è fuorviante, Ollama c'entra niente. Cartella del gioco identica alla
+foto con hash (399 file): non viene scritto nulla.
+
+Ipotesi da verificare: un Visionaire più vecchio (Memoria è del 2013, Foolish
+Mortals del 2025) con un'altra struttura di `data.vis`. Non ancora aperto il
+file. Prossimo passo: guardare l'intestazione di `data.vis` e l'elenco dei
+file dell'archivio.
+
+**Risolto lo stesso giorno: è un archivio VIS3, e ora si legge e si scrive**
+(`src-tauri/src/commands/vis3.rs`, agganciato ai comandi Visionaire esistenti,
+nessuna modifica lato TypeScript). Misure su `data.vis` (80.470.139 byte):
+
+- Header `VIS3` + numero di file BE (2182). Poi la directory: `6 + 16·n` byte
+  cifrati XOR con una chiave di **16 caratteri esadecimali usati come testo**.
+  In chiaro: `HDR`, n voci BE `[offset][dim. compressa][dim.][flag]`, `END`.
+  Gli offset contano dall'inizio dei dati (subito dopo la directory), non
+  dall'inizio del file.
+- La chiave di Memoria (`a986265a4cba51d3`) **non è tra quelle note** (GUS
+  VISUnpacker ne elenca 5, nessuna va). Non serve conoscerla: si ricava dalla
+  struttura. `HDR` + primo offset 0 danno 7 caratteri; l'offset della seconda
+  voce dà la dimensione compressa della prima (altri 4); i file non compressi
+  hanno le due dimensioni uguali (gli ultimi 4, a maggioranza); il byte alto
+  dei flag è 0. Controllo: tutte le 2182 voci contigue, l'ultima finisce
+  esattamente a fine file, `END` in fondo. Con la chiave di VIS5
+  (`md5("AGAME4VISPL4")`) non si decifra niente: è un'altra famiglia.
+- File: 1393 PNG (flag 8), 788 OGG (flag 0) e **uno solo con flag 0x12** (0x10 =
+  a blocchi, 0x2 = cifrato): 5,3 MB → 81.125.363 byte. Blocchi
+  `[BE dim. in chiaro][BE dim. compressa][zlib XOR stessa chiave]` da 2 MiB,
+  **chiusi da `FF EE FF EE` + 0** (senza saltarlo la decompressione fallisce
+  con «incomplete deflate stream»).
+- Dentro c'è **XML** con tag numerati, non un VBIN. Le battute sono
+  `<T255 … T256="testo" …><T258 … T13="id lingua"/></T255>`; le lingue in
+  `<T261 T12="EN|EN" T13="1">` (Memoria: DE=0, EN=1, «XX|RU»=5, circa 13.800
+  battute ciascuna). I `T178`/`T209` con frasi sono **nomi dell'editor in
+  tedesco**, non testo a schermo: non tradurli.
+- Il font (bitmap, `T141`) ha già à è ì ò ù é (e cirillico).
+
+Scelta di Davide: l'italiano va **sopra l'inglese** (come VIS5 su Foolish
+Mortals), si traduce dall'inglese. Si riscrive sempre partendo dal `.gs_bak`
+originale, si ricomprime e si spostano gli offset delle voci successive; gli
+altri 2181 file restano byte per byte. A differenza di VIS5 la lunghezza è
+libera (l'XML si ricomprime tutto, niente vincolo «a parità di regione»).
+
+Prova sull'archivio vero, solo in memoria: 13.849 battute inglesi, 1979
+traduzioni di prova scritte e rilette identiche, le altre invariate, tutte le
+altre voci con le stesse dimensioni. Da fare: corsa vera dall'app + ripristino
+con hash, e **prova in gioco** (il gioco potrebbe controllare l'archivio).
+
+## Campione prima/dopo nel referto: prova su Danganronpa (21/12/2026, UI-05)
+
+Corsa vera su Danganronpa con Ollama locale, fermata a 600 righe su 47.999:
+il pannello mostra «Campione (25)» e la tabella si apre con 25 coppie, 0 con
+difetti (le variabili tipo `%CTRL_…%` restano). Ripristino: cartella identica
+alla foto con hash (3.081 file). Il testo del campione resta nel referto in
+`%LOCALAPPDATA%`, mai nel repository.
