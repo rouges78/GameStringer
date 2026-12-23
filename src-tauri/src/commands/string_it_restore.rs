@@ -764,8 +764,7 @@ fn execute(game_dir: &Path, op: &Op) -> Result<(), String> {
             }
             Ok(())
         }
-        Op::CopyBack { target, backup } => fs::copy(backup, target)
-            .map(|_| ())
+        Op::CopyBack { target, backup } => crate::commands::game_write::copy_verified(backup, target)
             .map_err(|e| format!("ripristino di {}: {}", target.display(), e)),
         Op::Delete { files, prune } => {
             remove_files(files)?;
@@ -777,7 +776,7 @@ fn execute(game_dir: &Path, op: &Op) -> Result<(), String> {
         Op::DirBack { backup_dir, target_dir } => {
             for e in fs::read_dir(backup_dir).map_err(|e| e.to_string())?.flatten() {
                 if e.path().is_file() {
-                    fs::copy(e.path(), target_dir.join(e.file_name()))
+                    crate::commands::game_write::copy_verified(&e.path(), &target_dir.join(e.file_name()))
                         .map_err(|err| format!("ripristino di {}: {}", e.path().display(), err))?;
                 }
             }
@@ -788,7 +787,7 @@ fn execute(game_dir: &Path, op: &Op) -> Result<(), String> {
                 fs::create_dir_all(dir).map_err(|e| format!("cartella {}: {}", dir.display(), e))?;
             }
             // Copia + cancella, non rename: il gioco sta spesso su un altro disco.
-            fs::copy(from, to).map_err(|e| format!("copia in {}: {}", to.display(), e))?;
+            crate::commands::game_write::copy_verified(from, to).map_err(|e| format!("copia in {}: {}", to.display(), e))?;
             fs::remove_file(from).map_err(|e| format!("rimozione di {}: {}", from.display(), e))?;
             if let Some(dir) = from.parent() {
                 let _ = fs::remove_dir(dir); // solo se vuota

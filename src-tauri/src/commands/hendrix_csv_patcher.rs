@@ -443,12 +443,11 @@ pub fn apply_hendrix_translations(
     // Backup se sovrascriviamo il file di origine.
     if Path::new(&output_path) == src {
         let bak = format!("{}.gsbak", csv_path);
-        if !Path::new(&bak).exists() {
-            let _ = fs::copy(src, &bak);
-        }
+        crate::commands::game_write::backup_once(src, Path::new(&bak))
+            .map_err(|e| format!("Backup del CSV non riuscito: {}", e))?;
     }
 
-    fs::write(&output_path, write_csv(&rows))
+    crate::commands::game_write::replace_text(Path::new(&output_path), write_csv(&rows))
         .map_err(|e| format!("Impossibile scrivere il CSV: {}", e))?;
 
     Ok(ApplyResult {
@@ -586,9 +585,8 @@ pub fn enable_hendrix_localization(
 
     // backup + scrittura plugins.js
     let pj_bak = format!("{}.gsbak", plugins_js.to_string_lossy());
-    if !Path::new(&pj_bak).exists() {
-        let _ = fs::copy(&plugins_js, &pj_bak);
-    }
+    crate::commands::game_write::backup_once(&plugins_js, Path::new(&pj_bak))
+        .map_err(|e| format!("Backup di plugins.js: {}", e))?;
     let new_plugins = format!(
         "{}{};{}",
         &raw[..prefix_end],
@@ -598,7 +596,7 @@ pub fn enable_hendrix_localization(
             .map(|s| s.trim_start().trim_start_matches(';').to_string())
             .unwrap_or_default()
     );
-    fs::write(&plugins_js, new_plugins)
+    crate::commands::game_write::replace_text(&plugins_js, new_plugins)
         .map_err(|e| format!("Scrittura plugins.js: {}", e))?;
 
     // --- Hendrix_Localization.js: fix bug context-key ---
@@ -608,10 +606,9 @@ pub fn enable_hendrix_localization(
         let fixed = "columns[originalIndex]";
         if js.contains(buggy) {
             let p_bak = format!("{}.gsbak", plugin.to_string_lossy());
-            if !Path::new(&p_bak).exists() {
-                let _ = fs::copy(&plugin, &p_bak);
-            }
-            fs::write(&plugin, js.replace(buggy, fixed))
+            crate::commands::game_write::backup_once(&plugin, Path::new(&p_bak))
+                .map_err(|e| format!("Backup del plugin: {}", e))?;
+            crate::commands::game_write::replace_text(&plugin, js.replace(buggy, fixed))
                 .map_err(|e| format!("Scrittura plugin: {}", e))?;
             report.push("bug context-key corretto".into());
         } else {

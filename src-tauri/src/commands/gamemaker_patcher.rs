@@ -751,8 +751,8 @@ fn patch_json_lang_files(
 
     for pair in pairs {
         let backup = pair.target.with_extension("json.bak");
-        if !backup.exists() && pair.target.exists() {
-            fs::copy(&pair.target, &backup)
+        if pair.target.exists() {
+            crate::commands::game_write::backup_once(&pair.target, &backup)
                 .map_err(|e| format!("Errore backup {}: {}", pair.target.display(), e))?;
         }
 
@@ -804,7 +804,7 @@ fn patch_json_lang_files(
 
         let json = serde_json::to_string_pretty(&serde_json::Value::Object(out))
             .map_err(|e| format!("Errore serializzazione JSON: {}", e))?;
-        fs::write(&pair.target, json)
+        crate::commands::game_write::replace_text(&pair.target, json)
             .map_err(|e| format!("Errore scrittura {}: {}", pair.target.display(), e))?;
         println!("[GM-JSON] Scritto {} ({} stringhe)", pair.target.display(), index);
     }
@@ -1153,22 +1153,17 @@ fn patch_language_files(
     eng_dir: &Path,
     translations: &HashMap<usize, String>,
 ) -> Result<GmPatchResult, String> {
-    // Backup engLanguage/ → engLanguage.bak/ (only first time)
+    // Backup engLanguage/ → engLanguage.bak/, file per file: una cartella
+    // rimasta a metà da un giro interrotto viene completata, non presa per buona.
     let backup_dir = lang_dir.join("engLanguage.bak");
-    if !backup_dir.exists() {
-        println!("[GM-JN] Backup engLanguage/ → engLanguage.bak/");
-        fs::create_dir_all(&backup_dir)
-            .map_err(|e| format!("Errore creazione backup: {}", e))?;
-        
-        if let Ok(entries) = fs::read_dir(eng_dir) {
-            for entry in entries.flatten() {
-                let src = entry.path();
-                if src.is_file() {
-                    let dst = backup_dir.join(entry.file_name());
-                    fs::copy(&src, &dst)
-                        .map_err(|e| format!("Errore backup {}: {}", src.display(), e))?;
-                }
-            }
+    fs::create_dir_all(&backup_dir)
+        .map_err(|e| format!("Errore creazione backup: {}", e))?;
+    let entries = fs::read_dir(eng_dir).map_err(|e| format!("Errore lettura engLanguage: {}", e))?;
+    for entry in entries.flatten() {
+        let src = entry.path();
+        if src.is_file() {
+            crate::commands::game_write::backup_once(&src, &backup_dir.join(entry.file_name()))
+                .map_err(|e| format!("Errore backup {}: {}", src.display(), e))?;
         }
     }
     
@@ -1238,7 +1233,7 @@ fn patch_language_files(
         }
         
         // Overwrite engLanguage/ file directly (CRLF line endings to match original)
-        fs::write(path, output_lines.join("\r\n"))
+        crate::commands::game_write::replace_text(path, output_lines.join("\r\n"))
             .map_err(|e| format!("Errore scrittura {}: {}", filename, e))?;
     }
     
@@ -1268,9 +1263,8 @@ fn patch_exe(
     
     // Backup EXE
     let backup_path = exe_path.with_extension("exe.bak");
-    if !backup_path.exists() {
-        fs::copy(&exe_path, &backup_path)
-            .map_err(|e| format!("Errore backup EXE: {}", e))?;
+    if crate::commands::game_write::backup_once(&exe_path, &backup_path)
+        .map_err(|e| format!("Errore backup EXE: {}", e))? {
         println!("[GM-YYC] Backup EXE creato: {}", backup_path.display());
     }
     
@@ -1325,7 +1319,7 @@ fn patch_exe(
     }
     
     // Write patched EXE
-    fs::write(&exe_path, &exe_data)
+    crate::commands::game_write::replace(&exe_path, &exe_data)
         .map_err(|e| format!("Errore scrittura EXE: {}", e))?;
     
     println!(
@@ -1364,9 +1358,8 @@ fn patch_data_win(
 ) -> Result<GmPatchResult, String> {
     // Backup
     let backup_path = data_win_path.with_extension("win.bak");
-    if !backup_path.exists() {
-        fs::copy(data_win_path, &backup_path)
-            .map_err(|e| format!("Errore backup: {}", e))?;
+    if crate::commands::game_write::backup_once(data_win_path, &backup_path)
+        .map_err(|e| format!("Errore backup: {}", e))? {
         println!("[GM] Backup creato: {}", backup_path.display());
     }
     
@@ -1520,7 +1513,7 @@ fn rebuild_same_size(
         return Err("Errore: dimensioni STRG non corrispondono".to_string());
     }
     
-    fs::write(data_win_path, &new_file)
+    crate::commands::game_write::replace(data_win_path, &new_file)
         .map_err(|e| format!("Errore scrittura: {}", e))?;
     
     println!(
@@ -1557,7 +1550,7 @@ pub async fn gm_restore_backup(game_path: String) -> Result<String, String> {
     if let Some(data_win_path) = find_data_win(&game_path) {
         let backup_path = data_win_path.with_extension("win.bak");
         if backup_path.exists() {
-            fs::copy(&backup_path, &data_win_path)
+            crate::commands::game_write::copy_verified(&backup_path, &data_win_path)
                 .map_err(|e| format!("Errore ripristino data.win: {}", e))?;
             println!("[GM] data.win backup ripristinato: {}", data_win_path.display());
             restored.push("data.win");
@@ -1568,7 +1561,7 @@ pub async fn gm_restore_backup(game_path: String) -> Result<String, String> {
     if let Some(exe_path) = find_game_exe(&game_path) {
         let backup_path = exe_path.with_extension("exe.bak");
         if backup_path.exists() {
-            fs::copy(&backup_path, &exe_path)
+            crate::commands::game_write::copy_verified(&backup_path, &exe_path)
                 .map_err(|e| format!("Errore ripristino EXE: {}", e))?;
             println!("[GM] EXE backup ripristinato: {}", exe_path.display());
             restored.push("EXE");
@@ -1581,7 +1574,7 @@ pub async fn gm_restore_backup(game_path: String) -> Result<String, String> {
         for pair in &pairs {
             let backup = pair.target.with_extension("json.bak");
             if backup.exists() {
-                if let Err(e) = fs::copy(&backup, &pair.target) {
+                if let Err(e) = crate::commands::game_write::copy_verified(&backup, &pair.target) {
                     println!("[GM-JSON] Ripristino fallito per {}: {}", pair.target.display(), e);
                 } else {
                     restored.push("lang JSON");
@@ -1599,7 +1592,7 @@ pub async fn gm_restore_backup(game_path: String) -> Result<String, String> {
                     let src = entry.path();
                     if src.is_file() {
                         let dst = eng_dir.join(entry.file_name());
-                        fs::copy(&src, &dst)
+                        crate::commands::game_write::copy_verified(&src, &dst)
                             .map_err(|e| format!("Errore ripristino {}: {}", src.display(), e))?;
                     }
                 }

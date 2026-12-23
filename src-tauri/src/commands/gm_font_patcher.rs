@@ -1135,12 +1135,10 @@ pub async fn gm_inject_glyphs(
         // Backup una volta sola: ripatchare non deve salvare sopra il backup
         // una versione gia' modificata.
         let bak = percorso.with_extension("win.bak");
-        if !bak.exists() {
-            fs::copy(&percorso, &bak).map_err(|e| format!("backup non riuscito: {e}"))?;
-        }
+        crate::commands::game_write::backup_once(&percorso, &bak).map_err(|e| format!("backup non riuscito: {e}"))?;
         backup = Some(bak.display().to_string());
 
-        fs::write(&percorso, &dati).map_err(|e| format!("scrittura di data.win: {e}"))?;
+        crate::commands::game_write::replace(&percorso, &dati).map_err(|e| format!("scrittura di data.win: {e}"))?;
     }
 
     Ok(EsitoIniezione {

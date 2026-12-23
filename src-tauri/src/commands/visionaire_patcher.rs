@@ -801,22 +801,16 @@ pub async fn patch_vis_strings(
     
     // Create backup
     let backup_path = PathBuf::from(format!("{}.gs_bak", vis_path.display()));
-    if !backup_path.exists() {
-        fs::copy(&vis_path, &backup_path)
-            .map_err(|e| format!("Errore backup: {}", e))?;
+    if crate::commands::game_write::backup_once(&vis_path, &backup_path)
+        .map_err(|e| format!("Errore backup: {}", e))? {
         log::info!("[VIS] Backup creato: {}", backup_path.display());
     }
     
     // VIS3: si riscrive sempre dall'originale (il backup appena fatto).
     if let Some(original) = vis3_original(&vis_path) {
         let (new_data, applied) = crate::commands::vis3::patch(&original, &translations)?;
-        let tmp_path = PathBuf::from(format!("{}.gs_tmp", vis_path.display()));
-        fs::write(&tmp_path, &new_data)
-            .map_err(|e| format!("Errore scrittura file temporaneo: {}", e))?;
-        fs::rename(&tmp_path, &vis_path).map_err(|e| {
-            let _ = fs::remove_file(&tmp_path);
-            format!("Errore rename atomico: {}", e)
-        })?;
+        crate::commands::game_write::replace(&vis_path, &new_data)
+            .map_err(|e| format!("Errore scrittura: {}", e))?;
         invalidate_cache();
         log::info!("[VIS3] Archivio patchato: {} stringhe su {} proposte", applied, translations.len());
         return Ok(serde_json::json!({
@@ -864,19 +858,13 @@ pub async fn patch_vis_strings(
         new_data.extend_from_slice(&data[vbin_end..]);
     }
     
-    // Write patched archive — ATOMICO: prima su file temporaneo, poi rename.
+    // Write patched archive — ATOMICO (game_write).
     // Il 03/08/2026 un crash a metà del vecchio fs::write in-place ha lasciato
     // il .vis TRONCATO (header illeggibile, gioco rotto fino al ripristino del
     // .gs_bak). Il rename sullo stesso volume è tutto-o-niente: o l'archivio
     // vecchio o quello nuovo, mai una via di mezzo.
-    let tmp_path = PathBuf::from(format!("{}.gs_tmp", vis_path.display()));
-    fs::write(&tmp_path, &new_data)
-        .map_err(|e| format!("Errore scrittura file temporaneo: {}", e))?;
-    fs::rename(&tmp_path, &vis_path)
-        .map_err(|e| {
-            let _ = fs::remove_file(&tmp_path); // non lasciare il .gs_tmp orfano
-            format!("Errore rename atomico: {}", e)
-        })?;
+    crate::commands::game_write::replace(&vis_path, &new_data)
+        .map_err(|e| format!("Errore scrittura: {}", e))?;
     
     invalidate_cache(); // file changed, cache stale
     log::info!(
@@ -908,7 +896,7 @@ pub async fn restore_vis_backup(game_path: String) -> Result<serde_json::Value, 
         return Err("Nessun backup trovato".to_string());
     }
     
-    fs::copy(&backup_path, &vis_path)
+    crate::commands::game_write::copy_verified(&backup_path, &vis_path)
         .map_err(|e| format!("Errore ripristino: {}", e))?;
     
     invalidate_cache(); // restored original, cache stale

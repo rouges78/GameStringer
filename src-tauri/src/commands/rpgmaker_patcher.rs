@@ -1014,7 +1014,7 @@ pub fn apply_rpgmaker_translations(
     let output = serde_json::to_string_pretty(&json)
         .map_err(|e| format!("Errore serializzazione: {}", e))?;
     
-    fs::write(&output_path, output)
+    crate::commands::game_write::replace_text(Path::new(&output_path), output)
         .map_err(|e| format!("Errore scrittura file: {}", e))?;
     
     log::info!("✅ Applicate {} traduzioni a {}", applied, output_path);

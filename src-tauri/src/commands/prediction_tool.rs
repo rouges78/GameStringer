@@ -6524,7 +6524,7 @@ async fn execute_workflow_from_prediction(
                         if let Some(parent) = backup_file.parent() {
                             let _ = std::fs::create_dir_all(parent);
                         }
-                        match std::fs::copy(file_path, &backup_file) {
+                        match crate::commands::game_write::copy_verified(file_path, &backup_file).and_then(|()| std::fs::metadata(&backup_file)).map(|m| m.len()) {
                             Ok(size) => {
                                 backed_up += 1;
                                 backup_size += size;
@@ -7484,8 +7484,10 @@ async fn execute_workflow_from_prediction(
             if let Ok(ref game_info) = rpg_detect {
                 for df in &game_info.data_files {
                     let backup_path = format!("{}.gs_bak", df.path);
-                    if !Path::new(&backup_path).exists() {
-                        let _ = std::fs::copy(&df.path, &backup_path);
+                    // Senza un backup verificato il file non si tocca.
+                    if let Err(e) = crate::commands::game_write::backup_once(Path::new(&df.path), Path::new(&backup_path)) {
+                        p_outputs.push(format!("⚠️ {}: backup non riuscito: {}", df.filename, e));
+                        continue;
                     }
                     match super::rpgmaker_patcher::apply_rpgmaker_translations(
                         df.path.clone(), translations_map.clone(), df.path.clone(),
@@ -8445,6 +8447,16 @@ async fn execute_workflow_from_prediction(
                 guarded_files += 1;
                 continue;
             }
+            // Senza un backup verificato il file non si tocca.
+            if let Ok(relative) = file_path.strip_prefix(game_path) {
+                let backup_file = backup_dir.join(relative);
+                let saved = std::fs::create_dir_all(backup_file.parent().unwrap_or(&backup_dir))
+                    .and_then(|()| crate::commands::game_write::backup_once(file_path, &backup_file));
+                if let Err(e) = saved {
+                    stage6_outputs.push(format!("⛔ Non scritto {}: backup non riuscito ({})", relative.display(), e));
+                    continue;
+                }
+            }
             match std::fs::read_to_string(file_path) {
                 Ok(mut content) => {
                     let mut modified = false;
@@ -8485,7 +8497,7 @@ async fn execute_workflow_from_prediction(
                     }
                     
                     if modified {
-                        if std::fs::write(file_path, &content).is_ok() {
+                        if crate::commands::game_write::replace_text(file_path, &content).is_ok() {
                             injected_count += 1;
                             injected_strings += replaced_here;
                         }
@@ -8575,7 +8587,7 @@ async fn execute_workflow_from_prediction(
                         if let Ok(content) = std::fs::read_to_string(file_path) {
                             if serde_json::from_str::<serde_json::Value>(&content).is_err() {
                                 // Restore from backup
-                                if std::fs::copy(&backup_file, file_path).is_ok() {
+                                if crate::commands::game_write::copy_verified(&backup_file, file_path).is_ok() {
                                     stage7_outputs.push(format!("🔄 Restored: {}", relative.display()));
                                     // Fix issue #46: il file iniettato è stato annullato dal
                                     // ripristino — non deve contare come "gioco modificato".

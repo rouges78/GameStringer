@@ -4797,3 +4797,13 @@ intatti. Provata in gioco da Davide: funziona. Il referto perdeva le invariate p
 ramo scriveva i conteggi due volte: corretto in `recordRunCounts`. Nota per i
 controlli: un intervallo «non latino» che parte da U+0400 e arriva a U+9FFF prende
 anche ’ e …; vanno controllati i blocchi cirillico, kana e CJK separati.
+
+## Scrivere nei file del gioco: un solo modo (23/12/2026)
+
+`src-tauri/src/commands/game_write.rs`: `backup_once` (copia su `.gs_tmp`, dimensione
+e hash confrontati, poi rinomina), `replace` / `replace_text` (temporaneo,
+`sync_all`, rinomina), `copy_verified` per i ripristini. Un patcher nuovo scrive
+solo da qui: mai `fs::write` sul file vivo, mai `fs::copy` per il backup.
+
+Agganciati: GameMaker, Hendrix, glifi GameMaker, Visionaire, percorso generico,
+RPG Maker e il ripristino di String it. Non ancora: gli altri patcher.
