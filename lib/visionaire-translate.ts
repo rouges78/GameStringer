@@ -11,8 +11,10 @@
 import { invoke } from '@/lib/tauri-api';
 import { buildSample, pairsFromMap, type SamplePair } from '@/lib/string-it/sample';
 import { runPreflight } from '@/lib/string-it/preflight';
-import { get, set, del } from 'idb-keyval';
+import { translateWithoutEdgeCodes } from '@/lib/string-it/edge-codes';
+import { get, set, del, keys } from 'idb-keyval';
 import { gamePathKey } from '@/lib/game-path';
+import { isLikelyName } from '@/lib/godot-translate';
 import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
 import { countMisses, missCauseOf, type MissCause } from '@/lib/string-it/run-log';
 import { projectService } from '@/lib/services/translation-projects';
@@ -34,12 +36,30 @@ interface VisString {
 }
 
 // Codici/placeholder da preservare: {var}, <tag>, %s/%d/%1, \n.
-// Niente masking: si VALIDA soltanto. Se la traduzione perde/altera i codici la
+// Quelli ai bordi escono dal modello e rientrano dopo; gli altri si VALIDANO soltanto. Se la traduzione perde/altera i codici la
 // scartiamo e lasciamo la stringa non tradotta (ritentata al resume), così non
 // finiscono codici rotti nel game.veb.
 const CODE = /(\{[^}]*\}|<[^>]+>|%[sd0-9]|\\n)/g;
+// I codici che non portano testo: ai bordi della riga il modello non li vede (AR-11).
+const EDGE_MARKUP = /<[^>]+>|\\n/;
 function codeKey(s: string): string {
   return (s.match(CODE) ?? []).slice().sort().join('');
+}
+
+/** Tolti i codici non resta una lettera: numeri, «...», variabili di sistema. */
+export function hasVisText(s: string): boolean {
+  return /\p{L}/u.test(s.replace(CODE, ''));
+}
+
+/**
+ * Dopo un ripristino la cache in IndexedDB va buttata: la copia su disco è già
+ * stata spostata, e quella in cache non ha il testo sorgente per verificarsi.
+ * Su Memoria (22/12/2026) 3.891 righe di una corsa andata male rientravano così
+ * nella corsa dopo, senza essere mai ritentate.
+ */
+export async function forgetVisionaireCheckpoint(gamePath: string): Promise<void> {
+  const prefix = `gs_vis_ckpt_${gamePathKey(gamePath)}_`;
+  for (const k of await keys()) if (String(k).startsWith(prefix)) await del(k);
 }
 
 /** Riga del checkpoint su disco (`gamestringer_ckpt_<lang>.json`). */
@@ -139,7 +159,7 @@ export async function runVisionaireTranslation(opts: {
   gameName?: string;
   gameImage?: string;
   onProgress?: (p: VisionaireProgress) => void;
-}): Promise<{ applied: number; total: number; translated: number; backend: VisionaireBackend; stopped?: boolean; model: string; byCause?: Partial<Record<MissCause, number>>; sample?: SamplePair[] }> {
+}): Promise<{ applied: number; total: number; translated: number; backend: VisionaireBackend; stopped?: boolean; model: string; unchanged: number; byCause?: Partial<Record<MissCause, number>>; sample?: SamplePair[] }> {
   const tgt = (opts.targetLang || 'it').toLowerCase();
   const backend: VisionaireBackend = opts.backend || 'ollama';
   // Niente default cablato. Il 03/08/2026 'gemma4:e4b' hardcoded ha prodotto
@@ -160,7 +180,8 @@ export async function runVisionaireTranslation(opts: {
   const EXTRACT_PAGE = 2000; // estrai a pagine per non caricare tutto in memoria
   const report = opts.onProgress || (() => {});
   let cloudProvider = '';
-  const translate = (texts: string[]) => translateChunk(texts, tgt, backend, model, (p) => { cloudProvider = p; });
+  const translate = (texts: string[]) => translateWithoutEdgeCodes(texts, EDGE_MARKUP,
+    (bodies) => translateChunk(bodies, tgt, backend, model, (p) => { cloudProvider = p; }));
   // Con Ollama senza modello scelto lo decide il comando Rust: il nome non c'è.
   const modelLabel = () => backend === 'cloud' ? `cloud:${cloudProvider || 'sconosciuto'}` : model ? `ollama:${model}` : 'ollama';
 
@@ -260,7 +281,10 @@ export async function runVisionaireTranslation(opts: {
   // Accetta solo se i codici combaciano e la stringa è effettivamente cambiata
   // (evita di marcare come "fatte" stringhe rimaste in lingua originale).
   const accept = (orig: string, out: string) => (out !== orig && codeKey(out) === codeKey(orig) ? out : null);
-  const daFare = (s: { text: string; index: number }) => Boolean(s.text && s.text.trim() && translations[s.index] === undefined);
+  // Righe che restano com'erano perché è giusto così: numeri, variabili, nomi.
+  const kept = new Set<string>(all.filter(s => !hasVisText(s.text)).map(s => s.text));
+  const daFare = (s: { text: string; index: number }) => !kept.has(s.text) && translations[s.index] === undefined;
+  const unchanged = () => all.filter(s => kept.has(s.text) && translations[s.index] === undefined).length;
 
   // Prova a secco: 20 righe prima di tutto il resto. Questo flusso applica
   // al gioco a ogni salvataggio, quindi un traduttore che non va va fermato qui.
@@ -268,7 +292,7 @@ export async function runVisionaireTranslation(opts: {
     all.filter(daFare).map(s => s.text),
     (texts) => translate(texts),
     accept,
-    all.filter(s => s.text && s.text.trim() && translations[s.index] !== undefined).map(s => s.text),
+    all.filter(s => !kept.has(s.text) && translations[s.index] !== undefined).map(s => s.text),
   );
   for (const s of all) {
     const t = daFare(s) ? prova.translated.get(s.text) : undefined;
@@ -276,8 +300,11 @@ export async function runVisionaireTranslation(opts: {
   }
 
   // Da tradurre: testo non vuoto e indice non già nel checkpoint
-  const todo = all.filter(daFare);
-  let done = total - todo.length;
+  // Ogni testo una volta sola: su Memoria 13.849 battute sono 7.566 testi diversi.
+  const byText = new Map<string, number[]>();
+  for (const s of all) if (daFare(s)) byText.set(s.text, [...(byText.get(s.text) ?? []), s.index]);
+  const todo = Array.from(byText.keys());
+  let done = all.length - all.filter(daFare).length;
   report({ phase: 'translate', done, total });
 
   const toMap = (): Record<number, string> => {
@@ -310,31 +337,42 @@ export async function runVisionaireTranslation(opts: {
   const lastMiss = new Map<number, MissCause>();
   const missing = () => countMisses(all.filter(daFare).map(s => s.index), lastMiss);
   const sample = () => buildSample(Object.entries(translations).filter(([i]) => sources[i as unknown as number] !== undefined).map(([i, target]) => ({ key: i, source: sources[i as unknown as number], target })));
-  for (let i = 0; i < todo.length; i += CHUNK) {
-    if (stopRequests.delete(gamePathKey(opts.gamePath))) {
-      // Stop pulito: salva e applica quanto fatto, poi esci senza errore.
-      await flush();
-      const translated = Object.keys(translations).length;
-      report({ phase: 'done', done, total });
-      return { applied: translated, total, translated, backend, stopped: true, model: modelLabel(), byCause: missing(), sample: sample() };
+  const stopped = () => stopRequests.delete(gamePathKey(opts.gamePath));
+  const stopNow = async () => {
+    // Stop pulito: salva e applica quanto fatto, poi esci senza errore.
+    await flush();
+    const translated = Object.keys(translations).length + unchanged();
+    report({ phase: 'done', done, total });
+    return { applied: translated, total, translated, backend, stopped: true, model: modelLabel(), unchanged: unchanged(), byCause: missing(), sample: sample() };
+  };
+  // Tiene la traduzione per tutte le battute con quel testo; false se è da rifare.
+  const keep = (text: string, raw: string): boolean => {
+    const out = (raw || '').trim();
+    const ok = out && !out.startsWith('[ERRORE]') && accept(text, out) !== null;
+    for (const index of byText.get(text)!) {
+      if (ok) { translations[index] = out; sources[index] = text; } else lastMiss.set(index, missCauseOf(text, raw));
     }
+    return Boolean(ok);
+  };
+  const rejected: string[] = [];
+  for (let i = 0; i < todo.length; i += CHUNK) {
+    if (stopped()) return stopNow();
     const slice = todo.slice(i, i + CHUNK);
-    const outs = await translate(slice.map(s => s.text));
-    outs.forEach((raw, k) => {
-      const src = slice[k];
-      const out = (raw || '').trim();
-      const bad = !out || out.startsWith('[ERRORE]');
-      if (!bad && accept(src.text, out) !== null) {
-        translations[src.index] = out;
-        sources[src.index] = src.text;
-      } else {
-        lastMiss.set(src.index, missCauseOf(src.text, raw));
-      }
-    });
-    done += slice.length;
-    sinceSave += slice.length;
+    const outs = await translate(slice);
+    slice.forEach((text, k) => { if (!keep(text, outs[k])) rejected.push(text); });
+    const rows = slice.reduce((n, text) => n + byText.get(text)!.length, 0);
+    done += rows;
+    sinceSave += rows;
     report({ phase: 'translate', done, total });
     if (sinceSave >= SAVE_EVERY) { await flush(); sinceSave = 0; }
+  }
+
+  // Secondo giro, una riga alla volta: nel lotto il modello ne salta qualcuna.
+  // Un nome che torna uguale anche da solo («Harun») è giusto così.
+  for (const text of rejected) {
+    if (stopped()) return stopNow();
+    const [raw] = await translate([text]);
+    if (!keep(text, raw) && missCauseOf(text, raw) === 'untranslated' && isLikelyName(text.replace(CODE, ''))) kept.add(text);
   }
 
   // 4) Applicazione finale
@@ -344,11 +382,11 @@ export async function runVisionaireTranslation(opts: {
     gamePath: opts.gamePath, translations: toMap(),
   });
 
-  const translated = Object.keys(translations).length;
+  const translated = Object.keys(translations).length + unchanged();
   await syncProject(); // progresso finale nella pagina "Progetti"
   report({ phase: 'done', done: total, total });
   return {
-    applied: result?.patched ?? translated, total, translated, backend, model: modelLabel(), byCause: missing(),
+    applied: result?.patched ?? translated, total, translated, backend, model: modelLabel(), unchanged: unchanged(), byCause: missing(),
     sample: sample(),
   };
 }

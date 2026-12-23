@@ -227,7 +227,7 @@ async fn translate_with_ollama(
 ) -> Result<String, String> {
     let prompt = format!(
         "Translate from {} to {}. Return ONLY the translation, no notes, no quotes.\n\n{}",
-        from, to, text
+        super::context_injection::get_language_name(from), super::context_injection::get_language_name(to), text
     );
     let client = reqwest::Client::new();
     let resp = client

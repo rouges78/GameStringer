@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 // davvero — diceva «Online» mentre la traduzione falliva. Una spia verde sopra un
 // motore spento è peggio di una spia rossa: manda a cercare il guasto ovunque
 // tranne dove sta. Punto unico di verità: `ollama_endpoint.rs`.
+use super::context_injection::get_language_name;
 use super::ollama_endpoint::ollama_base_url;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -196,9 +197,9 @@ pub async fn offline_translate_batch(
              Keep any game control codes EXACTLY as they appear, in the same position — \
              do not translate, remove, reorder or alter them \
              (e.g. \\C[n] \\V[n] \\N[n] \\I[n] and other backslash codes, {{...}} tokens, %1..%9).\n\n{}",
-            source_lang, target_lang, numbered
+            get_language_name(&source_lang), get_language_name(&target_lang), numbered
         );
-        if let Ok(text) = call_ollama_raw(&prompt, &model_name, 6144, &base).await {
+        if let Ok(text) = call_ollama_raw(&prompt, &model_name, answer_budget(&numbered).min(6144), &base).await {
             let parsed = parse_numbered_lines(&text, batchable.len());
             for (n, &i) in batchable.iter().enumerate() {
                 if let Some(t) = parsed.get(n).and_then(|p| p.clone()) {
@@ -350,6 +351,18 @@ pub(crate) fn pick_best_translation_model(installed: &[String]) -> String {
     installed.first().cloned().unwrap_or_default()
 }
 
+/// Quanti token può costare tradurre `text`, con largo margine. Senza un tetto
+/// proporzionato, un modello che si incarta su una riga («Arrrrrh!») scrive fino
+/// a 6144 token: su Memoria (23/12/2026) la corsa restava ferma 2-5 minuti.
+fn answer_budget(text: &str) -> u32 {
+    text.chars().count() as u32 + 128
+}
+
+/// La risposta si è fermata sul tetto dei token invece che da sola.
+fn hit_token_limit(json: &serde_json::Value) -> bool {
+    json["done_reason"].as_str() == Some("length")
+}
+
 /// Chiamata Ollama con prompt libero (usata dal batch a righe numerate).
 async fn call_ollama_raw(prompt: &str, model: &str, num_predict: u32, base: &str) -> Result<String, String> {
     let client = reqwest::Client::builder()
@@ -380,7 +393,12 @@ async fn call_ollama_raw(prompt: &str, model: &str, num_predict: u32, base: &str
 
     let json: serde_json::Value = resp.json().await
         .map_err(|e| format!("Errore parsing risposta: {}", e))?;
-    let response_text = json["response"].as_str().unwrap_or("").trim().to_string();
+    let mut response_text = json["response"].as_str().unwrap_or("").trim().to_string();
+    // Troncata: l'ultima riga è quella su cui il modello si è incartato. Si butta
+    // e la rifà il per-stringa; le precedenti sono buone.
+    if hit_token_limit(&json) {
+        response_text = response_text.rsplit_once('\n').map(|(ok, _)| ok.to_string()).unwrap_or_default();
+    }
     if response_text.is_empty() {
         return Err("Ollama ha restituito una risposta vuota".to_string());
     }
@@ -406,7 +424,7 @@ async fn call_ollama_translate(
          Keep any game control codes EXACTLY as they appear, in the same position — \
          do not translate, remove, reorder or alter them \
          (e.g. \\C[n] \\V[n] \\N[n] \\I[n] and other backslash codes, {{...}} tokens, %1..%9).\n\n{}",
-        source_lang, target_lang, text
+        get_language_name(source_lang), get_language_name(target_lang), text
     );
 
     let body = serde_json::json!({
@@ -420,7 +438,7 @@ async fn call_ollama_translate(
         "options": {
             "temperature": 0.3,
             "top_p": 0.9,
-            "num_predict": 2048,
+            "num_predict": answer_budget(text),
         }
     });
 
@@ -443,6 +461,9 @@ async fn call_ollama_translate(
         .await
         .map_err(|e| format!("Errore parsing risposta: {}", e))?;
 
+    if hit_token_limit(&json) {
+        return Err("risposta senza fine: il modello si ripete".to_string());
+    }
     let response_text = json["response"]
         .as_str()
         .unwrap_or("")
@@ -483,7 +504,7 @@ pub fn build_context_prompt(
     let mut p = String::new();
     p.push_str(&format!(
         "You are a professional video game translator. Translate from {} to {}.\n",
-        source_lang, target_lang
+        get_language_name(source_lang), get_language_name(target_lang)
     ));
 
     if !glossary.is_empty() {
@@ -560,7 +581,7 @@ pub async fn offline_translate_batch_context(
         let ctx = contexts.get(i).and_then(|c| c.as_deref());
         let prompt = build_context_prompt(text, ctx, &glossary, &source_lang, &target_lang);
         let start = std::time::Instant::now();
-        match call_ollama_with_prompt(&prompt, &model_name, &base).await {
+        match call_ollama_with_prompt(&prompt, answer_budget(text), &model_name, &base).await {
             Ok(translated) => results.push(OfflineTranslationResult {
                 original: text.clone(),
                 translated,
@@ -588,7 +609,7 @@ pub async fn offline_translate_batch_context(
 }
 
 /// Invia un prompt già costruito a Ollama e ritorna la risposta.
-async fn call_ollama_with_prompt(prompt: &str, model: &str, base: &str) -> Result<String, String> {
+async fn call_ollama_with_prompt(prompt: &str, budget: u32, model: &str, base: &str) -> Result<String, String> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(120))
         .build()
@@ -602,7 +623,7 @@ async fn call_ollama_with_prompt(prompt: &str, model: &str, base: &str) -> Resul
         // su Scarlet Hollow (16/12/2026) faceva 3 s a riga invece di 0,55.
         // I modelli che non ragionano ignorano l'opzione.
         "think": false,
-        "options": { "temperature": 0.3, "top_p": 0.9, "num_predict": 2048 }
+        "options": { "temperature": 0.3, "top_p": 0.9, "num_predict": budget }
     });
 
     let url = format!("{}/api/generate", base);
@@ -624,6 +645,9 @@ async fn call_ollama_with_prompt(prompt: &str, model: &str, base: &str) -> Resul
         .await
         .map_err(|e| format!("Errore parsing risposta: {}", e))?;
 
+    if hit_token_limit(&json) {
+        return Err("risposta senza fine: il modello si ripete".to_string());
+    }
     let response_text = json["response"].as_str().unwrap_or("").trim().to_string();
     if response_text.is_empty() {
         return Err("Ollama ha restituito una risposta vuota".to_string());
@@ -721,7 +745,7 @@ mod context_tests {
             GlossaryPair { source: "Sword".to_string(), target: "Spada".to_string(), do_not_translate: false },
         ];
         let p = build_context_prompt("Hello", Some("Eileen"), &gloss, "en", "it");
-        assert!(p.contains("from en to it"));
+        assert!(p.contains("from English to Italian"));
         assert!(p.contains("\"Liyue\": keep unchanged"));
         assert!(p.contains("\"Sword\" => \"Spada\""));
         assert!(p.contains("character \"Eileen\""));

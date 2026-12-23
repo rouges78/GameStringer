@@ -7,6 +7,7 @@ import { CheckCircle2, AlertTriangle, XCircle, Info, RotateCcw, Loader2, Eye, Sh
 import { useTranslation } from '@/lib/i18n';
 import { MISS_CAUSES, type MissCause, type RunLogEntry, type RunLogLevel, type RunResult } from '@/lib/string-it/run-log';
 import { compareGameFolder, probeStringItRestore, restoreStringIt, steamAppState, steamValidation } from '@/lib/string-it/restore';
+import { forgetVisionaireCheckpoint } from '@/lib/visionaire-translate';
 import { hintLanguage } from '@/lib/string-it/display-hint';
 import { thresholdBar, TICKS } from '@/lib/string-it/threshold';
 import { sampleFlags } from '@/lib/string-it/sample';
@@ -83,6 +84,7 @@ export function StringItResultPanel({
     setRestoring(true);
     try {
       const report = await restoreStringIt(gamePath);
+      if (report.restored.some(r => r.method === 'visionaire')) await forgetVisionaireCheckpoint(gamePath).catch(() => {});
       const at = Date.now();
       for (const r of report.restored) onEntry({ level: 'success', message: t('stringItResult.restored').replace('{method}', r.method), description: r.detail, at });
       for (const s of report.skipped) onEntry({ level: 'warning', message: t('stringItResult.restoreManual').replace('{method}', s.method), description: s.reason, at });

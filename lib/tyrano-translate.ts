@@ -16,6 +16,7 @@
 import { invoke } from '@/lib/tauri-api';
 import { buildSample, pairsFromMap, type SamplePair } from '@/lib/string-it/sample';
 import { runPreflight } from '@/lib/string-it/preflight';
+import { translateWithoutEdgeCodes } from '@/lib/string-it/edge-codes';
 import { get, set, del } from 'idb-keyval';
 import { gamePathKey } from '@/lib/game-path';
 import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
@@ -45,9 +46,12 @@ export const TYRANO_ERR_NO_ASAR = 'TYRANO_NO_ASAR';
 export const TYRANO_ERR_NO_STRINGS = 'TYRANO_NO_STRINGS';
 
 // Codici/markup da preservare nei testi .ks: tag Tyrano [l]/[r]/[ruby …],
-// tag HTML-like, placeholder {var}/%s e \n. Niente masking: si VALIDA soltanto;
+// tag HTML-like, placeholder {var}/%s e \n. Quelli ai bordi escono dal modello e rientrano dopo; gli altri si VALIDANO soltanto:
 // se la traduzione perde/altera i codici la scartiamo (ritentata al resume).
 const CODE = /(\[[^\]]*\]|\{[^}]*\}|<[^>]+>|%[sd0-9]|\\n)/g;
+// I codici che non portano testo: ai bordi della riga il modello non li vede (AR-11).
+// [emb] è una variabile e [ruby] si lega al carattere dopo: restano nel testo.
+const EDGE_MARKUP = /\[(?!emb\b|ruby\b)[^\]]*\]|<[^>]+>|\\n/;
 function codeKey(s: string): string {
   return (s.match(CODE) ?? []).slice().sort().join('');
 }
@@ -98,7 +102,8 @@ export async function runTyranoTranslation(opts: {
   const report = opts.onProgress || (() => {});
   let cloudProvider = '';
   const translate = (texts: string[], src: string) =>
-    translateChunk(texts, src, tgt, backend, model, (p) => { cloudProvider = p; });
+    translateWithoutEdgeCodes(texts, EDGE_MARKUP,
+      (bodies) => translateChunk(bodies, src, tgt, backend, model, (p) => { cloudProvider = p; }));
 
   // 1) Detect: il patch backend supporta solo app.asar → fallire subito e onesti.
   report({ phase: 'detect', done: 0, total: 0 });

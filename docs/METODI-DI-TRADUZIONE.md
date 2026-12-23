@@ -4729,6 +4729,9 @@ o con segnaposto diversi, e le battute brevi (nomi, «...», numeri) escono
 uguali. Da fare: contare quante sono per motivo, e la **prova in gioco** (il
 gioco potrebbe controllare l'archivio).
 
+**Correzione (23/12/2026):** quelle 3.891 righe non erano italiano, ma inglese
+riscritto in inglese. «Diverso dall'originale» non vuol dire tradotto.
+
 ## Campione prima/dopo nel referto: prova su Danganronpa (21/12/2026, UI-05)
 
 Corsa vera su Danganronpa con Ollama locale, fermata a 600 righe su 47.999:
@@ -4736,3 +4739,54 @@ il pannello mostra «Campione (25)» e la tabella si apre con 25 coppie, 0 con
 difetti (le variabili tipo `%CTRL_…%` restano). Ripristino: cartella identica
 alla foto con hash (3.081 file). Il testo del campione resta nel referto in
 `%LOCALAPPDATA%`, mai nel repository.
+
+## «from en to it»: HY-MT rimandava le righe in inglese (22/12/2026, AR-11)
+
+**Il fatto.** Il 72% mancante di Memoria non erano codici persi né battute
+brevi: il modello restituiva la riga **in inglese**, tale e quale. I prompt di
+`offline_translation.rs` mettevano i codici lingua, «Translate … from en to it»,
+e «it» in inglese è una parola qualunque. Colpisce HY-MT 1.5 7B, che è il
+modello scelto da solo dall'app; gemma4:e4b capisce lo stesso.
+
+**Misure** (stesse 160 righe di Memoria, lotti da 40, prompt dell'app):
+
+| prompt | codici ai bordi | accettate | tempo |
+|---|---|---|---|
+| en / it | nel testo | 43 | 111 s |
+| en / it | tolti | 17 | 18 s |
+| English / Italian | nel testo | 155 | 49 s |
+| English / Italian | tolti | **157** | 28 s |
+
+Secondo campione, 280 righe sparse: 271 accettate (96,8%). Le 9 rimaste sono
+versi («Hmph.») e segnaposto. Prompt con contesto (quello di Ren'Py), 20 righe:
+HY-MT da 9 a 20, gemma4 20 e 20.
+
+**La cura.** `get_language_name` in tutti i prompt Ollama con lingua variabile
+(anche il ponte Unity); un test controlla che ogni lingua dell'app abbia un
+nome («no», «id», «hi» hanno lo stesso problema). In più i codici di sola
+impaginazione ai bordi (`<pa>`) escono dal modello: `lib/string-it/edge-codes.ts`,
+usato da Visionaire e TyranoScript. Le variabili restano nel testo.
+
+**Strada sbagliata da non rifare.** Dare la colpa ai codici perché le righe
+scartate ne avevano quasi tutte: ne avevano anche quelle accettate. Prima di
+correggere un filtro, guardare la risposta grezza del modello.
+
+**Da fare.** La corsa vera dall'app su Memoria e la prova in gioco. Vale la pena
+rifare le corse andate male con HY-MT (Foolish Mortals: 540 su 2.000).
+
+**Corsa dall'app fermata e corretta (23/12/2026).** A 9.956 righe su 13.849:
+
+- Le 3.891 righe del 21/12 erano inglese parafrasato e rientravano dalla cache
+  IndexedDB, che il ripristino non svuotava. Ora `forgetVisionaireCheckpoint`.
+- Il modello a volte si ripete senza fine: col tetto fisso di 6.144 token (2.048
+  per riga) l'app aspettava 2-5 minuti. Ora il tetto è `answer_budget` (caratteri
+  + 128) e una risposta troncata non si accetta.
+- 13.849 battute sono 7.566 testi diversi: ognuno si traduce una volta sola, e
+  gli scarti si ritentano uno alla volta.
+
+Misura col codice vero e HY-MT su tutte le battute, **senza scrivere nel gioco**:
+13.030 tradotte, 744 invariate (numeri, variabili, nomi), 75 mancanti; 97,6%
+sulle sole righe con testo; codici tutti intatti; 46 minuti con Unreal aperto.
+Limite noto: `isLikelyName` prende per nomi propri anche nomi comuni isolati
+(«Hammer», «Lantern»), che restano in inglese. La corsa completa dall'app e lo
+sguardo in gioco mancano ancora.

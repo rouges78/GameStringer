@@ -28,7 +28,7 @@ export function visionaireExecutor(extras: VisionaireExtras = {}): MethodExecuto
         });
         // Un Annulla dell'utente non è un errore: il report porta `stopped`
         // e la pagina lo chiude a parte.
-        return { kind: 'written', extracted: r.total, written: r.translated, model: r.model, report: r, sample: r.sample, ...(r.byCause ? { byCause: r.byCause } : {}) };
+        return { kind: 'written', extracted: r.total, written: r.translated, unchanged: r.unchanged, model: r.model, report: r, sample: r.sample, ...(r.byCause ? { byCause: r.byCause } : {}) };
       } catch (error) {
         return { kind: 'error', error };
       }

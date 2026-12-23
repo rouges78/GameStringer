@@ -275,7 +275,10 @@ fn build_anthropic_prompt(context: &TranslationContext, source_lang: &str, targe
     prompt
 }
 
-fn get_language_name(code: &str) -> &str {
+/// Nome inglese della lingua per i prompt: mai il solo codice. «from en to it» si
+/// legge male («it» è una parola inglese) e HY-MT rimandava la riga in inglese:
+/// su 160 righe di Memoria, 43 tradotte coi codici e 155 coi nomi (22/12/2026).
+pub(crate) fn get_language_name(code: &str) -> &str {
     match code.to_lowercase().as_str() {
         "en" => "English",
         "it" => "Italian",
@@ -292,6 +295,21 @@ fn get_language_name(code: &str) -> &str {
         "tr" => "Turkish",
         "nl" => "Dutch",
         "sv" => "Swedish",
+        "pt-br" => "Brazilian Portuguese",
+        "uk" => "Ukrainian",
+        "da" => "Danish",
+        "no" => "Norwegian",
+        "fi" => "Finnish",
+        "cs" => "Czech",
+        "hu" => "Hungarian",
+        "ro" => "Romanian",
+        "bg" => "Bulgarian",
+        "el" => "Greek",
+        "zh-tw" => "Traditional Chinese",
+        "th" => "Thai",
+        "vi" => "Vietnamese",
+        "id" => "Indonesian",
+        "hi" => "Hindi",
         _ => code,
     }
 }
@@ -650,4 +668,21 @@ pub struct LanguageVariant {
     pub name: String,
     pub region: String,
     pub notes: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::get_language_name;
+
+    /// Ogni lingua di `lib/translation/target-languages.ts` ha un nome: un codice
+    /// nudo nel prompt («to it», «to no», «to hi») si legge come parola inglese.
+    #[test]
+    fn every_target_language_has_a_name() {
+        let list = include_str!("../../../lib/translation/target-languages.ts");
+        let codes: Vec<&str> = list.split("{ code: '").skip(1).filter_map(|r| r.split('\'').next()).collect();
+        assert!(codes.len() >= 30, "elenco non letto: {}", codes.len());
+        for c in codes {
+            assert_ne!(get_language_name(c), c, "manca il nome di {c}");
+        }
+    }
 }
