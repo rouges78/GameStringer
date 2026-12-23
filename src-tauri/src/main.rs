@@ -683,6 +683,7 @@ fn main() {
             commands::string_it_restore::string_it_restore_probe,
             commands::string_it_restore::string_it_steam_state,
             commands::string_it_restore::string_it_steam_validation,
+            commands::run_presence::run_presence,
             commands::run_report::save_run_report,
             commands::run_report::snapshot_game_folder,
             commands::run_report::compare_game_folder,

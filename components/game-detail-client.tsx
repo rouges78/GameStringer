@@ -59,6 +59,7 @@ import { getChainPreset, setChainPreset, type ChainPreset } from '@/lib/translat
 import { getTranslationBackend, getGlobalTranslationBackend, setTranslationBackend, migrateLegacyBackendChoice, BACKEND_ENGINES, type BackendEngine, type TranslationBackend } from '@/lib/translation-backend';
 import { runRpgmakerTranslation } from '@/lib/rpgmaker-translate';
 import { startHeroTracking } from '@/lib/hero-job-tracking';
+import { withRunPresence, reportRunProgress } from '@/lib/run-presence';
 import {
   reportCompatStep, newCompatRunId, compatGameKey, setPendingBootCheck,
   classifyCompatError, maybeOfferCompatOptIn, type CompatGameRef,
@@ -2154,7 +2155,7 @@ export default function GameDetailPage() {
     // e un clic in più dentro il clic unico (DELTARUNE, 13/12/2026: «analisi
     // scaduta (662h fa)») non cambiava il risultato. La pagina P.T. resta
     // raggiungibile dalla scheda del gioco.
-    startAutoTranslate();
+    void withRunPresence(startAutoTranslate);
   };
   // Sempre l'ultima versione (stato aggiornato) per l'avvio da ?stringit=1.
   stringItRef.current = handleStringIt;
@@ -2404,6 +2405,7 @@ export default function GameDetailPage() {
     return true;
   };
 
+  useEffect(() => { reportRunProgress(autoTranslateProgress); }, [autoTranslateProgress]);
   const startAutoTranslate = async () => {
     if (!game?.installPath) {
       runToast.error(t('common.percorsoDiInstallazioneNonDisponibile'));

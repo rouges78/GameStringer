@@ -180,6 +180,7 @@ pub mod gm_font_patcher;
 pub mod vis3;
 pub mod visionaire_patcher;
 pub mod game_write;
+pub mod run_presence;
 // CRI Middleware patcher (Persona, Yakuza, Tales of, Dragon Ball, Danganronpa V3)
 pub mod cri_patcher;
 // Universal PO/POT export/import for all game engines
