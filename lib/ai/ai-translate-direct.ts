@@ -77,6 +77,8 @@ export interface TranslateOptions {
   enableVoice?: boolean; // Abilita traduzione vocale real-time
   speakerVoice?: string; // Voce specifica per TTS
   preserveVoice?: boolean; // Mantiene caratteristiche voce originale
+  /** Interno alla catena: il provider non ha avuto risposta per la riga `index` (al suo posto c'è l'originale). */
+  onUnanswered?: (index: number) => void;
 }
 
 export interface TranslateResult {
@@ -89,6 +91,14 @@ export interface TranslateResult {
   reflection?: { candidates: number; refined: number; repaired?: number };
   /** Posizioni scartate dall'ultimo controllo (eco del prompt, segnaposto inventati): tornate all'originale. */
   rejectedIndexes?: number[];
+  /** Posizioni a cui il modello non ha risposto (timeout, errore): in `translations` c'è l'originale. */
+  unansweredIndexes?: number[];
+}
+
+/** Le traduzioni, con null dove il modello non ha risposto: per chi deve distinguerle da «rimasta uguale». */
+export function answeredTranslations(res: Pick<TranslateResult, 'translations' | 'unansweredIndexes'>): (string | null)[] {
+  const silent = new Set(res.unansweredIndexes ?? []);
+  return res.translations.map((t, i) => (silent.has(i) ? null : t));
 }
 
 
@@ -1516,66 +1526,79 @@ ${opts.context ? `\nContext: ${opts.context}` : ''}`;
     return results;
   }
 
+  // null = nessuna risposta (tempo scaduto o errore)
+  const translateOne = async (text: string, timeoutMs: number): Promise<string | null> => {
+    // 1. Proteggi i tag
+    TAG_REGEX.lastIndex = 0;
+    const hasTags = TAG_REGEX.test(text) || text.includes('</>');
+    TAG_REGEX.lastIndex = 0;
+    const { cleaned: inputText, tags } = hasTags ? protectTags(text) : { cleaned: text, tags: new Map<string, string>() };
+
+    // Se il modello è TowerInstruct, usa il suo formato nativo per risultati migliori
+    const isTower = selectedModel.includes('tower');
+    const messages = isTower 
+      ? [{ role: 'user', content: `Translate the following text from ${srcLang} into ${tgtLang}.\n${srcLang}: ${inputText}\n${tgtLang}:` }]
+      : [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: inputText }
+        ];
+
+    try {
+      const res = await ollamaFetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: selectedModel,
+          messages,
+          stream: false,
+          // I modelli che ragionano (qwen3.5) spendono tutto num_predict nel
+          // ragionamento e rispondono vuoto: la stringa torna invariata e la
+          // catena scivola su HY-MT. I modelli che non ragionano lo ignorano.
+          think: false,
+          options: { ...buildOllamaOptions({ temperature: 0.1 }), num_predict: Math.max(256, inputText.length * 3) },
+        }),
+        timeoutMs,
+      });
+
+      if (!res.ok) throw new Error(`Ollama ${res.status}`);
+      const data = await res.json();
+      
+      let translated = data?.message?.content?.trim() || text;
+      // Pulisci output errati frequenti nei LLM minori
+      translated = translated.replace(/^(Translation|Traduzione|Output)\s*:\s*/i, '').replace(/^["']|["']$/g, '');
+      
+      // 2. Ripristina i tag
+      if (hasTags) {
+        translated = restoreTags(translated, tags);
+      }
+      
+      return translated;
+    } catch (err: unknown) {
+      clientLogger.warn(`[Ollama] Errore traduzione stringa: ${String(err)}`, 'TRANSLATE');
+      return null;
+    }
+  };
+
   // Traduciamo le stringhe in parallelo controllato (batch di 3 per non sovraccaricare Ollama)
   const BATCH_SIZE = 3;
+  const answers: (string | null)[] = [];
   for (let i = 0; i < opts.texts.length; i += BATCH_SIZE) {
-    const batch = opts.texts.slice(i, i + BATCH_SIZE);
-    
-    const batchPromises = batch.map(async (text) => {
-      // 1. Proteggi i tag
-      TAG_REGEX.lastIndex = 0;
-      const hasTags = TAG_REGEX.test(text) || text.includes('</>');
-      TAG_REGEX.lastIndex = 0;
-      const { cleaned: inputText, tags } = hasTags ? protectTags(text) : { cleaned: text, tags: new Map<string, string>() };
-
-      // Se il modello è TowerInstruct, usa il suo formato nativo per risultati migliori
-      const isTower = selectedModel.includes('tower');
-      const messages = isTower 
-        ? [{ role: 'user', content: `Translate the following text from ${srcLang} into ${tgtLang}.\n${srcLang}: ${inputText}\n${tgtLang}:` }]
-        : [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: inputText }
-          ];
-
-      try {
-        const res = await ollamaFetch('/api/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            model: selectedModel,
-            messages,
-            stream: false,
-            // I modelli che ragionano (qwen3.5) spendono tutto num_predict nel
-            // ragionamento e rispondono vuoto: la stringa torna invariata e la
-            // catena scivola su HY-MT. I modelli che non ragionano lo ignorano.
-            think: false,
-            options: { ...buildOllamaOptions({ temperature: 0.1 }), num_predict: Math.max(256, inputText.length * 3) },
-          }),
-          timeoutMs: 60000,
-        });
-
-        if (!res.ok) throw new Error(`Ollama ${res.status}`);
-        const data = await res.json();
-        
-        let translated = data?.message?.content?.trim() || text;
-        // Pulisci output errati frequenti nei LLM minori
-        translated = translated.replace(/^(Translation|Traduzione|Output)\s*:\s*/i, '').replace(/^["']|["']$/g, '');
-        
-        // 2. Ripristina i tag
-        if (hasTags) {
-          translated = restoreTags(translated, tags);
-        }
-        
-        return translated;
-      } catch (err: unknown) {
-        clientLogger.warn(`[Ollama] Errore traduzione stringa: ${String(err)}`, 'TRANSLATE');
-        return text; // Fallback all'originale
-      }
-    });
-
-    const batchResults = await Promise.all(batchPromises);
-    results.push(...batchResults);
+    answers.push(...await Promise.all(opts.texts.slice(i, i + BATCH_SIZE).map(text => translateOne(text, 60000))));
   }
+
+  // Un modello più grande della scheda video a volte supera i 60 secondi: le righe
+  // rimaste indietro si ritentano da sole e con più tempo (DREAD FLATS, 23/12/2026,
+  // 7 righe su 52 perse così). Due silenzi di fila: Ollama è fermo, si smette.
+  let silent = 0;
+  for (let i = 0; i < answers.length && silent < 2; i++) {
+    if (answers[i] !== null) continue;
+    answers[i] = await translateOne(opts.texts[i], 180000);
+    silent = answers[i] === null ? silent + 1 : 0;
+  }
+  answers.forEach((a, i) => {
+    if (a === null) opts.onUnanswered?.(i);
+    results.push(a ?? opts.texts[i]);
+  });
 
   return results;
 }
@@ -2165,7 +2188,8 @@ export async function translateWithFallback(
     
     while (retries <= MAX_RETRIES) {
       try {
-        let translations = await provider.fn(provider.key, opts);
+        const unanswered: number[] = [];
+        let translations = await provider.fn(provider.key, { ...opts, onUnanswered: i => unanswered.push(i) });
         if (translations.length > 0) {
           // Validazione: se il provider ha restituito meno traduzioni degli input,
           // completa con i testi originali per evitare stringhe mancanti
@@ -2235,7 +2259,9 @@ export async function translateWithFallback(
             translations = sane.translations;
           }
 
-          return { translations, provider: provider.name, success: true, reflection: reflectionStats, ...(sane.rejected > 0 ? { rejectedIndexes: sane.rejectedIndexes } : {}) };
+          // Il critico può averne tradotta qualcuna: quella non manca più.
+          const silent = unanswered.filter(i => translations[i] === opts.texts[i]);
+          return { translations, provider: provider.name, success: true, reflection: reflectionStats, ...(sane.rejected > 0 ? { rejectedIndexes: sane.rejectedIndexes } : {}), ...(silent.length > 0 ? { unansweredIndexes: silent } : {}) };
         }
         break;
       } catch (err: unknown) {
@@ -2409,6 +2435,7 @@ export async function translateWithFallbackBatched(
   let doneCount = 0;
   // Righe rimandate all'originale dal controllo finale, con l'indice nell'intero elenco.
   const rejectedIndexes: number[] = [];
+  const unansweredIndexes: number[] = [];
   
   // Prepara tutti i chunk con il loro indice originale
   const chunks: { index: number; start: number; texts: string[] }[] = [];
@@ -2437,6 +2464,7 @@ export async function translateWithFallbackBatched(
         allTranslations[chunk.start + k] = result.translations[k];
       }
       for (const r of result.rejectedIndexes ?? []) rejectedIndexes.push(chunk.start + r);
+      for (const r of result.unansweredIndexes ?? []) unansweredIndexes.push(chunk.start + r);
       if (result.success) {
         anySuccess = true;
         lastProvider = result.provider;
@@ -2462,6 +2490,7 @@ export async function translateWithFallbackBatched(
   return {
     translations: allTranslations, provider: lastProvider, success: anySuccess, error: anySuccess ? undefined : lastError,
     ...(rejectedIndexes.length > 0 ? { rejectedIndexes } : {}),
+    ...(unansweredIndexes.length > 0 ? { unansweredIndexes } : {}),
   };
 }
 

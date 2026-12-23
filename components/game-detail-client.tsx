@@ -35,7 +35,7 @@ import { GspackExportDialog, GspackImportDialog } from '@/components/gspack-dial
 // AudioPatcher import removed — not currently used
 import { GameMakerTranslator } from '@/components/gamemaker-translator';
 import { clientLogger } from '@/lib/client-logger';
-import { translateWithFallback, translateWithFallbackBatched, getChainFailureSince } from '@/lib/ai/ai-translate-direct';
+import { answeredTranslations, translateWithFallback, translateWithFallbackBatched, getChainFailureSince } from '@/lib/ai/ai-translate-direct';
 import { unityStaticExecutor, unrealLanguageTableExecutor } from '@/lib/string-it/executors/static-tables';
 import { outcomeReason } from '@/lib/string-it/executors/types';
 import { pageRouteFor, engineMatches } from '@/lib/string-it/route';
@@ -1258,7 +1258,7 @@ export default function GameDetailPage() {
           const res = await translateWithFallback({
             texts, targetLanguage: lang, sourceLanguage: source, gameId: game.id || game.appid?.toString() || gameId,
           });
-          return { translations: res?.translations ?? [], provider: res?.provider, rejectedIndexes: res?.rejectedIndexes };
+          return { translations: res ? answeredTranslations(res) : [], provider: res?.provider, rejectedIndexes: res?.rejectedIndexes };
         },
         onProgress: (p) => {
           if (p.phase !== 'translate') return;
@@ -2891,7 +2891,7 @@ export default function GameDetailPage() {
               detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(done)).replace('{total}', String(total)),
             }]),
           );
-          return { translations: res.success ? res.translations : texts.map(() => null), provider: res.provider, rejectedIndexes: res.rejectedIndexes };
+          return { translations: res.success ? answeredTranslations(res) : texts.map(() => null), provider: res.provider, rejectedIndexes: res.rejectedIndexes };
         },
         onProgress: p => {
           if (p.phase === 'writing') {
@@ -2959,7 +2959,7 @@ export default function GameDetailPage() {
               },
               20,
             );
-            return { translations: res.success ? res.translations : texts.map(() => null), provider: res.provider };
+            return { translations: res.success ? answeredTranslations(res) : texts.map(() => null), provider: res.provider };
           },
         }).run({
           gamePath: xuPath,
@@ -3059,7 +3059,7 @@ export default function GameDetailPage() {
               detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(done)).replace('{total}', String(total)),
             }]),
           );
-          return { translations: res.success ? res.translations : texts.map(() => null), provider: res.provider, rejectedIndexes: res.rejectedIndexes };
+          return { translations: res.success ? answeredTranslations(res) : texts.map(() => null), provider: res.provider, rejectedIndexes: res.rejectedIndexes };
         },
         onProgress: p => {
           if (p.phase === 'writing') {
