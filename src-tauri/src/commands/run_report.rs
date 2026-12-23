@@ -97,6 +97,37 @@ pub fn save_run_report(game_key: String, report: Value) -> Result<String, String
     save_in(&runs_root()?, &game_key, &report).map(|p| p.display().to_string())
 }
 
+/// Scarti di una corsa (FN-09): una riga JSON ciascuno, in
+/// `<inizio>.rejects.jsonl`. Restano quelli delle ultime 3 corse.
+fn save_rejects_in(root: &Path, game_key: &str, started_at: u64, lines: &[Value]) -> Result<PathBuf, String> {
+    let dir = root.join(safe_key(game_key)?);
+    fs::create_dir_all(&dir).map_err(|e| format!("Impossibile creare {}: {}", dir.display(), e))?;
+    let path = dir.join(format!("{}.rejects.jsonl", started_at));
+    let text: String = lines.iter().map(|l| format!("{}\n", l)).collect();
+    fs::write(&path, text).map_err(|e| format!("Scrittura degli scarti fallita: {}", e))?;
+
+    let mut old: Vec<(u64, PathBuf)> = fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let p = e.path();
+            let started = p.file_name()?.to_str()?.strip_suffix(".rejects.jsonl")?.parse().ok()?;
+            Some((started, p))
+        })
+        .collect();
+    old.sort_by_key(|(started, _)| std::cmp::Reverse(*started));
+    for (_, p) in old.into_iter().skip(3) {
+        let _ = fs::remove_file(p);
+    }
+    Ok(path)
+}
+
+#[tauri::command]
+pub fn save_run_rejects(game_key: String, started_at: u64, lines: Vec<Value>) -> Result<String, String> {
+    save_rejects_in(&runs_root()?, &game_key, started_at, &lines).map(|p| p.display().to_string())
+}
+
 /// L'ultimo referto salvato per il gioco, se c'è.
 #[tauri::command]
 pub fn load_last_run_report(game_key: String) -> Result<Option<Value>, String> {
@@ -259,6 +290,18 @@ pub async fn compare_game_folder(game_key: String, game_path: String) -> Result<
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn gli_scarti_restano_per_le_ultime_tre_corse() {
+        let root = tempfile::tempdir().unwrap();
+        for started in 1..=4u64 {
+            let line = serde_json::json!({ "key": "1", "raw": "x" });
+            super::save_rejects_in(root.path(), "steam_1", started, &[line]).unwrap();
+        }
+        let dir = root.path().join("steam_1");
+        assert!(!dir.join("1.rejects.jsonl").exists());
+        assert_eq!(std::fs::read_to_string(dir.join("4.rejects.jsonl")).unwrap().lines().count(), 1);
+    }
+
     use super::*;
     use serde_json::json;
 

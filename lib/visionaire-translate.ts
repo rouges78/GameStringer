@@ -12,6 +12,8 @@ import { invoke } from '@/lib/tauri-api';
 import { buildSample, pairsFromMap, type SamplePair } from '@/lib/string-it/sample';
 import { runPreflight } from '@/lib/string-it/preflight';
 import { translateWithoutEdgeCodes } from '@/lib/string-it/edge-codes';
+import { acceptVisionaire, VIS_CODE as CODE } from '@/lib/string-it/visionaire-accept';
+import type { RejectLine } from '@/lib/string-it/rejects';
 import { get, set, del, keys } from 'idb-keyval';
 import { gamePathKey } from '@/lib/game-path';
 import { isLikelyName } from '@/lib/godot-translate';
@@ -39,12 +41,8 @@ interface VisString {
 // Quelli ai bordi escono dal modello e rientrano dopo; gli altri si VALIDANO soltanto. Se la traduzione perde/altera i codici la
 // scartiamo e lasciamo la stringa non tradotta (ritentata al resume), così non
 // finiscono codici rotti nel game.veb.
-const CODE = /(\{[^}]*\}|<[^>]+>|%[sd0-9]|\\n)/g;
 // I codici che non portano testo: ai bordi della riga il modello non li vede (AR-11).
 const EDGE_MARKUP = /<[^>]+>|\\n/;
-function codeKey(s: string): string {
-  return (s.match(CODE) ?? []).slice().sort().join('');
-}
 
 /** Tolti i codici non resta una lettera: numeri, «...», variabili di sistema. */
 export function hasVisText(s: string): boolean {
@@ -159,7 +157,7 @@ export async function runVisionaireTranslation(opts: {
   gameName?: string;
   gameImage?: string;
   onProgress?: (p: VisionaireProgress) => void;
-}): Promise<{ applied: number; total: number; translated: number; backend: VisionaireBackend; stopped?: boolean; model: string; unchanged: number; byCause?: Partial<Record<MissCause, number>>; sample?: SamplePair[] }> {
+}): Promise<{ applied: number; total: number; translated: number; backend: VisionaireBackend; stopped?: boolean; model: string; unchanged: number; byCause?: Partial<Record<MissCause, number>>; sample?: SamplePair[]; rejects?: RejectLine[] }> {
   const tgt = (opts.targetLang || 'it').toLowerCase();
   const backend: VisionaireBackend = opts.backend || 'ollama';
   // Niente default cablato. Il 03/08/2026 'gemma4:e4b' hardcoded ha prodotto
@@ -280,7 +278,7 @@ export async function runVisionaireTranslation(opts: {
 
   // Accetta solo se i codici combaciano e la stringa è effettivamente cambiata
   // (evita di marcare come "fatte" stringhe rimaste in lingua originale).
-  const accept = (orig: string, out: string) => (out !== orig && codeKey(out) === codeKey(orig) ? out : null);
+  const accept = acceptVisionaire;
   // Righe che restano com'erano perché è giusto così: numeri, variabili, nomi.
   const kept = new Set<string>(all.filter(s => !hasVisText(s.text)).map(s => s.text));
   const daFare = (s: { text: string; index: number }) => !kept.has(s.text) && translations[s.index] === undefined;
@@ -343,12 +341,18 @@ export async function runVisionaireTranslation(opts: {
     await flush();
     const translated = Object.keys(translations).length + unchanged();
     report({ phase: 'done', done, total });
-    return { applied: translated, total, translated, backend, stopped: true, model: modelLabel(), unchanged: unchanged(), byCause: missing(), sample: sample() };
+    return { applied: translated, total, translated, backend, stopped: true, model: modelLabel(), unchanged: unchanged(), byCause: missing(), sample: sample(), rejects: rejects() };
   };
+  // L'ultima risposta scartata per ogni testo, per il rigioco a costo zero (FN-09).
+  const answers = new Map<string, string>();
+  const rejects = (): RejectLine[] => Array.from(byText)
+    .filter(([text, ix]) => answers.has(text) && !kept.has(text) && translations[ix[0]] === undefined)
+    .map(([text, ix]) => ({ key: String(ix[0]), source: text, raw: answers.get(text)!, rule: missCauseOf(text, answers.get(text)), rows: ix.length }));
   // Tiene la traduzione per tutte le battute con quel testo; false se è da rifare.
   const keep = (text: string, raw: string): boolean => {
     const out = (raw || '').trim();
     const ok = out && !out.startsWith('[ERRORE]') && accept(text, out) !== null;
+    if (!ok) answers.set(text, raw ?? '');
     for (const index of byText.get(text)!) {
       if (ok) { translations[index] = out; sources[index] = text; } else lastMiss.set(index, missCauseOf(text, raw));
     }
@@ -387,6 +391,6 @@ export async function runVisionaireTranslation(opts: {
   report({ phase: 'done', done: total, total });
   return {
     applied: result?.patched ?? translated, total, translated, backend, model: modelLabel(), unchanged: unchanged(), byCause: missing(),
-    sample: sample(),
+    sample: sample(), rejects: rejects(),
   };
 }

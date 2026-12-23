@@ -2417,7 +2417,7 @@ export default function GameDetailPage() {
     autoTranslateRunningRef.current = true;
     autoTranslateStartedAtRef.current = Date.now();
     {
-      const fresh: RunResult = { startedAt: Date.now(), entries: [] };
+      const fresh: RunResult = { startedAt: autoTranslateStartedAtRef.current, entries: [] };
       setLastRun(fresh);
       if (gameId) saveRunResult(gameId, fresh);
     }
@@ -2833,6 +2833,10 @@ export default function GameDetailPage() {
           // Anche una corsa annullata ha scritto la patch parziale: i numeri e
           // il modello vanno nel referto come per Ren'Py e Danganronpa.
           recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
+          if (r.rejects?.length && gameId) {
+            void invoke('save_run_rejects', { gameKey: gameId, startedAt: autoTranslateStartedAtRef.current, lines: r.rejects })
+              .catch((e: unknown) => clientLogger.warn('[StringIt] scarti non salvati:', String(e)));
+          }
           if (r.stopped) {
             // Interrotto dall'utente col pulsante Annulla: NON è né un
             // successo da wizard né un errore — il lavoro è nel checkpoint
