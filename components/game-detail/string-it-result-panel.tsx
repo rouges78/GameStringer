@@ -173,20 +173,20 @@ export function StringItResultPanel({
 
   return (
     <section
-      className="mt-2 rounded-md border border-noir-800 bg-noir-950/60 p-2 text-2xs"
+      className="mt-4 rounded-lg border border-noir-800 bg-noir-950/80 p-3 text-xs"
       aria-label={t('stringItResult.title')}
       aria-live="polite"
     >
-      <header className="mb-1 flex items-center justify-between gap-2">
-        <span className="font-mono uppercase tracking-wider text-noir-500">{t('stringItResult.title')}</span>
+      <header className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2">
+        <span className="font-semibold text-noir-200">{t('stringItResult.title')}</span>
         {lastRun && entries.length > 0 && (
-          <time className="font-mono text-noir-600" dateTime={new Date(lastRun.startedAt).toISOString()}>
-            {new Date(lastRun.startedAt).toLocaleString()}
+          <time className="font-mono text-2xs text-noir-400" dateTime={new Date(lastRun.startedAt).toISOString()}>
+            {new Date(lastRun.startedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}
           </time>
         )}
       </header>
       {bar && lastRun?.counts && (
-        <div className="mb-1.5" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(bar.ratio * 100)}
+        <div className="mb-3" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(bar.ratio * 100)}
           aria-label={t('stringItResult.thresholdLabel')}>
           <div className="flex gap-px" aria-hidden="true">
             {Array.from({ length: TICKS }, (_, i) => {
@@ -197,14 +197,14 @@ export function StringItResultPanel({
               return <span key={i} data-tick={i < bar.filled ? 'filled' : miss ?? 'empty'} className={`h-2 flex-1 rounded-[1px] ${tone} ${i === bar.goldTick ? 'ring-1 ring-gold' : ''}`} />;
             })}
           </div>
-          <p className={`mt-0.5 font-mono ${bar.holds ? 'text-emerald-400' : 'text-amber-400'}`}>
+          <p className={`mt-1.5 font-mono ${bar.holds ? 'text-emerald-400' : 'text-amber-400'}`}>
             {(bar.holds ? t('stringItResult.thresholdHolds') : t('stringItResult.thresholdShort'))
               .replace('{written}', lastRun.counts.written.toLocaleString())
               .replace('{extracted}', lastRun.counts.extracted.toLocaleString())
               .replace('{pct}', String(Math.floor(bar.ratio * 100)))}
           </p>
           {(lastRun.counts.unchanged || lastRun.counts.byCause) && (
-            <p className="mt-0.5 flex flex-wrap gap-x-2 font-mono text-noir-500">
+            <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-noir-400">
               {!!lastRun.counts.unchanged && (
                 <span>{t('stringItResult.unchanged').replace('{n}', lastRun.counts.unchanged.toLocaleString())}</span>
               )}
@@ -219,7 +219,7 @@ export function StringItResultPanel({
         </div>
       )}
       {shown.length > 0 && (
-        <ul className="space-y-0.5">
+        <ul className="space-y-1.5">
           {shown.map((e, i) => {
             const Icon = ICON[e.level];
             return (
@@ -287,7 +287,7 @@ export function StringItResultPanel({
           </div>
         </div>
       )}
-      <div className="mt-1.5 flex items-center justify-between gap-2">
+      <div className="mt-3 flex items-center justify-between gap-2">
         {entries.length > VISIBLE ? (
           <button type="button" className="text-noir-500 underline-offset-2 hover:text-noir-300 hover:underline" onClick={() => setShowAll(v => !v)}>
             {showAll ? t('stringItResult.showLess') : t('stringItResult.showAll').replace('{n}', String(entries.length))}

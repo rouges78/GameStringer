@@ -79,6 +79,8 @@ export function GameToolsPanel({
 }: GameToolsPanelProps) {
   const { t } = useTranslation();
   const router = useRouter();
+  // Senza niente da dire il riquadro Patch resterebbe un titolo sul vuoto.
+  const hasPatchInfo = game.engine === 'Unity' || !!patchStatus || dlcGames.length > 0;
 
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
@@ -147,7 +149,7 @@ export function GameToolsPanel({
       </div>
 
       {/* File rilevati + Patch status */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+      <div className={`grid grid-cols-1 gap-3 ${hasPatchInfo ? 'xl:grid-cols-2' : ''}`}>
         {/* File traducibili */}
         <div className="rounded-xl bg-noir-900/60 border border-noir-700/40 p-3.5">
           <div className="flex items-center justify-between mb-2">
@@ -177,7 +179,7 @@ export function GameToolsPanel({
         </div>
 
         {/* Patch & Engine info */}
-        <div className="rounded-xl bg-noir-900/60 border border-noir-700/40 p-3.5">
+        {hasPatchInfo && <div className="rounded-xl bg-noir-900/60 border border-noir-700/40 p-3.5">
           <span className="text-[11px] font-bold text-noir-200 flex items-center gap-1.5 mb-2"><Zap className="h-3.5 w-3.5 text-rouge-400" /> {t('gameDetails.tabPatch')}</span>
           <div className="space-y-2">
             {game.engine === 'Unity' && (
@@ -224,7 +226,7 @@ export function GameToolsPanel({
               </div>
             )}
           </div>
-        </div>
+        </div>}
       </div>
     </motion.div>
   );

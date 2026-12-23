@@ -4260,10 +4260,10 @@ export default function GameDetailPage() {
   const showEngine = engineLabel && engineLabel !== 'Unknown' && engineLabel !== 'Sconosciuto';
 
   return (
-    <div className="flex flex-col h-[calc(100vh-4rem)] bg-noir-950 overflow-y-auto custom-scrollbar">
+    <div className="relative h-[calc(100vh-4rem)] bg-noir-950 overflow-y-auto custom-scrollbar">
 
-      {/* ═══ IMMERSIVE HERO — fullwidth ═══ */}
-      <div className="relative shrink-0 overflow-hidden" style={{ minHeight: 340 }}>
+      {/* ═══ SFONDO — sta dietro la pagina e scorre con lei ═══ */}
+      <div className="absolute inset-x-0 top-0 h-[480px] overflow-hidden pointer-events-none" aria-hidden="true">
         {/* BG image */}
         {heroImg && (
           <div className="absolute inset-0">
@@ -4295,7 +4295,7 @@ export default function GameDetailPage() {
           </div>
         )}
         {!heroImg && <div className={`absolute inset-0 ${theme.bg}`} />}
-        <div className={`absolute -top-32 -right-32 w-[500px] h-[500px] rounded-full blur-[120px] ${theme.blur1} opacity-20 pointer-events-none`} />
+      </div>
 
         {/* Back button (floating) */}
         <Link href="/library" className="absolute top-4 left-4 z-20">
@@ -4304,26 +4304,10 @@ export default function GameDetailPage() {
           </button>
         </Link>
 
-        {/* Metacritic score (floating top-right) — cliccabile se URL disponibile */}
-        {game?.metacritic && game.metacritic.score > 0 && (
-          <a
-            href={game.metacritic.url || `https://www.metacritic.com/search/${encodeURIComponent(game.title || '')}/`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="absolute top-4 right-6 z-20 flex flex-col items-center gap-1 group cursor-pointer"
-            title={t('gameDetail.openMetacritic')}
-          >
-            <div className={`w-14 h-14 rounded-xl flex items-center justify-center text-xl font-black text-white shadow-lg transition-transform group-hover:scale-110 ${
-              game.metacritic.score >= 75 ? 'bg-[#66cc33]' : game.metacritic.score >= 50 ? 'bg-[#ffcc33]' : 'bg-[#ff0000]'
-            }`}>
-              {game.metacritic.score}
-            </div>
-            <span className="text-2xs font-bold uppercase tracking-widest text-white/50 group-hover:text-white/80 transition-colors">Metacritic</span>
-          </a>
-        )}
-
-        {/* Hero content overlay */}
-        <div className="relative z-10 flex items-start gap-6 px-6 pb-6 pt-16 max-w-[1400px] mx-auto">
+      {/* Due colonne per tutta la pagina: la colonna di String it non allunga la testata */}
+      <div className="relative z-10 mx-auto grid max-w-[1600px] items-start gap-x-8 px-6 pb-10 pt-16 lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="min-w-0 space-y-6">
+        <div className="flex items-start gap-6">
           {/* Cover */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -4331,7 +4315,7 @@ export default function GameDetailPage() {
             transition={{ duration: 0.5, ease: [0.23, 1, 0.32, 1] }}
             className="shrink-0 hidden lg:block"
           >
-            <div className="relative w-[180px] aspect-[2/3] rounded-xl overflow-hidden shadow-2xl shadow-black/60 ring-1 ring-white/10 group">
+            <div className="relative w-[140px] xl:w-[200px] aspect-[2/3] rounded-xl overflow-hidden shadow-2xl shadow-black/60 ring-1 ring-white/10 group">
               {(() => {
                 // Priorità: fallbackImage (SteamGridDB) > coverUrl (library_600x900) > heroImg
                 const coverSrc = fallbackImage || game.coverUrl || heroImg;
@@ -4385,7 +4369,7 @@ export default function GameDetailPage() {
             </div>
 
             {/* Title */}
-            <h1 className={`text-2xl lg:text-4xl font-black tracking-tight bg-gradient-to-r ${theme.text} bg-clip-text text-transparent leading-[1.05] drop-shadow-lg`}>
+            <h1 className="text-2xl lg:text-4xl font-black tracking-tight text-white text-balance leading-[1.1]">
               {game.title || game.name}
             </h1>
 
@@ -4405,6 +4389,19 @@ export default function GameDetailPage() {
                 <span className="text-2xs font-bold px-2.5 py-1 rounded-md text-noir-300 bg-noir-500/10 border border-noir-500/15">👍 {(game.recommendations.total ?? 0).toLocaleString()}</span>
               ) || typeof game.recommendations === 'number' && game.recommendations > 0 && (
                 <span className="text-2xs font-bold px-2.5 py-1 rounded-md text-noir-300 bg-noir-500/10 border border-noir-500/15">👍 {game.recommendations.toLocaleString()}</span>
+              )}
+              {game.metacritic && game.metacritic.score > 0 && (
+                <a
+                  href={game.metacritic.url || `https://www.metacritic.com/search/${encodeURIComponent(game.title || '')}/`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={t('gameDetail.openMetacritic')}
+                  className={`text-2xs font-bold px-2.5 py-1 rounded-md border no-underline hover:bg-white/10 ${
+                    game.metacritic.score >= 75 ? 'text-emerald-300 border-emerald-500/30' : game.metacritic.score >= 50 ? 'text-amber-300 border-amber-500/30' : 'text-rouge-300 border-rouge-500/30'
+                  }`}
+                >
+                  {game.metacritic.score} Metacritic
+                </a>
               )}
               {(game.playtime_forever ?? 0) > 0 && (
                 <span className="text-2xs font-bold px-2.5 py-1 rounded-md text-rouge-300 bg-rouge-500/10 border border-rouge-500/15 flex items-center gap-1"><Clock className="h-3 w-3" /> {Math.round((game.playtime_forever ?? 0) / 60)}h</span>
@@ -4455,278 +4452,64 @@ export default function GameDetailPage() {
 
             {/* Descrizione */}
             {(translatedDescription || game.shortDescription || game.description) && (
-              <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="rounded-xl bg-white/[0.02] border border-white/[0.06] p-4">
-                <p className="text-[13px] text-noir-300/90 leading-relaxed line-clamp-3">{translatedDescription || game.shortDescription || game.detailedDescription || game.aboutGame || game.description}</p>
+              <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="max-w-[70ch] pt-1">
+                <p className="text-sm text-noir-200 leading-relaxed text-pretty line-clamp-4">{translatedDescription || game.shortDescription || game.detailedDescription || game.aboutGame || game.description}</p>
                 {game.description && !translatedDescription && language !== 'en' && (
                   <button className="text-2xs text-rouge-400 hover:text-rouge-300 mt-1.5 flex items-center gap-1 font-semibold" onClick={() => translateDescription(game.description, true)}>
-                    <Languages className="h-3 w-3" /> {t('gameDetail.translateIn')}{language.toUpperCase()}
+                    <Languages className="h-3 w-3" /> {t('gameDetail.translateIn')} {language.toUpperCase()}
                   </button>
                 )}
               </motion.div>
             )}
 
             {/* HowLongToBeat Stats */}
-            <HltbStats gameName={game.title || game.name || ''} />
+            <HltbStats gameName={game.title || game.name || ''} className="w-fit max-w-full flex-wrap" />
           </motion.div>
 
-          {/* Action buttons (right side — desktop) */}
-          <motion.div
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.4, delay: 0.1 }}
-            className="shrink-0 hidden lg:flex flex-col gap-2 items-stretch w-[200px]"
-          >
-            {highlightStringIt && (
-              <style>{`
-                @keyframes firstGamePulse {
-                  0%, 100% { box-shadow: 0 0 0 0 rgba(255,59,74,0.55), 0 10px 30px rgba(255,59,74,0.45); }
-                  50% { box-shadow: 0 0 0 8px rgba(255,59,74,0), 0 10px 30px rgba(255,59,74,0.65); }
-                }
-                .first-game-pulse { animation: firstGamePulse 1.2s ease-out infinite; }
-              `}</style>
-            )}
-            {game.isInstalled && (
-              <button className="h-12 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-bold text-xs uppercase tracking-widest shadow-lg shadow-emerald-500/25 hover:shadow-emerald-500/40 transition-all border border-emerald-400/20 group"
-                onClick={async () => { if ((game.appid ?? 0) > 0) { const u = `steam://rungameid/${game.appid}`; try { const { open: shellOpen } = await import('@tauri-apps/plugin-shell'); await shellOpen(u); } catch { window.location.href = u; } } }}
-              >
-                <Play className="h-4 w-4 fill-current group-hover:scale-110 transition-transform" /> {t('gameDetail.play')}</button>
-            )}
-            <div className="flex flex-col items-stretch">
-              <div className="flex items-stretch gap-0">
-                {/* ── Bottone STRING IT! (HERO — azione principale) ── */}
-                <button ref={stringItBtnRef} className={`glass-red h-12 flex-1 flex items-center justify-center gap-2 rounded-l-lg text-white font-extrabold text-xs uppercase tracking-widest transition-colors border-r-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rouge-300 disabled:opacity-70${highlightStringIt ? ' first-game-pulse ring-2 ring-rouge-300/70' : ''}`}
-                  onClick={() => { setHighlightStringIt(false); handleStringIt(); }}
-                  disabled={autoTranslateBusy}
-                  title={t('common.avviaLaTraduzioneCompletaDelGioco')}
-                >
-                  {autoTranslateBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" fill="currentColor" />} {autoTranslateBusy ? (autoTranslateProgress ? t('gameDetail.translatingProgress').replace('{progress}', autoTranslateProgress) : t('gameDetails.translating')) : t('common.stringIt')}
-                </button>
-                {/* ── Bandierina lingua target ── */}
-                <div className="relative" ref={langPickerRef}>
-                  <button
-                    className="glass-red h-12 px-2.5 flex items-center gap-1 rounded-r-lg text-white text-2xs font-bold uppercase tracking-wider transition-colors border-l-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rouge-300"
-                    onClick={() => setShowLangPicker(!showLangPicker)}
-                    onKeyDown={(e) => { if (e.key === 'Escape') setShowLangPicker(false); }}
-                    aria-haspopup="listbox"
-                    aria-expanded={showLangPicker}
-                    title={`${t('gameDetail.targetLanguage')}: ${currentFlag.label}`}
-                    aria-label={`${t('gameDetail.targetLanguage')}: ${currentFlag.label}`}
-                  >
-                    <span className="text-base leading-none">{currentFlag.flag}</span>
-                    <ChevronDown className="h-3 w-3 opacity-70" />
-                  </button>
-                  {showLangPicker && (
-                    <div className="absolute right-0 top-full mt-1 z-50 bg-[#0f1318] border border-white/10 rounded-xl shadow-2xl shadow-black/60 py-1.5 w-48 max-h-72 overflow-y-auto custom-scrollbar">
-                      {TARGET_LANGUAGES.map(lang => {
-                        return (
-                          <button
-                            key={lang.code}
-                            className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left text-[11px] transition-colors ${targetLang === lang.code ? 'bg-rouge-600/30 text-rouge-300 font-bold' : 'text-noir-300 hover:bg-white/5 hover:text-white'}`}
-                            onClick={() => { setTargetLang(lang.code); setShowLangPicker(false); }}
-                          >
-                            <span className="text-sm">{lang.flag}</span>
-                            <span>{lang.label}</span>
-                            <span className="ml-auto text-micro text-noir-500 uppercase">{lang.code}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-              {translationStrategy?.ready && (
-                <div className="text-2xs text-center mt-1 text-noir-500 tracking-wide">
-                  {translationStrategy.engine} · {findMethod(translationPlan, 'unity-loc-tables')
-                    ? t('stringItPlan.unityStaticHint')
-                    : translationStrategy.detail}
-                </div>
-              )}
-              {translationPlan && <StringItPlan plan={translationPlan} />}
-              {/* Scelte tecniche (preset di costo, motore locale/online, indice):
-                  i default vanno bene, quindi stanno dietro "Opzioni avanzate". */}
-              <details className="mt-1.5 group/adv">
-                <summary className="cursor-pointer select-none text-center text-micro font-bold uppercase tracking-wider text-noir-500 hover:text-noir-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rouge-300 rounded">
-                  {t('gameDetail.advancedOptions')}
-                </summary>
-              {/* ── Motore AI: LOCALE o ONLINE, sceglie l'utente ─────────────
-                  Il ramo cloud della pipeline Ren'Py esisteva dal 07/08 ma era
-                  pilotabile SOLO da localStorage: nessun pulsante, quindi per
-                  l'utente non esisteva — un ramo senza interruttore nasce già
-                  irraggiungibile. Dal 15/08 TUTTI e sei i motori file-based
-                  hanno ramo cloud E picker montato qui. ⚠️ Questo commento è
-                  già stato bugiardo due volte (diceva «restano Hendrix e RPG
-                  Maker» a lavoro fatto) e la roadmap l'ha copiato: se cambi i
-                  rami qui sotto, cambia ANCHE queste righe. */}
-              {/* Costo/qualità: vale per OGNI motore, perché la catena di
-                  provider è la stessa per tutti — quindi sta fuori dai rami
-                  per-motore qui sotto, non dentro. Compare solo quando la via
-                  scelta passa dal cloud: su Ollama locale non si spende, e un
-                  selettore di prezzo davanti a una traduzione gratuita
-                  confonderebbe invece di informare. */}
-              <ChainPresetPicker
-                value={chainPreset}
-                onChange={changeChainPreset}
-                disabled={autoTranslateBusy}
-                stringhe={translationStrategy?.stringCount}
-              />
-              {isDanganronpa && (
-                <BackendPicker
-                  value={dr1Backend}
-                  onChange={changeDr1Backend}
-                  disabled={autoTranslateBusy}
-                />
-              )}
-              {translationStrategy?.method === 'visionaire' && (
-                <BackendPicker
-                  value={visBackendChoice}
-                  onChange={changeVisBackend}
-                  disabled={autoTranslateBusy}
-                />
-              )}
-              {translationStrategy?.method === 'tyranoscript' && (
-                <BackendPicker
-                  value={tyBackendChoice}
-                  onChange={changeTyBackend}
-                  disabled={autoTranslateBusy}
-                />
-              )}
-              {translationStrategy?.method === 'hendrix' && (
-                <BackendPicker
-                  value={hxBackendChoice}
-                  onChange={changeHxBackend}
-                  disabled={autoTranslateBusy}
-                />
-              )}
-              {translationStrategy?.method === 'rpgmaker' && (
-                <BackendPicker
-                  value={rpgBackendChoice}
-                  onChange={changeRpgBackend}
-                  disabled={autoTranslateBusy}
-                />
-              )}
-              {translationStrategy?.method === 'renpy' && (
-                <>
-                  <BackendPicker
-                    value={renpyBackend}
-                    onChange={changeRenpyBackend}
-                    disabled={autoTranslateBusy}
-                  />
-                  <label
-                    className="mt-1 flex items-center gap-1.5 text-micro font-bold uppercase tracking-wider text-noir-500 hover:text-noir-300 transition-colors cursor-pointer"
-                    title={t('translationBackend.testBatchHint').replace('{n}', String(RENPY_TEST_BATCH_SIZE))}
-                  >
-                    <input
-                      type="checkbox"
-                      className="h-3 w-3 accent-rouge-500"
-                      checked={renpyTestBatch}
-                      disabled={autoTranslateBusy}
-                      onChange={(e) => setRenpyTestBatch(e.target.checked)}
-                    />
-                    {t('translationBackend.testBatch').replace('{n}', String(RENPY_TEST_BATCH_SIZE))}
-                  </label>
-                  {/* Nessun pulsante Stop qui: vive sul widget di progresso
-                      globale (canCancel/onCancel passati a startHeroTracking),
-                      che resta raggiungibile anche cambiando pagina. */}
-                </>
-              )}
-              {/* ── Indicizza ora: qui il gioco e' gia' il contesto attivo, quindi
-                  TM + glossario + lore si scaldano senza passare da Impostazioni. ── */}
-              <button
-                className="h-7 mt-1.5 flex items-center justify-center gap-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-noir-400 hover:text-white text-micro font-bold uppercase tracking-wider transition-all disabled:opacity-50"
-                onClick={runGameWarmIndex}
-                disabled={warmIndexing}
-                title={t('semanticIndex.hint')}
-              >
-                {warmIndexing
-                  ? <><Loader2 className="h-3 w-3 animate-spin" /> {warmProgress && warmProgress.total > 0
-                      ? `${warmProgress.done}/${warmProgress.total}`
-                      : t('semanticIndex.indexing')}</>
-                  : <><Database className="h-3 w-3" /> {t('semanticIndex.button')}</>}
-              </button>
-              </details>
-              <StringItResultPanel
-                lastRun={lastRun}
-                gamePath={game.installPath}
-                gameKey={gameId}
-                busy={autoTranslateBusy}
-                onEntry={(entry) => setLastRun(prev => {
-                  const next = appendEntry(prev ?? { startedAt: Date.now(), entries: [] }, entry);
-                  if (gameId) saveRunResult(gameId, next);
-                  return next;
-                })}
-              />
-            </div>
-            {game.platform === 'Steam' && (game.appid ?? 0) > 0 && (
-              <a
-                href={`https://store.steampowered.com/app/${game.appid}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="h-8 flex items-center justify-center gap-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-noir-400 hover:text-white text-micro font-bold uppercase tracking-wider transition-all no-underline"
-              >
-                <Globe className="h-3 w-3" /> Steam Store
-              </a>
-            )}
-            {game.isInstalled && game.installPath && (
-              <Link href={`/prediction-tool?name=${encodeURIComponent(game.title || game.name || '')}&installDir=${encodeURIComponent(game.installPath)}&engine=${encodeURIComponent(engineInfo?.engine || '')}&headerImage=${encodeURIComponent(game.headerImage || game.coverImage || '')}`}
-                className="h-8 flex items-center justify-center gap-1.5 rounded-lg bg-rouge-500/10 hover:bg-rouge-500/20 border border-rouge-500/20 text-rouge-400 hover:text-rouge-300 text-micro font-bold uppercase tracking-wider transition-all no-underline"
-              >
-                <Brain className="h-3 w-3" /> P.T.
-              </Link>
-            )}
-            {game.isInstalled && game.installPath && (
-              <Link href={`/video-extractor?gamePath=${encodeURIComponent(game.installPath)}&gameName=${encodeURIComponent(game.title || game.name || '')}&gameId=${encodeURIComponent(game.appid?.toString() || game.id || '')}`}
-                className="h-8 flex items-center justify-center gap-1.5 rounded-lg bg-rouge-500/10 hover:bg-rouge-500/20 border border-rouge-500/20 text-rouge-400 hover:text-rouge-300 text-micro font-bold uppercase tracking-wider transition-all no-underline"
-              >
-                <Film className="h-3 w-3" /> {t('gameDetail.video')}</Link>
-            )}
-          </motion.div>
         </div>
-      </div>
 
-      {/* ═══ MOBILE ACTION BAR (visible only on small screens) ═══ */}
-      <div className="flex lg:hidden gap-2 px-4 py-2.5 bg-noir-950/95 border-t border-white/[0.04] shrink-0">
-        {game.isInstalled && (
-          <button className="flex-1 h-9 flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600/90 text-white font-bold text-2xs uppercase tracking-wider"
-            onClick={async () => { if ((game.appid ?? 0) > 0) { const u = `steam://rungameid/${game.appid}`; try { const { open: shellOpen } = await import('@tauri-apps/plugin-shell'); await shellOpen(u); } catch { window.location.href = u; } } }}
+        {/* ═══ MOBILE ACTION BAR (visible only on small screens) ═══ */}
+        <div className="flex lg:hidden gap-2">
+          {game.isInstalled && (
+            <button className="flex-1 h-9 flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600/90 text-white font-bold text-2xs uppercase tracking-wider"
+              onClick={async () => { if ((game.appid ?? 0) > 0) { const u = `steam://rungameid/${game.appid}`; try { const { open: shellOpen } = await import('@tauri-apps/plugin-shell'); await shellOpen(u); } catch { window.location.href = u; } } }}
+            >
+              <Play className="h-3.5 w-3.5 fill-current" /> {t('gameDetail.play')}</button>
+          )}
+          <button className={`flex-1 h-9 flex items-center justify-center gap-1.5 rounded-l-lg bg-gradient-to-r from-rouge-600 to-rouge-500 text-white font-bold text-2xs uppercase tracking-wider shadow-lg shadow-rouge-500/30${highlightStringIt ? ' first-game-pulse ring-2 ring-rouge-300/70' : ''}`}
+            onClick={() => { setHighlightStringIt(false); handleStringIt(); }}
+            disabled={autoTranslateBusy}
           >
-            <Play className="h-3.5 w-3.5 fill-current" /> {t('gameDetail.play')}</button>
-        )}
-        <button className={`flex-1 h-9 flex items-center justify-center gap-1.5 rounded-l-lg bg-gradient-to-r from-rouge-600 to-rouge-500 text-white font-bold text-2xs uppercase tracking-wider shadow-lg shadow-rouge-500/30${highlightStringIt ? ' first-game-pulse ring-2 ring-rouge-300/70' : ''}`}
-          onClick={() => { setHighlightStringIt(false); handleStringIt(); }}
-          disabled={autoTranslateBusy}
-        >
-          {autoTranslateBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" fill="currentColor" />} {autoTranslateBusy ? (autoTranslateProgress || '...') : 'String it!'}
-        </button>
-        <button className="h-9 px-2 flex items-center gap-0.5 rounded-r-lg bg-rouge-600/90 text-white text-xs font-bold"
-          onClick={() => setShowLangPicker(!showLangPicker)}
-        >
-          {currentFlag.flag}
-          <ChevronDown className="h-2.5 w-2.5 opacity-70" />
-        </button>
-        <button className="h-9 w-9 flex items-center justify-center rounded-lg bg-white/5 border border-white/10 text-noir-400"
-          onClick={scanGameFiles}
-        >
-          <Search className="h-3.5 w-3.5" />
-        </button>
-        {game.isInstalled && game.installPath && (
-          <Link href={`/prediction-tool?name=${encodeURIComponent(game.title || game.name || '')}&installDir=${encodeURIComponent(game.installPath)}&engine=${encodeURIComponent(engineInfo?.engine || '')}&headerImage=${encodeURIComponent(game.headerImage || game.coverImage || '')}`}
-            className="h-9 w-9 flex items-center justify-center rounded-lg bg-rouge-500/10 hover:bg-rouge-500/20 border border-rouge-500/20 text-rouge-400 hover:text-rouge-300 transition-all no-underline"
+            {autoTranslateBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" fill="currentColor" />} {autoTranslateBusy ? (autoTranslateProgress || '...') : 'String it!'}
+          </button>
+          <button className="h-9 px-2 flex items-center gap-0.5 rounded-r-lg bg-rouge-600/90 text-white text-xs font-bold"
+            onClick={() => setShowLangPicker(!showLangPicker)}
           >
-            <Brain className="h-3.5 w-3.5" />
-          </Link>
-        )}
-        {game.isInstalled && game.installPath && (
-          <Link href={`/video-extractor?gamePath=${encodeURIComponent(game.installPath)}&gameName=${encodeURIComponent(game.title || game.name || '')}&gameId=${encodeURIComponent(game.appid?.toString() || game.id || '')}`}
-            className="h-9 w-9 flex items-center justify-center rounded-lg bg-rouge-500/10 hover:bg-rouge-500/20 border border-rouge-500/20 text-rouge-400 hover:text-rouge-300 transition-all no-underline"
+            {currentFlag.flag}
+            <ChevronDown className="h-2.5 w-2.5 opacity-70" />
+          </button>
+          <button className="h-9 w-9 flex items-center justify-center rounded-lg bg-white/5 border border-white/10 text-noir-400"
+            onClick={scanGameFiles}
           >
-            <Film className="h-3.5 w-3.5" />
-          </Link>
-        )}
-      </div>
+            <Search className="h-3.5 w-3.5" />
+          </button>
+          {game.isInstalled && game.installPath && (
+            <Link href={`/prediction-tool?name=${encodeURIComponent(game.title || game.name || '')}&installDir=${encodeURIComponent(game.installPath)}&engine=${encodeURIComponent(engineInfo?.engine || '')}&headerImage=${encodeURIComponent(game.headerImage || game.coverImage || '')}`}
+              className="h-9 w-9 flex items-center justify-center rounded-lg bg-rouge-500/10 hover:bg-rouge-500/20 border border-rouge-500/20 text-rouge-400 hover:text-rouge-300 transition-all no-underline"
+            >
+              <Brain className="h-3.5 w-3.5" />
+            </Link>
+          )}
+          {game.isInstalled && game.installPath && (
+            <Link href={`/video-extractor?gamePath=${encodeURIComponent(game.installPath)}&gameName=${encodeURIComponent(game.title || game.name || '')}&gameId=${encodeURIComponent(game.appid?.toString() || game.id || '')}`}
+              className="h-9 w-9 flex items-center justify-center rounded-lg bg-rouge-500/10 hover:bg-rouge-500/20 border border-rouge-500/20 text-rouge-400 hover:text-rouge-300 transition-all no-underline"
+            >
+              <Film className="h-3.5 w-3.5" />
+            </Link>
+          )}
+        </div>
 
-      {/* ═══ SCROLLABLE CONTENT ═══ */}
-      <div className="shrink-0 relative z-10">
-        <div className="max-w-[1400px] mx-auto px-6 py-5 space-y-5">
+        <div className="space-y-6">
 
           {/* ═══ AUTO-TRANSLATE STEPPER PANEL ═══ */}
           {autoTranslateActive && (
@@ -4989,6 +4772,221 @@ export default function GameDetailPage() {
           </>
           )}
         </div>
+      </div>
+
+      {/* Colonna di String it (desktop) */}
+      <motion.div
+        initial={{ opacity: 0, x: 20 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.4, delay: 0.1 }}
+        className="hidden lg:flex min-w-0 flex-col gap-3"
+      >
+        {highlightStringIt && (
+          <style>{`
+            @keyframes firstGamePulse {
+              0%, 100% { box-shadow: 0 0 0 0 rgba(255,59,74,0.55), 0 10px 30px rgba(255,59,74,0.45); }
+              50% { box-shadow: 0 0 0 8px rgba(255,59,74,0), 0 10px 30px rgba(255,59,74,0.65); }
+            }
+            .first-game-pulse { animation: firstGamePulse 1.2s ease-out infinite; }
+          `}</style>
+        )}
+        {game.isInstalled && (
+          <button className="h-12 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-bold text-xs uppercase tracking-widest shadow-lg shadow-emerald-500/25 hover:shadow-emerald-500/40 transition-all border border-emerald-400/20 group"
+            onClick={async () => { if ((game.appid ?? 0) > 0) { const u = `steam://rungameid/${game.appid}`; try { const { open: shellOpen } = await import('@tauri-apps/plugin-shell'); await shellOpen(u); } catch { window.location.href = u; } } }}
+          >
+            <Play className="h-4 w-4 fill-current group-hover:scale-110 transition-transform" /> {t('gameDetail.play')}</button>
+        )}
+        <div className="flex flex-col items-stretch">
+          <div className="flex items-stretch gap-0">
+            {/* ── Bottone STRING IT! (HERO — azione principale) ── */}
+            <button ref={stringItBtnRef} className={`glass-red h-12 flex-1 flex items-center justify-center gap-2 rounded-l-lg text-white font-extrabold text-xs uppercase tracking-widest transition-colors border-r-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rouge-300 disabled:opacity-70${highlightStringIt ? ' first-game-pulse ring-2 ring-rouge-300/70' : ''}`}
+              onClick={() => { setHighlightStringIt(false); handleStringIt(); }}
+              disabled={autoTranslateBusy}
+              title={t('common.avviaLaTraduzioneCompletaDelGioco')}
+            >
+              {autoTranslateBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" fill="currentColor" />} {autoTranslateBusy ? (autoTranslateProgress ? t('gameDetail.translatingProgress').replace('{progress}', autoTranslateProgress) : t('gameDetails.translating')) : t('common.stringIt')}
+            </button>
+            {/* ── Bandierina lingua target ── */}
+            <div className="relative" ref={langPickerRef}>
+              <button
+                className="glass-red h-12 px-2.5 flex items-center gap-1 rounded-r-lg text-white text-2xs font-bold uppercase tracking-wider transition-colors border-l-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rouge-300"
+                onClick={() => setShowLangPicker(!showLangPicker)}
+                onKeyDown={(e) => { if (e.key === 'Escape') setShowLangPicker(false); }}
+                aria-haspopup="listbox"
+                aria-expanded={showLangPicker}
+                title={`${t('gameDetail.targetLanguage')}: ${currentFlag.label}`}
+                aria-label={`${t('gameDetail.targetLanguage')}: ${currentFlag.label}`}
+              >
+                <span className="text-base leading-none">{currentFlag.flag}</span>
+                <ChevronDown className="h-3 w-3 opacity-70" />
+              </button>
+              {showLangPicker && (
+                <div className="absolute right-0 top-full mt-1 z-50 bg-[#0f1318] border border-white/10 rounded-xl shadow-2xl shadow-black/60 py-1.5 w-48 max-h-72 overflow-y-auto custom-scrollbar">
+                  {TARGET_LANGUAGES.map(lang => {
+                    return (
+                      <button
+                        key={lang.code}
+                        className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left text-[11px] transition-colors ${targetLang === lang.code ? 'bg-rouge-600/30 text-rouge-300 font-bold' : 'text-noir-300 hover:bg-white/5 hover:text-white'}`}
+                        onClick={() => { setTargetLang(lang.code); setShowLangPicker(false); }}
+                      >
+                        <span className="text-sm">{lang.flag}</span>
+                        <span>{lang.label}</span>
+                        <span className="ml-auto text-micro text-noir-500 uppercase">{lang.code}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+          {translationStrategy?.ready && (
+            <div className="mt-2 text-xs text-noir-400">
+              {translationStrategy.engine} · {findMethod(translationPlan, 'unity-loc-tables')
+                ? t('stringItPlan.unityStaticHint')
+                : translationStrategy.detail}
+            </div>
+          )}
+          {translationPlan && <StringItPlan plan={translationPlan} />}
+          {/* Scelte tecniche (preset di costo, motore locale/online, indice):
+              i default vanno bene, quindi stanno dietro "Opzioni avanzate". */}
+          <details className="mt-2 group/adv">
+            <summary className="cursor-pointer select-none text-xs font-semibold text-noir-400 hover:text-noir-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rouge-300 rounded">
+              {t('gameDetail.advancedOptions')}
+            </summary>
+          {/* ── Motore AI: LOCALE o ONLINE, sceglie l'utente ─────────────
+              Il ramo cloud della pipeline Ren'Py esisteva dal 07/08 ma era
+              pilotabile SOLO da localStorage: nessun pulsante, quindi per
+              l'utente non esisteva — un ramo senza interruttore nasce già
+              irraggiungibile. Dal 15/08 TUTTI e sei i motori file-based
+              hanno ramo cloud E picker montato qui. ⚠️ Questo commento è
+              già stato bugiardo due volte (diceva «restano Hendrix e RPG
+              Maker» a lavoro fatto) e la roadmap l'ha copiato: se cambi i
+              rami qui sotto, cambia ANCHE queste righe. */}
+          {/* Costo/qualità: vale per OGNI motore, perché la catena di
+              provider è la stessa per tutti — quindi sta fuori dai rami
+              per-motore qui sotto, non dentro. Compare solo quando la via
+              scelta passa dal cloud: su Ollama locale non si spende, e un
+              selettore di prezzo davanti a una traduzione gratuita
+              confonderebbe invece di informare. */}
+          <ChainPresetPicker
+            value={chainPreset}
+            onChange={changeChainPreset}
+            disabled={autoTranslateBusy}
+            stringhe={translationStrategy?.stringCount}
+          />
+          {isDanganronpa && (
+            <BackendPicker
+              value={dr1Backend}
+              onChange={changeDr1Backend}
+              disabled={autoTranslateBusy}
+            />
+          )}
+          {translationStrategy?.method === 'visionaire' && (
+            <BackendPicker
+              value={visBackendChoice}
+              onChange={changeVisBackend}
+              disabled={autoTranslateBusy}
+            />
+          )}
+          {translationStrategy?.method === 'tyranoscript' && (
+            <BackendPicker
+              value={tyBackendChoice}
+              onChange={changeTyBackend}
+              disabled={autoTranslateBusy}
+            />
+          )}
+          {translationStrategy?.method === 'hendrix' && (
+            <BackendPicker
+              value={hxBackendChoice}
+              onChange={changeHxBackend}
+              disabled={autoTranslateBusy}
+            />
+          )}
+          {translationStrategy?.method === 'rpgmaker' && (
+            <BackendPicker
+              value={rpgBackendChoice}
+              onChange={changeRpgBackend}
+              disabled={autoTranslateBusy}
+            />
+          )}
+          {translationStrategy?.method === 'renpy' && (
+            <>
+              <BackendPicker
+                value={renpyBackend}
+                onChange={changeRenpyBackend}
+                disabled={autoTranslateBusy}
+              />
+              <label
+                className="mt-1 flex items-center gap-1.5 text-micro font-bold uppercase tracking-wider text-noir-500 hover:text-noir-300 transition-colors cursor-pointer"
+                title={t('translationBackend.testBatchHint').replace('{n}', String(RENPY_TEST_BATCH_SIZE))}
+              >
+                <input
+                  type="checkbox"
+                  className="h-3 w-3 accent-rouge-500"
+                  checked={renpyTestBatch}
+                  disabled={autoTranslateBusy}
+                  onChange={(e) => setRenpyTestBatch(e.target.checked)}
+                />
+                {t('translationBackend.testBatch').replace('{n}', String(RENPY_TEST_BATCH_SIZE))}
+              </label>
+              {/* Nessun pulsante Stop qui: vive sul widget di progresso
+                  globale (canCancel/onCancel passati a startHeroTracking),
+                  che resta raggiungibile anche cambiando pagina. */}
+            </>
+          )}
+          {/* ── Indicizza ora: qui il gioco e' gia' il contesto attivo, quindi
+              TM + glossario + lore si scaldano senza passare da Impostazioni. ── */}
+          <button
+            className="h-7 mt-1.5 flex items-center justify-center gap-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-noir-400 hover:text-white text-micro font-bold uppercase tracking-wider transition-all disabled:opacity-50"
+            onClick={runGameWarmIndex}
+            disabled={warmIndexing}
+            title={t('semanticIndex.hint')}
+          >
+            {warmIndexing
+              ? <><Loader2 className="h-3 w-3 animate-spin" /> {warmProgress && warmProgress.total > 0
+                  ? `${warmProgress.done}/${warmProgress.total}`
+                  : t('semanticIndex.indexing')}</>
+              : <><Database className="h-3 w-3" /> {t('semanticIndex.button')}</>}
+          </button>
+          </details>
+          <StringItResultPanel
+            lastRun={lastRun}
+            gamePath={game.installPath}
+            gameKey={gameId}
+            busy={autoTranslateBusy}
+            onEntry={(entry) => setLastRun(prev => {
+              const next = appendEntry(prev ?? { startedAt: Date.now(), entries: [] }, entry);
+              if (gameId) saveRunResult(gameId, next);
+              return next;
+            })}
+          />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {game.platform === 'Steam' && (game.appid ?? 0) > 0 && (
+            <a
+              href={`https://store.steampowered.com/app/${game.appid}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="h-9 flex-1 flex items-center justify-center gap-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-noir-400 hover:text-white whitespace-nowrap px-2 text-2xs font-semibold transition-all no-underline"
+            >
+              <Globe className="h-3 w-3" /> Steam Store
+            </a>
+          )}
+          {game.isInstalled && game.installPath && (
+            <Link href={`/prediction-tool?name=${encodeURIComponent(game.title || game.name || '')}&installDir=${encodeURIComponent(game.installPath)}&engine=${encodeURIComponent(engineInfo?.engine || '')}&headerImage=${encodeURIComponent(game.headerImage || game.coverImage || '')}`}
+              className="h-9 flex-1 flex items-center justify-center gap-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-noir-400 hover:text-white whitespace-nowrap px-2 text-2xs font-semibold transition-all no-underline"
+            >
+              <Brain className="h-3 w-3" /> P.T.
+            </Link>
+          )}
+          {game.isInstalled && game.installPath && (
+            <Link href={`/video-extractor?gamePath=${encodeURIComponent(game.installPath)}&gameName=${encodeURIComponent(game.title || game.name || '')}&gameId=${encodeURIComponent(game.appid?.toString() || game.id || '')}`}
+              className="h-9 flex-1 flex items-center justify-center gap-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-noir-400 hover:text-white whitespace-nowrap px-2 text-2xs font-semibold transition-all no-underline"
+            >
+              <Film className="h-3 w-3" /> {t('gameDetail.video')}</Link>
+          )}
+        </div>
+      </motion.div>
       </div>
 
       {/* ═══ MODALS & DIALOGS (outside scroll container) ═══ */}

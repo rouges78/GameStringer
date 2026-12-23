@@ -34,8 +34,8 @@ export function StringItPlan({ plan }: { plan: TranslationPlan }) {
   const { t } = useTranslation();
 
   return (
-    <div className="mt-1.5 text-2xs text-noir-400">
-      <ol className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1">
+    <div className="mt-2 text-xs text-noir-400">
+      <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5">
         <li className="font-mono uppercase tracking-wider text-noir-500">{t('stringItPlan.title')}</li>
         {plan.methods.map((method, index) => {
           const blocked = method.blocked_by && plan.anti_cheat
@@ -47,7 +47,7 @@ export function StringItPlan({ plan }: { plan: TranslationPlan }) {
             <li
               key={method.id}
               title={blocked ?? undefined}
-              className={`px-1.5 py-0.5 border ${blocked ? 'border-noir-800 text-noir-600 line-through' : index === 0 ? 'border-rouge-500/50 text-noir-100' : 'border-noir-700 text-noir-300'}`}
+              className={`rounded px-1.5 py-0.5 border ${blocked ? 'border-noir-800 text-noir-600 line-through' : index === 0 ? 'border-rouge-500/50 text-noir-100' : 'border-noir-700 text-noir-300'}`}
             >
               <span className="font-mono text-noir-500">{index + 1}</span> {t(`stringItPlan.methods.${method.id}`).replace('{count}', String(plan.unity_loc_tables))}
               {blocked && <span className="sr-only"> ({blocked})</span>}
@@ -55,9 +55,9 @@ export function StringItPlan({ plan }: { plan: TranslationPlan }) {
           );
         })}
       </ol>
-      <p className="mt-1 text-center text-noir-500">{t(SOURCE_KEY[plan.engine_source])}</p>
+      <p className="mt-1.5 text-noir-400">{t(SOURCE_KEY[plan.engine_source])}</p>
       {plan.anti_cheat && (
-        <p className="mt-1 flex items-center justify-center gap-1 text-amber-400">
+        <p className="mt-1 flex items-center gap-1 text-amber-400">
           <ShieldAlert className="h-3 w-3 shrink-0" aria-hidden />
           {t('stringItPlan.antiCheat').replace('{name}', plan.anti_cheat)}
         </p>
