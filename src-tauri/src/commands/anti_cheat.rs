@@ -16,9 +16,7 @@ pub async fn detect_anti_cheat_systems(pid: u32) -> Result<serde_json::Value, St
             let result = serde_json::json!({
                 "detected_systems": detection.detected_systems,
                 "risk_level": detection.risk_assessment,
-                "recommended_mode": detection.recommended_mode,
                 "is_safe": manager.is_injection_safe(&detection),
-                "injection_delay": manager.get_injection_delay(&detection),
                 "detection_time": detection.detection_time,
                 "details": detection.details
             });
@@ -52,24 +50,6 @@ pub async fn check_injection_gate(pid: u32) -> Result<serde_json::Value, String>
         "reason": gate.reason,
         "timestamp": chrono::Utc::now().to_rfc3339()
     }))
-}
-
-#[tauri::command]
-pub async fn get_anti_cheat_compatibility_strategies(anti_cheat_name: String) -> Result<serde_json::Value, String> {
-    log::info!("🛡️ Recupero strategie compatibilità per: {}", anti_cheat_name);
-    
-    let manager = AntiCheatManager::new();
-    let strategies = manager.get_compatibility_strategies(&anti_cheat_name);
-    
-    let result = serde_json::json!({
-        "anti_cheat_name": anti_cheat_name,
-        "strategies": strategies,
-        "strategy_count": strategies.len(),
-        "timestamp": chrono::Utc::now().to_rfc3339()
-    });
-    
-    log::info!("✅ Strategie recuperate: {} disponibili", strategies.len());
-    Ok(result)
 }
 
 #[tauri::command]

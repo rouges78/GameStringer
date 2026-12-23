@@ -440,31 +440,33 @@ fn detect_rpgmaker_vx(game_dir: &Path) -> Option<EngineDetectionResult> {
         return None;
     };
 
+    let encrypted = version != "XP";
     Some(EngineDetectionResult {
         engine,
         engine_name: format!("RPG Maker {}", version),
         version: Some(version.to_string()),
-        can_inject: true,
-        injection_method: "RGSS Decryptor per l'archivio, poi traduzione in-app".to_string(),
-        tools_required: vec![
-            InjectionTool {
-                name: "RGSS Decryptor".to_string(),
-                url: "https://github.com/usagirei/RGSS-Decryptor".to_string(),
-                description: "Decripta archivi RGSS".to_string(),
-                auto_install: false,
-            },
-        ],
-        translatable_files: vec![
-            TranslatableFile {
-                path: format!("Game.rgss{}a", if version == "VX Ace" { "3" } else { "2" }),
-                file_type: "RGSS".to_string(),
-                description: "Archivio criptato (usa decryptor)".to_string(),
-            },
-        ],
-        notes: vec![
-            "Gli archivi RGSS sono criptati".to_string(),
-            "Decriptato l'archivio, la traduzione avviene dentro l'app".to_string(),
-        ],
+        // Un archivio .rgss* è cifrato: GameStringer lo dice e si ferma, come per
+        // Godot e Wolf RPG. I .rxdata sciolti si traducono dentro l'app.
+        can_inject: !encrypted,
+        injection_method: if encrypted { "Archivio cifrato: non supportato" } else { "Traduzione in-app" }.to_string(),
+        tools_required: vec![],
+        translatable_files: if encrypted {
+            vec![]
+        } else {
+            vec![TranslatableFile {
+                path: "Data/*.rxdata".to_string(),
+                file_type: "RXDATA".to_string(),
+                description: "Dati di gioco RPG Maker XP".to_string(),
+            }]
+        },
+        notes: if encrypted {
+            vec![
+                "I testi sono in un archivio RGSS cifrato, che GameStringer non apre".to_string(),
+                "Puoi tradurre il gioco a schermo con l'OCR".to_string(),
+            ]
+        } else {
+            vec!["La traduzione avviene dentro l'app".to_string()]
+        },
     })
 }
 
@@ -784,11 +786,8 @@ define config.language = "italian"
             steps.push("Usa UnrealLocres per modificare i .pak".to_string());
         }
         "RPGMakerVXAce" | "RPGMakerXP" => {
-            steps.push("Gli archivi RGSS (.rgss3a/.rgss2a/.rxdata) sono criptati".to_string());
-            // Lo step DEVE nominare il tool: e l'unica indicazione che l'utente
-            // riceve, e gli archivi RGSS un decryptor esterno lo richiedono davvero.
-            // Il test inject_tool_based_engines_return_guidance lo verifica.
-            steps.push("Decripta l'archivio con RGSS Decryptor, poi traduci dentro l'app".to_string());
+            steps.push("Un archivio RGSS (.rgss3a/.rgss2a/.rgssad) è cifrato e GameStringer non lo apre: usa l'OCR a schermo".to_string());
+            steps.push("Se i file in Data sono sciolti, si traducono dentro l'app".to_string());
         }
         "GameMaker" => {
             steps.push("I testi sono dentro data.win (formato GameMaker)".to_string());
@@ -968,6 +967,9 @@ mod tests {
         let dir = setup(&[("Game.rgss3a", b"RGSSAD")]);
         let r = detect(&dir).await;
         assert_eq!(r.engine, GameEngine::RPGMakerVXAce);
+        // Archivio cifrato: non si apre e non si rimanda a un decryptor.
+        assert!(!r.can_inject);
+        assert!(r.tools_required.is_empty());
     }
 
     #[tokio::test]
@@ -975,6 +977,7 @@ mod tests {
         let dir = setup(&[("Data/MapInfos.rxdata", b"\x04\x08")]);
         let r = detect(&dir).await;
         assert_eq!(r.engine, GameEngine::RPGMakerXP);
+        assert!(r.can_inject);
     }
 
     #[tokio::test]
@@ -1118,7 +1121,7 @@ mod tests {
         for (engine, needle) in [
             ("Kirikiri", "GARbro"),
             ("Wolf", "Wolf Trans"),
-            ("RPGMakerVXAce", "RGSS Decryptor"),
+            ("RPGMakerVXAce", "OCR"),
             ("NScripter", "nscript.dat"),
         ] {
             let dir = setup(&[("placeholder", b"x")]);

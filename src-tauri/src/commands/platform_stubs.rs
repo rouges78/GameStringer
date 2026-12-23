@@ -27,11 +27,6 @@ pub async fn check_injection_gate(_pid: u32) -> Result<serde_json::Value, String
 }
 
 #[tauri::command]
-pub async fn get_anti_cheat_compatibility_strategies(_anti_cheat_name: String) -> Result<serde_json::Value, String> {
-    Err(PLATFORM_ERR.into())
-}
-
-#[tauri::command]
 pub async fn get_anti_cheat_cache_stats() -> Result<serde_json::Value, String> {
     Err(PLATFORM_ERR.into())
 }

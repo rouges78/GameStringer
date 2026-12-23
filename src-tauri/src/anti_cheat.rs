@@ -15,8 +15,6 @@ pub struct AntiCheatInfo {
     pub name: String,
     pub detection_method: DetectionMethod,
     pub risk_level: RiskLevel,
-    pub compatibility_mode: CompatibilityMode,
-    pub bypass_strategies: Vec<BypassStrategy>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -33,38 +31,16 @@ pub enum DetectionMethod {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[allow(dead_code)] // Enum livelli rischio - critico per valutazione sicurezza
 pub enum RiskLevel {
-    Low,      // Injection possibile con precauzioni
-    Medium,   // Injection rischiosa, richiede bypass
-    High,     // Injection altamente rischiosa
-    Critical, // Injection sconsigliata
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[allow(dead_code)] // Enum modalità compatibilità - essenziale per strategie injection
-pub enum CompatibilityMode {
-    Direct,        // Injection diretta
-    Delayed,       // Injection ritardata
-    Stealth,       // Injection nascosta
-    Proxy,         // Injection tramite proxy
-    Disabled,      // Injection disabilitata
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum BypassStrategy {
-    DelayedInjection,
-    ProcessHollowing,
-    ManualMapping,
-    ReflectiveDLL,
-    ThreadHijacking,
-    SetWindowsHook,
-    WaitForSafeWindow,
+    Low,
+    Medium,
+    High,
+    Critical,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AntiCheatDetection {
     pub detected_systems: Vec<String>,
     pub risk_assessment: RiskLevel,
-    pub recommended_mode: CompatibilityMode,
     pub detection_time: DateTime<Utc>,
     pub process_id: u32,
     pub details: HashMap<String, String>,
@@ -102,72 +78,42 @@ impl AntiCheatManager {
             name: "BattlEye".to_string(),
             detection_method: DetectionMethod::ProcessName,
             risk_level: RiskLevel::High,
-            compatibility_mode: CompatibilityMode::Stealth,
-            bypass_strategies: vec![
-                BypassStrategy::DelayedInjection,
-                BypassStrategy::WaitForSafeWindow,
-                BypassStrategy::SetWindowsHook,
-            ],
         });
 
         known_systems.insert("eac".to_string(), AntiCheatInfo {
             name: "Easy Anti-Cheat".to_string(),
             detection_method: DetectionMethod::ProcessName,
             risk_level: RiskLevel::High,
-            compatibility_mode: CompatibilityMode::Stealth,
-            bypass_strategies: vec![
-                BypassStrategy::DelayedInjection,
-                BypassStrategy::ManualMapping,
-                BypassStrategy::WaitForSafeWindow,
-            ],
         });
 
         known_systems.insert("vac".to_string(), AntiCheatInfo {
             name: "Valve Anti-Cheat".to_string(),
             detection_method: DetectionMethod::ModuleName,
             risk_level: RiskLevel::Critical,
-            compatibility_mode: CompatibilityMode::Disabled,
-            bypass_strategies: vec![],
         });
 
         known_systems.insert("ricochet".to_string(), AntiCheatInfo {
             name: "Ricochet Anti-Cheat".to_string(),
             detection_method: DetectionMethod::ProcessName,
             risk_level: RiskLevel::Critical,
-            compatibility_mode: CompatibilityMode::Disabled,
-            bypass_strategies: vec![],
         });
 
         known_systems.insert("xigncode".to_string(), AntiCheatInfo {
             name: "XIGNCODE3".to_string(),
             detection_method: DetectionMethod::ProcessName,
             risk_level: RiskLevel::Medium,
-            compatibility_mode: CompatibilityMode::Delayed,
-            bypass_strategies: vec![
-                BypassStrategy::DelayedInjection,
-                BypassStrategy::ThreadHijacking,
-            ],
         });
 
         known_systems.insert("nprotect".to_string(), AntiCheatInfo {
             name: "nProtect GameGuard".to_string(),
             detection_method: DetectionMethod::ProcessName,
             risk_level: RiskLevel::Medium,
-            compatibility_mode: CompatibilityMode::Stealth,
-            bypass_strategies: vec![
-                BypassStrategy::DelayedInjection,
-                BypassStrategy::ProcessHollowing,
-            ],
         });
 
         known_systems.insert("punkbuster".to_string(), AntiCheatInfo {
             name: "PunkBuster".to_string(),
             detection_method: DetectionMethod::ProcessName,
             risk_level: RiskLevel::Low,
-            compatibility_mode: CompatibilityMode::Direct,
-            bypass_strategies: vec![
-                BypassStrategy::DelayedInjection,
-            ],
         });
 
         Self {
@@ -202,13 +148,9 @@ impl AntiCheatManager {
         let (detected_systems, max_risk, details) =
             self.match_known_systems(&process_entries, &module_names);
 
-        // Determina modalità compatibilità raccomandata
-        let recommended_mode = self.determine_compatibility_mode(&detected_systems);
-
         let detection = AntiCheatDetection {
             detected_systems,
             risk_assessment: max_risk,
-            recommended_mode,
             detection_time: Utc::now(),
             process_id: pid,
             details,
@@ -222,20 +164,9 @@ impl AntiCheatManager {
         Ok(detection)
     }
 
-    #[allow(dead_code)] // Strategie compatibilità - essenziali per bypass sicuro
-    pub fn get_compatibility_strategies(&self, anti_cheat_name: &str) -> Vec<BypassStrategy> {
-        for info in self.known_systems.values() {
-            if info.name.to_lowercase().contains(&anti_cheat_name.to_lowercase()) {
-                return info.bypass_strategies.clone();
-            }
-        }
-        vec![]
-    }
-
     #[allow(dead_code)] // Validazione sicurezza injection - critica per protezione utenti
     pub fn is_injection_safe(&self, detection: &AntiCheatDetection) -> bool {
-        matches!(detection.risk_assessment, RiskLevel::Low) &&
-        !matches!(detection.recommended_mode, CompatibilityMode::Disabled)
+        detection.detected_systems.is_empty() && matches!(detection.risk_assessment, RiskLevel::Low)
     }
 
     /// Gate anti-cheat: valuta se l'injection sul processo `pid` può partire.
@@ -336,16 +267,6 @@ impl AntiCheatManager {
         }
     }
 
-    #[allow(dead_code)] // Calcolo delay injection - essenziale per timing sicuro
-    pub fn get_injection_delay(&self, detection: &AntiCheatDetection) -> Option<u64> {
-        match detection.recommended_mode {
-            CompatibilityMode::Delayed => Some(5000), // 5 secondi
-            CompatibilityMode::Stealth => Some(10000), // 10 secondi
-            CompatibilityMode::Proxy => Some(15000), // 15 secondi
-            _ => None,
-        }
-    }
-
     fn get_running_processes(&self) -> Result<Vec<ProcessInfo>, Box<dyn Error>> {
         let mut processes = Vec::new();
         
@@ -433,30 +354,6 @@ impl AntiCheatManager {
             (RiskLevel::Medium, _) => RiskLevel::Medium,
             _ => RiskLevel::Low,
         }
-    }
-
-    fn determine_compatibility_mode(&self, detected_systems: &[String]) -> CompatibilityMode {
-        let mut max_restriction = CompatibilityMode::Direct;
-
-        for system_name in detected_systems {
-            for info in self.known_systems.values() {
-                if info.name == *system_name {
-                    max_restriction = match (&max_restriction, &info.compatibility_mode) {
-                        (_, CompatibilityMode::Disabled) => CompatibilityMode::Disabled,
-                        (CompatibilityMode::Disabled, _) => CompatibilityMode::Disabled,
-                        (_, CompatibilityMode::Proxy) => CompatibilityMode::Proxy,
-                        (CompatibilityMode::Proxy, _) => CompatibilityMode::Proxy,
-                        (_, CompatibilityMode::Stealth) => CompatibilityMode::Stealth,
-                        (CompatibilityMode::Stealth, _) => CompatibilityMode::Stealth,
-                        (_, CompatibilityMode::Delayed) => CompatibilityMode::Delayed,
-                        (CompatibilityMode::Delayed, _) => CompatibilityMode::Delayed,
-                        _ => CompatibilityMode::Direct,
-                    };
-                }
-            }
-        }
-
-        max_restriction
     }
 
     #[allow(dead_code)] // Pulizia cache detection - necessaria per gestione memoria
@@ -548,7 +445,6 @@ mod tests {
         AntiCheatDetection {
             detected_systems: systems.into_iter().map(|s| s.to_string()).collect(),
             risk_assessment: risk,
-            recommended_mode: CompatibilityMode::Direct,
             detection_time: Utc::now(),
             process_id: 1234,
             details: HashMap::new(),
@@ -579,18 +475,6 @@ mod tests {
         assert!(!gate.allowed);
         assert_eq!(gate.detected_systems.len(), 2);
         assert!(matches!(gate.risk_level, RiskLevel::High));
-    }
-
-    // ── Helper aggiuntivo: detection con modalità compatibilità specifica ──
-    fn detection_mode(mode: CompatibilityMode) -> AntiCheatDetection {
-        AntiCheatDetection {
-            detected_systems: Vec::new(),
-            risk_assessment: RiskLevel::Low,
-            recommended_mode: mode,
-            detection_time: Utc::now(),
-            process_id: 1,
-            details: HashMap::new(),
-        }
     }
 
     // ── Matching firme note (logica pura, niente WinAPI) ──
@@ -662,41 +546,14 @@ mod tests {
     // ── Helper di policy ──
 
     #[test]
-    fn injection_safe_only_when_clean_and_not_disabled() {
+    fn injection_safe_only_when_clean() {
         let m = AntiCheatManager::new();
-        // pulito + Low + Direct ⇒ sicuro
+        // pulito + Low ⇒ sicuro
         assert!(m.is_injection_safe(&detection_with(vec![], RiskLevel::Low)));
         // anti-cheat rilevato (rischio alto) ⇒ non sicuro
         assert!(!m.is_injection_safe(&detection_with(vec!["BattlEye"], RiskLevel::High)));
-        // modalità Disabled ⇒ mai sicuro
-        assert!(!m.is_injection_safe(&detection_mode(CompatibilityMode::Disabled)));
-    }
-
-    #[test]
-    fn injection_delay_depends_on_mode() {
-        let m = AntiCheatManager::new();
-        assert_eq!(m.get_injection_delay(&detection_mode(CompatibilityMode::Delayed)), Some(5000));
-        assert_eq!(m.get_injection_delay(&detection_mode(CompatibilityMode::Stealth)), Some(10000));
-        assert_eq!(m.get_injection_delay(&detection_mode(CompatibilityMode::Proxy)), Some(15000));
-        assert_eq!(m.get_injection_delay(&detection_mode(CompatibilityMode::Direct)), None);
-    }
-
-    #[test]
-    fn compatibility_strategies_known_vs_unknown() {
-        let m = AntiCheatManager::new();
-        assert!(!m.get_compatibility_strategies("BattlEye").is_empty());
-        assert!(m.get_compatibility_strategies("SistemaInesistente").is_empty());
-    }
-
-    #[test]
-    fn compatibility_mode_picks_most_restrictive() {
-        let m = AntiCheatManager::new();
-        // VAC ⇒ Disabled è il più restrittivo, vince su PunkBuster (Direct)
-        let mode = m.determine_compatibility_mode(&[
-            "Valve Anti-Cheat".to_string(),
-            "PunkBuster".to_string(),
-        ]);
-        assert!(matches!(mode, CompatibilityMode::Disabled));
+        // anche a rischio basso, se c'è un anti-cheat ⇒ non sicuro
+        assert!(!m.is_injection_safe(&detection_with(vec!["PunkBuster"], RiskLevel::Low)));
     }
 
     #[test]

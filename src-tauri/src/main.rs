@@ -492,7 +492,6 @@ fn main() {
             // Anti-Cheat System
             commands::anti_cheat::check_injection_gate,
             commands::anti_cheat::detect_anti_cheat_systems,
-            commands::anti_cheat::get_anti_cheat_compatibility_strategies,
             commands::anti_cheat::get_anti_cheat_cache_stats,
             commands::anti_cheat::clear_anti_cheat_cache,
             commands::anti_cheat::test_anti_cheat_detection,
