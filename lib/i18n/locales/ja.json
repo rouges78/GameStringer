@@ -6413,6 +6413,9 @@
     "nothingNext": "{method}: 書き込むものがないため、次の方法に進みます"
   },
   "stringItResult": {
+    "supportAsk": "{n}行を翻訳しました。GameStringerは一人で開発し、費用も自分で負担しています。時間の節約になったら、コーヒーをごちそうしてください。",
+    "supportButton": "コーヒーをおごる",
+    "supportLater": "今はしない",
     "title": "前回の String it",
     "restore": "元のファイルに戻す",
     "restoreConfirm": "GameStringer が翻訳したファイルを元のファイルに戻しますか？翻訳は削除されますが、セーブデータには触れません。",

@@ -2364,7 +2364,10 @@ export default function GameDetailPage() {
   const recordRunCounts = (extracted: number, written: number, model?: string, extra?: Pick<RunCounts, 'unchanged' | 'byCause'> & { sample?: SamplePair[] }) => {
     if (!(extracted > 0)) return;
     setLastRun(prev => {
-      const counts: RunCounts = { extracted, written, ...(extra?.unchanged ? { unchanged: extra.unchanged } : {}), ...(extra?.byCause ? { byCause: extra.byCause } : {}) };
+      // Alcuni rami passano di qui due volte: la seconda, senza invariate né cause,
+      // non deve cancellare quelle già segnate per gli stessi numeri.
+      const same = prev?.counts?.extracted === extracted && prev.counts.written === written ? prev.counts : undefined;
+      const counts: RunCounts = { ...same, extracted, written, ...(extra?.unchanged ? { unchanged: extra.unchanged } : {}), ...(extra?.byCause ? { byCause: extra.byCause } : {}) };
       const next = { ...(prev ?? { startedAt: Date.now(), entries: [] }), counts, ...(model ? { model } : {}), ...(extra?.sample?.length ? { sample: extra.sample } : {}) };
       if (gameId) saveRunResult(gameId, next);
       return next;

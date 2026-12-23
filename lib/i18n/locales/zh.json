@@ -6413,6 +6413,9 @@
     "nothingNext": "{method}：没有可写入的内容，转到下一个方法"
   },
   "stringItResult": {
+    "supportAsk": "已翻译 {n} 行。GameStringer 由我独自开发，费用也由我承担：如果它帮你节省了时间，请我喝杯咖啡吧。",
+    "supportButton": "请我喝咖啡",
+    "supportLater": "以后再说",
     "title": "上次 String it 运行",
     "restore": "恢复原始文件",
     "restoreConfirm": "用游戏原始文件替换 GameStringer 翻译的文件？翻译将被移除，存档不受影响。",

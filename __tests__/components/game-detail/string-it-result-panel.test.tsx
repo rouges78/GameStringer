@@ -102,3 +102,30 @@ describe('StringItResultPanel: campione prima/dopo (UI-05)', () => {
     expect(screen.queryByText('stringItSample.open')).toBeNull();
   });
 });
+
+describe('StringItResultPanel: richiesta di un contributo', () => {
+  const inGame = () => restore.probe.mockResolvedValueOnce({ restorable: [{ method: 'unreal', detail: 'pak' }], manual: [] });
+  const show = (written: number) =>
+    render(<StringItResultPanel lastRun={run({ extracted: 1000, written })} gamePath="g" busy={false} onEntry={() => {}} />);
+
+  it('chiede una volta sola, dopo un successo, e «Non ora» la toglie', async () => {
+    localStorage.clear();
+    inGame();
+    const first = show(960);
+    fireEvent.click(await screen.findByText('stringItResult.supportLater'));
+    expect(screen.queryByText('stringItResult.supportButton')).toBeNull();
+    first.unmount();
+    inGame();
+    show(960);
+    await screen.findByText('stringItResult.restore');
+    expect(screen.queryByText('stringItResult.supportButton')).toBeNull();
+  });
+
+  it('sotto soglia non chiede', async () => {
+    localStorage.clear();
+    inGame();
+    show(500);
+    await screen.findByText('stringItResult.restore');
+    expect(screen.queryByText('stringItResult.supportButton')).toBeNull();
+  });
+});

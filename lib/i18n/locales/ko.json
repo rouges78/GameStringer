@@ -6413,6 +6413,9 @@
     "nothingNext": "{method}: 쓸 내용이 없어 다음 방법으로 넘어갑니다"
   },
   "stringItResult": {
+    "supportAsk": "{n}줄을 번역했습니다. GameStringer는 혼자 개발하며 비용도 직접 부담합니다. 시간을 아꼈다면 커피 한 잔 사 주세요.",
+    "supportButton": "커피 사주기",
+    "supportLater": "나중에",
     "title": "마지막 String it 실행",
     "restore": "원본 파일 복원",
     "restoreConfirm": "GameStringer가 번역한 파일을 게임 원본 파일로 되돌릴까요? 번역은 제거되며 세이브 파일은 건드리지 않습니다.",

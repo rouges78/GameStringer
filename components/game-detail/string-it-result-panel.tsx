@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, AlertTriangle, XCircle, Info, RotateCcw, Loader2, Eye, ShieldCheck, Table2 } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, XCircle, Info, RotateCcw, Loader2, Eye, ShieldCheck, Table2, Coffee } from 'lucide-react';
 
 import { useTranslation } from '@/lib/i18n';
 import { MISS_CAUSES, type MissCause, type RunLogEntry, type RunLogLevel, type RunResult } from '@/lib/string-it/run-log';
@@ -10,6 +10,7 @@ import { compareGameFolder, probeStringItRestore, restoreStringIt, steamAppState
 import { forgetVisionaireCheckpoint } from '@/lib/visionaire-translate';
 import { hintLanguage } from '@/lib/string-it/display-hint';
 import { thresholdBar, TICKS } from '@/lib/string-it/threshold';
+import { shouldAskForSupport, markSupportAsked } from '@/lib/donation-gate';
 import { sampleFlags } from '@/lib/string-it/sample';
 import { StringItSampleTable } from '@/components/game-detail/string-it-sample-table';
 
@@ -76,6 +77,25 @@ export function StringItResultPanel({
       .catch(() => { if (!cancelled) setRestorable(false); });
     return () => { cancelled = true; };
   }, [gamePath, busy, restoring]);
+
+  // Richiesta di un contributo: solo con la traduzione nel gioco e sopra soglia,
+  // mai un blocco. Stessa cadenza del dialogo dello stepper (una ogni 30 giorni),
+  // così i due non si sommano.
+  const [askedRun, setAskedRun] = useState<number | null>(null);
+  const succeeded = !busy && restorable && !!thresholdBar(lastRun?.counts)?.holds;
+  const startedAt = lastRun?.startedAt;
+  useEffect(() => {
+    if (!succeeded || startedAt === undefined || !shouldAskForSupport()) return;
+    markSupportAsked();
+    setAskedRun(startedAt);
+  }, [succeeded, startedAt]);
+
+  const openCoffee = async () => {
+    setAskedRun(null);
+    const url = 'https://ko-fi.com/gamestringer';
+    try { const { open: shellOpen } = await import('@tauri-apps/plugin-shell'); await shellOpen(url); }
+    catch { window.open(url, '_blank', 'noopener,noreferrer'); }
+  };
 
   const handleRestore = async () => {
     if (!gamePath) return;
@@ -246,6 +266,26 @@ export function StringItResultPanel({
           </button>
           <StringItSampleTable open={sampleOpen} onOpenChange={setSampleOpen} sample={lastRun.sample} gamePath={gamePath} />
         </>
+      )}
+      {succeeded && lastRun?.counts && askedRun === lastRun.startedAt && (
+        <div className="mt-1.5 rounded-md border border-noir-700 px-2 py-1.5">
+          <p className="text-noir-200">
+            {t('stringItResult.supportAsk').replace('{n}', (lastRun.counts.written - (lastRun.counts.unchanged ?? 0)).toLocaleString())}
+          </p>
+          <div className="mt-1 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={openCoffee}
+              className="inline-flex items-center gap-1 rounded-md border border-gold/60 px-2 py-1 font-semibold text-gold hover:bg-gold/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rouge-300"
+            >
+              <Coffee className="h-3 w-3" aria-hidden="true" />
+              {t('stringItResult.supportButton')}
+            </button>
+            <button type="button" onClick={() => setAskedRun(null)} className="text-noir-500 underline-offset-2 hover:text-noir-300 hover:underline">
+              {t('stringItResult.supportLater')}
+            </button>
+          </div>
+        </div>
       )}
       <div className="mt-1.5 flex items-center justify-between gap-2">
         {entries.length > VISIBLE ? (

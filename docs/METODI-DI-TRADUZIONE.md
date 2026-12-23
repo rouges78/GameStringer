@@ -4790,3 +4790,10 @@ sulle sole righe con testo; codici tutti intatti; 46 minuti con Unreal aperto.
 Limite noto: `isLikelyName` prende per nomi propri anche nomi comuni isolati
 («Hammer», «Lantern»), che restano in inglese. La corsa completa dall'app e lo
 sguardo in gioco mancano ancora.
+
+**Corsa completa dall'app (23/12/2026).** 13.789 / 13.849 in circa 39 minuti:
+13.064 righe cambiate nell'archivio, 725 lasciate uguali, 60 mancanti, codici tutti
+intatti. Provata in gioco da Davide: funziona. Il referto perdeva le invariate perché il
+ramo scriveva i conteggi due volte: corretto in `recordRunCounts`. Nota per i
+controlli: un intervallo «non latino» che parte da U+0400 e arriva a U+9FFF prende
+anche ’ e …; vanno controllati i blocchi cirillico, kana e CJK separati.

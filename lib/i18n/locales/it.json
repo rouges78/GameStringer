@@ -6413,6 +6413,9 @@
     "nothingNext": "{method}: niente da scrivere, si passa al metodo successivo"
   },
   "stringItResult": {
+    "supportAsk": "{n} righe tradotte. GameStringer lo sviluppo da solo e le spese le pago io: se ti ha fatto risparmiare tempo, offrimi un caffè.",
+    "supportButton": "Offrimi un caffè",
+    "supportLater": "Non ora",
     "title": "Ultima corsa di String it",
     "restore": "Ripristina file originali",
     "restoreConfirm": "Rimettere i file originali del gioco al posto di quelli tradotti da GameStringer? La traduzione andrà persa, i file di salvataggio no.",
