@@ -182,10 +182,6 @@ const config: Config = {
             'background-position': '50% 50%'
           },
         },
-        'marquee': {
-          '0%': { transform: 'translateX(0%)' },
-          '100%': { transform: 'translateX(-50%)' },
-        },
       },
       animation: {
         'accordion-down': 'accordion-down 0.2s ease-out',
@@ -193,7 +189,6 @@ const config: Config = {
         'spin-slow': 'spin 3s linear infinite',
         'gradient-shift': 'gradient-shift 4s ease infinite',
         'shimmer': 'shimmer 12s ease-in-out infinite',
-        'marquee': 'marquee 8s linear infinite',
       },
     },
   },
