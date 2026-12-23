@@ -108,6 +108,19 @@ pub async fn get_howlongtobeat_info(game_name: String) -> Result<serde_json::Val
     fetch_hltb_game_page(&client, game_id, &game_name).await
 }
 
+/// La pagina è del gioco cercato? `/?q=` risponde sempre con la pagina iniziale,
+/// e il primo gioco che c'è dentro è quello in vetrina: il 23/12/2026 ogni scheda
+/// mostrava le ore di Grand Theft Auto VI. Senza titolo uguale, niente ore.
+fn hltb_page_is_for(html: &str, game_name: &str) -> bool {
+    let norm = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
+    let Ok(re) = regex::Regex::new(r#""game_name":("(?:[^"\\]|\\.)*")"#) else { return false };
+    let wanted = norm(game_name);
+    !wanted.is_empty()
+        && re.captures(html)
+            .and_then(|c| serde_json::from_str::<String>(&c[1]).ok())
+            .is_some_and(|title| norm(&title) == wanted)
+}
+
 async fn fetch_hltb_game_page(client: &reqwest::Client, game_id: i64, game_name: &str) -> Result<serde_json::Value, String> {
     let game_url = format!("https://howlongtobeat.com/game/{}", game_id);
     
@@ -142,6 +155,15 @@ async fn fetch_hltb_game_page(client: &reqwest::Client, game_id: i64, game_name:
     
     let html = response.text().await.unwrap_or_default();
     
+    if !hltb_page_is_for(&html, game_name) {
+        log::info!("ℹ️ HLTB: la pagina {} non è di {}", game_id, game_name);
+        return Ok(serde_json::json!({
+            "found": false,
+            "available": true,
+            "url": format!("https://howlongtobeat.com/?q={}", urlencoding::encode(game_name))
+        }));
+    }
+
     // Estrai i tempi dal HTML - cerca pattern come "Main Story" seguito da ore
     // Pattern tipico: <div>Main Story</div>...<div>X Hours</div>
     
@@ -1221,5 +1243,20 @@ mod work_file_guard_tests {
         ] {
             assert!(!is_gamestringer_work_file(Path::new(f)), "NON doveva essere escluso: {}", f);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hltb_page_is_for;
+
+    #[test]
+    fn hltb_hours_only_for_the_same_title() {
+        let page = r#"{"game_id":1,"game_name":"Tom Clancy\u2019s \"X\"","comp_main":3600}"#;
+        assert!(hltb_page_is_for(page, "TOM CLANCY’S X"));
+        assert!(!hltb_page_is_for(r#"{"game_name":"Grand Theft Auto VI"}"#, "Dread Flats"));
+        assert!(!hltb_page_is_for(r#"{"game_name":"Portal 2"}"#, "Portal"));
+        assert!(!hltb_page_is_for("<html></html>", "Portal"));
+        assert!(!hltb_page_is_for(r#"{"game_name":""}"#, ""));
     }
 }
