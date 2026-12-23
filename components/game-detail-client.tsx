@@ -57,7 +57,8 @@ import { BackendPicker } from '@/components/translation/backend-picker';
 import { ChainPresetPicker } from '@/components/translation/chain-preset-picker';
 import { getChainPreset, setChainPreset, type ChainPreset } from '@/lib/translation/chain-presets';
 import { getTranslationBackend, getGlobalTranslationBackend, setTranslationBackend, migrateLegacyBackendChoice, BACKEND_ENGINES, type BackendEngine, type TranslationBackend } from '@/lib/translation-backend';
-import { runRpgmakerTranslation } from '@/lib/rpgmaker-translate';
+import { rpgmakerExecutor } from '@/lib/string-it/executors/rpgmaker';
+import { unrealLocresExecutor, UE_ERR_NO_EFFECT } from '@/lib/string-it/executors/unreal-locres';
 import { startHeroTracking } from '@/lib/hero-job-tracking';
 import { methodsToTry, runMethodLoop, type StepResult } from '@/lib/string-it/method-loop';
 import { withRunPresence, reportRunProgress } from '@/lib/run-presence';
@@ -1263,7 +1264,7 @@ export default function GameDetailPage() {
   // Migliora con AI per giochi Unreal: extract → Ollama batch → _P.pak
   // Restituisce l'esito: String it! lo usa per non dipingere di verde un
   // fallimento (i pulsanti dei pannelli lo ignorano, a loro bastano i toast).
-  type UeUpgradeOutcome = { ok: boolean; changed: number; total: number; pakPath?: string; error?: string; byCause?: RunCounts['byCause'] };
+  type UeUpgradeOutcome = { ok: boolean; changed: number; total: number; pakPath?: string; error?: string; model?: string; byCause?: RunCounts['byCause']; sample?: SamplePair[] };
   const upgradeUEWithAI = async (): Promise<UeUpgradeOutcome> => {
     if (!game?.installPath) return { ok: false, changed: 0, total: 0, error: t('common.percorsoDiInstallazioneNonDisponibile') };
     if (isUeAiUpgrading) return { ok: false, changed: 0, total: 0, error: t('heroJob.alreadyRunning') };
@@ -1276,112 +1277,42 @@ export default function GameDetailPage() {
       // il picker non aveva effetto sulla traduzione Unreal — il gioco veniva
       // tradotto nella lingua dell'interfaccia qualunque cosa scegliesse l'utente.
       const lang = targetLang || language || 'it';
-      const _gameName = game.title || game.name || 'Game';
 
-      // 1. Estrai stringhe di localizzazione dal gioco.
-      // PRIMA dal container IoStore (.utoc/.ucas, decompressione Oodle): è lì che
-      // i giochi UE5 moderni tengono il Game.locres. SOLO se è vuoto/assente si
-      // ripiega sui .locres sciolti su disco (extract_unreal_localization), che
-      // per un gioco IoStore trova al più qualche .locres di sistema (12 sul gioco di collaudo).
+      // Estrazione, traduzione e scrittura le fa l'esecutore (AR-01); qui restano
+      // messaggi, pannello e registrazione del progetto.
       toast.info(t('common.estrazioneStringheDiLocalizzazioneUnreal'));
-      interface UeEntry { namespace: string; key: string; source_hash: string; value: string; }
-      let extracted = await invoke<{entries?: UeEntry[]}>('extract_iostore_localization', { gamePath: game.installPath })
-        .catch((err) => { clientLogger.warn('[UE AI] IoStore non disponibile, fallback su disco:', String(err)); return null; });
-
-      if (!extracted?.entries?.length) {
-        extracted = await invoke<{entries?: UeEntry[]}>('extract_unreal_localization', { gamePath: game.installPath })
-          .catch((err) => { clientLogger.error('[UE AI] estrazione da disco fallita:', String(err)); return null; });
-      }
-
-      if (!extracted?.entries?.length) {
+      const outcome = await unrealLocresExecutor.run({
+        gamePath: game.installPath,
+        targetLang: lang,
+        backend: 'cloud',
+        translate: async (texts, source) => {
+          const res = await translateWithFallback({
+            texts, targetLanguage: lang, sourceLanguage: source, gameId: game.id || game.appid?.toString() || gameId,
+          });
+          return { translations: res?.translations ?? [], provider: res?.provider, rejectedIndexes: res?.rejectedIndexes };
+        },
+        onProgress: (p) => {
+          if (p.phase !== 'translate') return;
+          if (p.done === 0) toast.info(`Trovate ${p.total} stringhe — traduzione AI in corso...`);
+          setUeAiProgress({ current: p.done, total: p.total });
+        },
+      });
+      if (outcome.kind === 'nothing') {
         toast.error(t('gameDetail.errNoLocStrings'));
         return { ok: false, changed: 0, total: 0, error: t('gameDetail.errNoLocStrings') };
       }
-
-      const entries = extracted.entries;
-      const toTranslate = entries.filter(e => e.value && e.value.trim().length > 0);
-      const total = toTranslate.length;
-      setUeAiProgress({ current: 0, total });
-
-      toast.info(`Trovate ${total} stringhe — traduzione AI in corso...`);
-
-      // 2. Traduci in batch da 15 con la CATENA COMPLETA (translateWithFallback).
-      //
-      // ⚠️ Prima del 04/08/2026 sera qui girava `traduciConSplit`, che chiama
-      // `translate_text_simple`: un solo provider, testi uniti da un separatore
-      // e rispezzati. Tre difetti, tutti silenziosi:
-      //  1. NIENTE placeholder guard — {variabili}, tag e soprattutto gli A CAPO
-      //     reali si perdevano (è il difetto misurato su Greed: 169 → 45), e il
-      //     testo usciva dallo schermo;
-      //  2. niente catena di fallback: se il provider inciampa, stringa persa;
-      //  3. il join/split è fragile proprio sui testi multiriga, cioè i dialoghi.
-      // translateWithFallback passa da reflection + autoFixPlaceholders, quindi
-      // String it! su Unreal ha ora la stessa qualità del percorso "Traduci Tutto".
-      const BATCH = 15;
-      const translated: {namespace: string; key: string; source_hash: string; original: string; translated: string}[] = [];
-      let falliti = 0;
-      // Perché le righe mancanti (UI-01): nessuna risposta, scartata dal controllo
-      // finale (eco del prompt, segnaposto inventati) o restituita uguale.
-      const byCause: NonNullable<RunCounts['byCause']> = {};
-      const addMiss = (c: keyof NonNullable<RunCounts['byCause']>) => { byCause[c] = (byCause[c] ?? 0) + 1; };
-
-      for (let i = 0; i < toTranslate.length; i += BATCH) {
-        const batch = toTranslate.slice(i, i + BATCH);
-        let parts: (string | null)[] = [];
-        let rejected = new Set<number>();
-        try {
-          const res = await translateWithFallback({
-            texts: batch.map(e => e.value),
-            targetLanguage: lang,
-            sourceLanguage: 'en',
-            gameId: game.id || game.appid?.toString() || gameId,
-          });
-          parts = res?.translations || [];
-          rejected = new Set(res?.rejectedIndexes ?? []);
-        } catch (err: unknown) {
-          clientLogger.error(`[UE AI] batch ${i}: ${String(err)}`);
-        }
-        batch.forEach((e, idx) => {
-          const tr = parts[idx];
-          // Una traduzione identica all'originale NON è una traduzione: contala
-          // come fallita, così il conteggio finale resta onesto.
-          if (!tr || tr === e.value) {
-            falliti++;
-            addMiss(!tr ? 'incomplete' : rejected.has(idx) ? 'tags' : 'untranslated');
-          }
-          translated.push({
-            namespace: e.namespace,
-            key: e.key,
-            source_hash: e.source_hash,
-            original: e.value,
-            translated: tr || e.value,
-          });
-        });
-        setUeAiProgress({ current: Math.min(i + BATCH, total), total });
-      }
-
-      // ═══ PROVA DI EFFETTO — prima di impacchettare ═══
-      // Una patch identica all'originale si installa benissimo e lascia il gioco
-      // in lingua originale, senza un errore: è il fallimento muto. Qui si conta
-      // quante stringhe sono DAVVERO cambiate e, se sono troppo poche, si rifiuta
-      // di creare il .pak invece di dichiarare un successo che non c'è.
-      const cambiate = translated.filter(e => e.translated !== e.original).length;
-      if (cambiate === 0) {
+      if (outcome.kind === 'error') {
+        if (outcomeReason(outcome) !== UE_ERR_NO_EFFECT) throw outcome.error;
         const msg = t('gameDetail.errNoTranslationEffect');
-        clientLogger.error(`[UE AI] 0 stringhe cambiate su ${translated.length} (${falliti} fallite): pak NON creato`);
-        toast.error(msg, { description: `0/${translated.length} — ${falliti} ${t('common.failed')}` });
-        return { ok: false, changed: 0, total: translated.length, error: msg, byCause };
+        toast.error(msg);
+        return { ok: false, changed: 0, total: 0, error: msg };
       }
+      const { entries: translated, pakPath, message } = outcome.report!;
+      const cambiate = outcome.written;
+      const falliti = outcome.extracted - outcome.written;
       if (falliti > 0) {
         toast.warning(`${cambiate}/${translated.length} ${t('gameDetail.stringsTranslated')} — ${falliti} ${t('common.failed')}`);
       }
-
-      // 3. Crea _P.pak con traduzioni
-      const result = await invoke<{message?: string; pak_path?: string}>('auto_translate_unreal', {
-        gamePath: game.installPath,
-        translations: translated,
-        targetLanguage: lang,
-      });
 
       // 4. La patch non deve nascere e morire nella cartella del gioco
       //    (patch-lifecycle, 04/08/2026): sessione su disco per i re-apply e il
@@ -1451,8 +1382,8 @@ export default function GameDetailPage() {
       }
 
       await loadUeLocStatus();
-      toast.success(`✅ ${result?.message || `PAK creato con ${translated.filter(e => e.translated !== e.original).length} stringhe`}`);
-      return { ok: true, changed: cambiate, total: translated.length, pakPath: result?.pak_path, ...(falliti > 0 ? { byCause } : {}) };
+      toast.success(`✅ ${message || `PAK creato con ${cambiate} stringhe`}`);
+      return { ok: true, changed: cambiate, total: translated.length, pakPath, model: outcome.model, sample: outcome.sample, byCause: outcome.byCause };
 
     } catch (e: unknown) {
       clientLogger.error('[UE AI]', String(e));
@@ -3253,7 +3184,8 @@ export default function GameDetailPage() {
             { ...ueSteps[0], status: 'done', detail: rilevato },
             { ...ueSteps[1], status: 'done', detail: `${esito.changed}/${esito.total}` },
           ]);
-          const pakName = esito.pakPath?.split(/[\\/]/).pop() || '_P.pak';
+          recordRunCounts(esito.total, esito.changed, esito.model, esito);
+        const pakName = esito.pakPath?.split(/[\\/]/).pop() || '_P.pak';
           setAutoTranslateResult({
             successRate: esito.total ? Math.round((100 * esito.changed) / esito.total) : 0,
             duration: Math.round((Date.now() - t0) / 60000), // MINUTI, come negli altri percorsi hero
@@ -3464,10 +3396,10 @@ export default function GameDetailPage() {
           setAutoTranslateSteps([...rmSteps]);
           setAutoTranslateActive(true);
           try {
-            const r = await runRpgmakerTranslation({
+            // Il lavoro lo fa l'esecutore (AR-01); qui restano passi, tracker e messaggi.
+            const outcome = await rpgmakerExecutor.run({
               gamePath: installPath,
               targetLang: tgt,
-              sourceLang: 'en',
               backend: rpgBackendChoice,
               gameId: game.id || (game.appid ? String(game.appid) : undefined),
               onProgress: (p) => {
@@ -3483,24 +3415,35 @@ export default function GameDetailPage() {
                 else if (p.phase === 'done') rmStep(4, 'done');
               },
             });
-            rmStep(4, 'done', `${r.translated}/${r.total} stringhe · ${r.files} file${r.glossaryTerms ? ` · glossario ${r.glossaryTerms}` : ''}`);
+            if (outcome.kind === 'error') throw outcome.error;
+            if (outcome.kind === 'nothing') {
+              // Il percorso generico non aggiunge niente su un MV/MZ: si va al runtime.
+              rmStep(1, 'error', outcome.reason);
+              await rmTracker.fail(new Error(outcome.reason));
+              passToNextMethod('rpgmaker-json', outcome.reason);
+              void tryRuntimeFallback('failure', { injected: 0 });
+              return 'finished';
+            }
+            const r = outcome.report!;
+            recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
+            rmStep(4, r.failedFiles.length > 0 ? 'error' : 'done', `${r.applied}/${r.total} stringhe · ${r.files} file${r.glossaryTerms ? ` · glossario ${r.glossaryTerms}` : ''}`);
             setAutoTranslateResult({
-              successRate: r.total ? Math.round((100 * r.translated) / r.total) : 0,
+              successRate: r.total ? Math.round((100 * r.applied) / r.total) : 0,
               duration: Math.round((Date.now() - t0) / 60000), // MINUTI: il banner scrive "min" (il 03/08 mostrava 11731 "min" che erano secondi)
               deliverables: r.files,
-              errors: Math.max(0, r.total - r.translated),
+              errors: Math.max(0, r.total - r.applied),
               engine: `RPG Maker ${r.version.toUpperCase()}`,
               targetLang: tgt,
-              stringsTranslated: r.translated,
+              stringsTranslated: r.applied,
               stringsTotal: r.total,
               verification: {
-                checked: 1, verified: r.translated > 0 ? 1 : 0, missing: [],
-                verifiedNames: r.translated > 0 ? [`RPG Maker ${r.version.toUpperCase()}`] : [],
-                stringsWritten: r.translated, runtimeOnly: false,
+                checked: r.files + r.failedFiles.length, verified: r.files, missing: r.failedFiles,
+                verifiedNames: r.applied > 0 ? [`RPG Maker ${r.version.toUpperCase()}`] : [],
+                stringsWritten: r.applied, runtimeOnly: false,
               },
             });
-            await rmTracker.done(r.translated, r.total);
-            runToast.success(`RPG Maker ${r.version.toUpperCase()}: ${r.translated}/${r.total} stringhe applicate a ${r.files} file. Rilancia il gioco.`);
+            await rmTracker.done(r.applied, r.total);
+            runToast.success(`RPG Maker ${r.version.toUpperCase()}: ${r.applied}/${r.total} stringhe applicate a ${r.files} file. Rilancia il gioco.`);
           } catch (e) {
             rmStep(3, 'error', runErrorText(e));
             setAutoTranslateError(e instanceof PreflightError ? runErrorText(e) : `RPG Maker: ${String(e)} — Ollama è avviato?`);

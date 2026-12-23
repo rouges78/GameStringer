@@ -22,6 +22,10 @@ import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
 import { getTranslationBackend, type TranslationBackend } from '@/lib/translation-backend';
 import { clientLogger } from '@/lib/client-logger';
 import { runPreflight } from '@/lib/string-it/preflight';
+import { countMisses, type MissCause } from '@/lib/string-it/run-log';
+import { buildSample, type SamplePair } from '@/lib/string-it/sample';
+
+export const RPGMAKER_ERR_NO_STRINGS = 'Nessuna stringa traducibile trovata nei file MV/MZ.';
 
 export interface RpgmakerProgress {
   phase: 'detect' | 'extract' | 'glossary' | 'translate' | 'apply' | 'done';
@@ -55,7 +59,16 @@ export async function runRpgmakerTranslation(opts: {
   chunkSize?: number;
   backend?: TranslationBackend;
   onProgress?: (p: RpgmakerProgress) => void;
-}): Promise<{ translated: number; total: number; files: number; glossaryTerms: number; version: string }> {
+}): Promise<{
+  translated: number; total: number; files: number; glossaryTerms: number; version: string;
+  /** Righe entrate davvero in almeno un file: un file non scritto non conta. */
+  applied: number;
+  /** File con traduzioni pronte che non si è riusciti a scrivere. */
+  failedFiles: string[];
+  model: string;
+  byCause?: Partial<Record<MissCause, number>>;
+  sample?: SamplePair[];
+}> {
   const tgt = (opts.targetLang || 'it').toLowerCase();
   const src = (opts.sourceLang || 'en').toLowerCase();
   const model = opts.model || lsGet('gs_rpgmaker_model') || lsGet('gs_renpy_model') || 'gemma4:e4b';
@@ -87,7 +100,7 @@ export async function runRpgmakerTranslation(opts: {
   const rows = (ex.strings || []).filter(s => s.original && s.original.trim() && pathByName[s.file]);
   const originals = Array.from(new Set(rows.map(s => s.original)));
   const total = originals.length;
-  if (total === 0) throw new Error('Nessuna stringa traducibile trovata nei file MV/MZ.');
+  if (total === 0) throw new Error(RPGMAKER_ERR_NO_STRINGS);
 
   // -- Glossario (coerenza nomi/oggetti) --
   report({ phase: 'glossary', done: 0, total });
@@ -112,6 +125,7 @@ export async function runRpgmakerTranslation(opts: {
   const glossaryHint = backend === 'cloud' && glossary.length
     ? glossary.map((g) => `${g.source}=${g.target}`).join('; ').slice(0, 1500)
     : undefined;
+  let cloudProvider = '';
   // Un blocco, LOCALE (Ollama) o ONLINE (catena provider): la stessa funzione
   // per la prova a secco e per il giro intero.
   const translateSlice = async (slice: string[]): Promise<string[]> => {
@@ -129,6 +143,7 @@ export async function runRpgmakerTranslation(opts: {
           'Do not translate, remove, reorder or alter them.',
         ].join('\n'),
       }, CHUNK);
+      if (res.provider) cloudProvider = res.provider;
       return res.translations;
     }
     const res = await invoke<{ translated: string }[]>('offline_translate_batch_context', {
@@ -137,7 +152,13 @@ export async function runRpgmakerTranslation(opts: {
     return res.map(r => r.translated);
   };
   // Accetta solo se i codici \C[n]/%d combaciano; altrimenti lascia non tradotto (retry al resume).
-  const accept = (orig: string, out: string) => (out !== orig && codeKey(out) === codeKey(orig) ? out : null);
+  // Il motivo dello scarto resta per il referto della corsa.
+  const misses = new Map<string, MissCause>();
+  const accept = (orig: string, out: string) => {
+    if (out !== orig && codeKey(out) === codeKey(orig)) return out;
+    misses.set(orig, out === orig ? 'untranslated' : 'tags');
+    return null;
+  };
 
   // -- Prova a secco: 20 righe prima di tutto il resto (e prima di scrivere) --
   const prova = await runPreflight(
@@ -187,6 +208,9 @@ export async function runRpgmakerTranslation(opts: {
   for (const s of rows) (byFile[s.file] ||= new Set<string>()).add(s.original);
   const fileNames = Object.keys(byFile);
   let filesApplied = 0;
+  const inGame = new Set<string>();
+  const failedFiles: string[] = [];
+  let writeError: unknown;
   for (let fi = 0; fi < fileNames.length; fi++) {
     const name = fileNames[fi];
     const filePath = pathByName[name];
@@ -200,13 +224,26 @@ export async function runRpgmakerTranslation(opts: {
       await invoke('save_file_with_backup', { filePath, content: orig, createBackup: true });
       await invoke<number>('apply_rpgmaker_translations', { filePath, translations: map, outputPath: filePath });
       filesApplied++;
+      for (const o of Object.keys(map)) inGame.add(o);
     } catch (e) {
       // non bloccare l'intero job per un singolo file
-      console.warn('[rpgmaker-translate] apply fallito su', filePath, String(e));
+      failedFiles.push(name);
+      writeError ??= e;
+      clientLogger.warn(`[RPGMaker] scrittura fallita su ${filePath}:`, String(e));
     }
   }
 
+  // Tradotto ma non scritto da nessuna parte: è un errore, non un successo.
+  if (filesApplied === 0 && writeError !== undefined) throw writeError;
+
   const translated = originals.filter(o => byOriginal[o]).length;
+  const byCause = countMisses(originals.filter(o => !byOriginal[o]), misses);
   report({ phase: 'done', done: translated, total });
-  return { translated, total, files: filesApplied, glossaryTerms: glossary.length, version: ver };
+  return {
+    translated, total, files: filesApplied, glossaryTerms: glossary.length, version: ver,
+    applied: inGame.size, failedFiles,
+    model: backend === 'cloud' ? `cloud:${cloudProvider || 'sconosciuto'}` : `ollama:${model}`,
+    sample: buildSample([...inGame].map(o => ({ source: o, target: byOriginal[o] }))),
+    ...(byCause ? { byCause } : {}),
+  };
 }
