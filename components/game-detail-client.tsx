@@ -60,6 +60,7 @@ import { getTranslationBackend, getGlobalTranslationBackend, setTranslationBacke
 import { runRpgmakerTranslation } from '@/lib/rpgmaker-translate';
 import { startHeroTracking } from '@/lib/hero-job-tracking';
 import { withRunPresence, reportRunProgress } from '@/lib/run-presence';
+import { loadDescription, saveDescription } from '@/lib/description-cache';
 import {
   reportCompatStep, newCompatRunId, compatGameKey, setPendingBootCheck,
   classifyCompatError, maybeOfferCompatOptIn, type CompatGameRef,
@@ -2043,6 +2044,8 @@ export default function GameDetailPage() {
 
   // Traduce la descrizione nella lingua dell'utente
   const translateDescription = async (text: string) => {
+    const saved = loadDescription(text, language);
+    if (saved) { setTranslatedDescription(saved); return; }
     try {
       const result = await invoke<{ translated_text: string }>('translate_text_simple', {
         text,
@@ -2051,6 +2054,7 @@ export default function GameDetailPage() {
       // Ignora risposte di errore da MyMemory (limite raggiunto)
       if (result?.translated_text && !result.translated_text.includes('MYMEMORY WARNING')) {
         setTranslatedDescription(result.translated_text);
+        saveDescription(text, language, result.translated_text);
       }
     } catch (error: unknown) {
       clientLogger.warn('Traduzione descrizione non disponibile:', String(error));
@@ -4253,7 +4257,7 @@ export default function GameDetailPage() {
   const showEngine = engineLabel && engineLabel !== 'Unknown' && engineLabel !== 'Sconosciuto';
 
   return (
-    <div className="flex flex-col h-[calc(100vh-4rem)] bg-noir-950 overflow-hidden">
+    <div className="flex flex-col h-[calc(100vh-4rem)] bg-noir-950 overflow-y-auto custom-scrollbar">
 
       {/* ═══ IMMERSIVE HERO — fullwidth ═══ */}
       <div className="relative shrink-0 overflow-hidden" style={{ minHeight: 340 }}>
@@ -4316,7 +4320,7 @@ export default function GameDetailPage() {
         )}
 
         {/* Hero content overlay */}
-        <div className="relative z-10 flex items-end gap-6 px-6 pb-6 pt-16 max-w-[1400px] mx-auto">
+        <div className="relative z-10 flex items-start gap-6 px-6 pb-6 pt-16 max-w-[1400px] mx-auto">
           {/* Cover */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -4445,6 +4449,21 @@ export default function GameDetailPage() {
                 </div>
               );
             })()}
+
+            {/* Descrizione */}
+            {(translatedDescription || game.shortDescription || game.description) && (
+              <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="rounded-xl bg-white/[0.02] border border-white/[0.06] p-4">
+                <p className="text-[13px] text-noir-300/90 leading-relaxed line-clamp-3">{translatedDescription || game.shortDescription || game.detailedDescription || game.aboutGame || game.description}</p>
+                {game.description && !translatedDescription && language !== 'en' && (
+                  <button className="text-2xs text-rouge-400 hover:text-rouge-300 mt-1.5 flex items-center gap-1 font-semibold" onClick={() => translateDescription(game.description)}>
+                    <Languages className="h-3 w-3" /> {t('gameDetail.translateIn')}{language.toUpperCase()}
+                  </button>
+                )}
+              </motion.div>
+            )}
+
+            {/* HowLongToBeat Stats */}
+            <HltbStats gameName={game.title || game.name || ''} />
           </motion.div>
 
           {/* Action buttons (right side — desktop) */}
@@ -4703,7 +4722,7 @@ export default function GameDetailPage() {
       </div>
 
       {/* ═══ SCROLLABLE CONTENT ═══ */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar relative z-10">
+      <div className="shrink-0 relative z-10">
         <div className="max-w-[1400px] mx-auto px-6 py-5 space-y-5">
 
           {/* ═══ AUTO-TRANSLATE STEPPER PANEL ═══ */}
@@ -4726,18 +4745,6 @@ export default function GameDetailPage() {
               onCreatePatch={() => setShowGspackExport(true)}
               game={{ id: game.id || game.appid?.toString() || gameId, title: game.title, name: game.name, installPath: game.installPath, appid: game.appid }}
             />
-          )}
-
-          {/* Descrizione */}
-          {(translatedDescription || game.shortDescription || game.description) && (
-            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="rounded-xl bg-white/[0.02] border border-white/[0.06] p-4">
-              <p className="text-[13px] text-noir-300/90 leading-relaxed line-clamp-3">{translatedDescription || game.shortDescription || game.detailedDescription || game.aboutGame || game.description}</p>
-              {game.description && !translatedDescription && language !== 'en' && (
-                <button className="text-2xs text-rouge-400 hover:text-rouge-300 mt-1.5 flex items-center gap-1 font-semibold" onClick={() => translateDescription(game.description)}>
-                  <Languages className="h-3 w-3" /> {t('gameDetail.translateIn')}{language.toUpperCase()}
-                </button>
-              )}
-            </motion.div>
           )}
 
           {/* ═══ FMV GAME BANNER — rilevato automaticamente ═══ */}
@@ -4776,9 +4783,6 @@ export default function GameDetailPage() {
               </div>
             </motion.div>
           )}
-
-          {/* HowLongToBeat Stats */}
-          <HltbStats gameName={game.title || game.name || ''} />
 
           {/* ═══ SCREENSHOT GALLERY — horizontal scroll ═══ */}
           <ScreenshotGallery
