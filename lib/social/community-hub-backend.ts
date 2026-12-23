@@ -19,6 +19,8 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
  */
 
 import type { TranslationPack, CommunityAuthor, PackReview, PackSearchFilters, HubStats, PackFile } from './community-hub-service';
+import { checkRedistribution, REDISTRIBUTION_BLOCKED } from '@/lib/redistribution-guard';
+import type { GspackData } from '@/lib/gspack-manager';
 import { clientLogger } from '@/lib/client-logger';
 import { isTauri } from '@/lib/tauri-api';
 import { checkThrottle, markThrottledAction, HUB_THROTTLE_MS } from './hub-cache';
@@ -328,6 +330,20 @@ export async function publishPack(pack: Partial<TranslationPack>, files: File[])
   const supabase = await getSupabase();
   const user = await getCurrentUser();
   if (!user) throw new Error('Devi essere autenticato per pubblicare');
+
+  // Garanzia "solo traduzioni" (docs/ANTI_PIRACY.md). Sta qui perché ogni
+  // pubblicazione passa di qui: finché stava nel Patch Hub, quella da Progetti
+  // la saltava. 'warn' solo logga, decide la moderazione.
+  const verdict = checkRedistribution({
+    manifest: { translation: { totalStrings: pack.totalStrings || 0, translatedStrings: pack.translatedStrings || 0 } } as GspackData['manifest'],
+    files: await Promise.all(files.map(async f => ({
+      path: f.name, originalPath: '', content: await f.text(), format: '', stringCount: 0, translatedCount: 0,
+    }))),
+    glossary: [],
+    notes: '',
+  });
+  if (verdict.flagged) clientLogger.warn(`[CommunityHub] redistribuzione (${verdict.severity}): ${verdict.reasons.map(r => r.code).join(',')}`);
+  if (verdict.severity === 'block') throw new Error(REDISTRIBUTION_BLOCKED);
 
   // 1. Insert pack metadata
   const { data: packData, error: packError } = await supabase.from('translation_packs').insert({

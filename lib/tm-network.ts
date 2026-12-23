@@ -3,24 +3,12 @@
 /**
  * Translation Memory Network — Federated TM sharing via Supabase.
  *
- * When a user translates a game, high-quality translations (confidence > 0.8,
- * verified or high usage) are anonymized and contributed to a global pool.
- * The next user translating the same game gets pre-filled suggestions.
- *
- * Privacy-first:
- * - Only translation text is shared, no user data
- * - Opt-in only (user must explicitly enable sharing)
- * - Source text is hashed for lookup (original not stored on server)
- * - Game-scoped: entries are sharded by game + language pair
- *
- * Architecture:
- * - Local TM: lib/translation-memory.ts (existing, unchanged)
- * - Network TM: this file (new layer on top)
- * - Storage: Supabase `shared_tm` table
- * - Sync: pull on demand, push after translation completes
+ * Read-only: looks up translations already in the `shared_tm` pool, by hash of
+ * the source text. Opt-in. Nothing is contributed from here: the old push sent
+ * the game's original text in clear, which docs/ANTI_PIRACY.md rules out.
  */
 
-import { getSupabase, getCurrentUser } from '@/lib/social/community-hub-backend';
+import { getSupabase } from '@/lib/social/community-hub-backend';
 import { clientLogger } from './client-logger';
 
 // ── Types ──────────────────────────────────────────────────
@@ -58,17 +46,8 @@ export interface TMPullResult {
   fromCache: boolean;
 }
 
-export interface TMPushResult {
-  pushed: number;
-  merged: number;
-  skipped: number;
-}
-
 export interface TMNetworkConfig {
   enabled: boolean;
-  autoContribute: boolean;    // Auto-push after translation
-  minConfidence: number;      // Min confidence to contribute (default 0.8)
-  minUsageCount: number;      // Min local usage to contribute (default 2)
   pullOnTranslate: boolean;   // Auto-pull suggestions before translating
 }
 
@@ -78,9 +57,6 @@ const CONFIG_KEY = 'gs_tm_network_config';
 
 const DEFAULT_CONFIG: TMNetworkConfig = {
   enabled: false,             // Opt-in by default
-  autoContribute: true,
-  minConfidence: 0.8,
-  minUsageCount: 2,
   pullOnTranslate: true,
 };
 
@@ -187,98 +163,6 @@ export async function pullSharedTM(
   } catch (err: unknown) {
     clientLogger.error('TM Network pull error:', err);
     return { entries: [], gameName, languagePair: `${sourceLanguage}→${targetLanguage}`, fromCache: false };
-  }
-}
-
-// ── Push: Contribute local TM entries to the network ───────
-
-/**
- * Push high-quality local translations to the shared network.
- * Only entries meeting confidence + usage thresholds are contributed.
- * Entries are deduplicated server-side via source_hash UPSERT.
- */
-export async function pushToSharedTM(
-  entries: Array<{
-    sourceText: string;
-    targetText: string;
-    sourceLanguage: string;
-    targetLanguage: string;
-    confidence: number;
-    verified: boolean;
-    usageCount: number;
-    context?: string;
-    gameAppId?: number;
-    gameName?: string;
-  }>
-): Promise<TMPushResult> {
-  const config = getTMNetworkConfig();
-  if (!config.enabled || !config.autoContribute) {
-    return { pushed: 0, merged: 0, skipped: entries.length };
-  }
-
-  // Filter: only high-quality entries
-  const qualified = entries.filter(e =>
-    e.confidence >= config.minConfidence &&
-    e.usageCount >= config.minUsageCount &&
-    e.targetText.trim().length > 0 &&
-    e.sourceText.trim() !== e.targetText.trim() // Skip unchanged
-  );
-
-  if (qualified.length === 0) {
-    return { pushed: 0, merged: 0, skipped: entries.length };
-  }
-
-  try {
-    const supabase = await getSupabase();
-    const user = await getCurrentUser();
-
-    let pushed = 0;
-    let merged = 0;
-    const batchSize = 50;
-
-    for (let i = 0; i < qualified.length; i += batchSize) {
-      const batch = qualified.slice(i, i + batchSize);
-      const rows = batch.map(e => ({
-        source_hash: hashSourceText(e.sourceText, e.sourceLanguage, e.targetLanguage),
-        source_text: e.sourceText,
-        target_text: e.targetText,
-        source_language: e.sourceLanguage,
-        target_language: e.targetLanguage,
-        game_app_id: e.gameAppId,
-        game_name: e.gameName,
-        context: e.context,
-        confidence: e.confidence,
-        verified: e.verified,
-        contributor_id: user?.id || null,
-      }));
-
-      // UPSERT: if source_hash exists, merge (increment contributor_count, update if higher confidence)
-      const { data, error } = await supabase
-        .from('shared_tm')
-        .upsert(rows, {
-          onConflict: 'source_hash',
-          ignoreDuplicates: false,
-        })
-        .select('id');
-
-      if (error) {
-        clientLogger.warn(`TM Network push batch failed:`, error.message);
-        continue;
-      }
-
-      pushed += data?.length || 0;
-    }
-
-    // Increment contributor counts for merged entries
-    merged = qualified.length - pushed;
-
-    clientLogger.info(`TM Network: pushed ${pushed} new, ${merged} merged`, 'TM_NETWORK');
-
-    return { pushed, merged, skipped: entries.length - qualified.length };
-
-  } catch (err: unknown) {
-    clientLogger.error('TM Network push error:', err);
-    return { pushed: 0, merged: 0, skipped: entries.length };
   }
 }
 

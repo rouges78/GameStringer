@@ -1,5 +1,6 @@
 'use client';
 
+import { translationsOnly } from '@/lib/redistribution-guard';
 import { useState, useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Button } from '@/components/ui/button';
@@ -95,8 +96,7 @@ export function GspackExportDialog({
       } | null>('load_translation_strings', { gameId, targetLanguage: targetLang }).catch(() => null);
       if (annullato) return;
       if (disk?.entries?.length) {
-        const map: Record<string, string> = {};
-        for (const e of disk.entries) map[e.key] = e.target;
+        const map = translationsOnly(disk.entries);
         setLoadedFiles([{
           path: `strings_${targetLang}.json`,
           content: JSON.stringify(map, null, 2),

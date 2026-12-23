@@ -145,6 +145,19 @@ export function checkRedistribution(
   };
 }
 
+/**
+ * Chiave → traduzione, senza testo del gioco: una riga rimasta uguale
+ * all'originale È testo originale, quindi esce vuota (e conta come non tradotta).
+ */
+export function translationsOnly(entries: Array<{ key: string; source: string; target: string }>): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const e of entries) map[e.key] = norm(e.target) === norm(e.source) ? '' : e.target;
+  return map;
+}
+
+/** Sentinella tradotta dalla UI (patchHubPage.publishRedistributionBlocked). */
+export const REDISTRIBUTION_BLOCKED = 'community-hub:redistribution-blocked';
+
 /** Riassunto leggibile del verdetto per messaggi UI/log. */
 export function describeRedistribution(v: RedistributionVerdict): string {
   if (v.severity === 'ok') return 'Nessun segnale di redistribuzione di testo originale.';

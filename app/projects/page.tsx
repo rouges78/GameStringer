@@ -44,6 +44,7 @@ import { useTranslation } from '@/lib/i18n';
 import { langFlagSrc } from '@/lib/translation/target-languages';
 import { qualityScoringService, type TranslationProject } from '@/lib/quality/quality-scoring';
 import { projectService } from '@/lib/services/translation-projects';
+import { REDISTRIBUTION_BLOCKED, translationsOnly } from '@/lib/redistribution-guard';
 import { loadTranslatedFiles, deleteTranslatedFiles } from '@/lib/services/translated-files-store';
 import { importGspack, createGspack, saveGspackToFile } from '@/lib/gspack-manager';
 import { installGspackAsProject } from '@/lib/services/gspack-install';
@@ -701,8 +702,7 @@ export default function ProjectsPage() {
     if (disk?.entries?.length) {
       // Mappa key→target: è il formato che countStrings() del gspack conta
       // onestamente (stringhe totali = chiavi, tradotte = non vuote).
-      const map: Record<string, string> = {};
-      for (const e of disk.entries) map[e.key] = e.target;
+      const map = translationsOnly(disk.entries);
       return [{
         path: `strings_${p.targetLanguage}.json`,
         content: JSON.stringify(map, null, 2),
@@ -712,15 +712,8 @@ export default function ProjectsPage() {
     const stored = await loadTranslatedFiles(p.gameId, p.targetLanguage);
     if (stored?.length) return stored.map(f => ({ path: f.path, content: f.content }));
 
-    if (p.source === 'quality') {
-      const content = qualityScoringService.exportProject(p.id.replace(/^qs:/, '')) || '';
-      if (content) {
-        return [{
-          path: `${p.gameName.replace(/[^\w-]/g, '_')}_${p.targetLanguage}.gsproj.json`,
-          content,
-        }];
-      }
-    }
+    // I progetti «qualità» contengono anche i testi originali: si esportano in
+    // locale (handleExport), non si pubblicano.
     return [];
   };
 
@@ -865,6 +858,8 @@ export default function ProjectsPage() {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg.includes('autenticato')) {
         toast.error(t('projectsPage.publishNeedLogin'), { id: tid });
+      } else if (msg === REDISTRIBUTION_BLOCKED) {
+        toast.error(t('patchHubPage.publishRedistributionBlocked'), { id: tid });
       } else {
         clientLogger.error(`[Projects] publish failed:`, msg);
         toast.error(t('projectsPage.publishError'), { id: tid, description: msg });
