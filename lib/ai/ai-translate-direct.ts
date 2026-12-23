@@ -1,3 +1,4 @@
+import { menuTermTranslations } from '@/lib/translation/menu-terms';
 import { AgenticTranslator } from './agentic-translator';
 import { maybeReflect, type ReflectionMode } from './reflection-translator';
 import { type BatchHarvestResult, type HarvestInput } from '@/lib/context-harvester';
@@ -2021,6 +2022,28 @@ export function hasAvailableProviders(targetLang?: string): { available: boolean
 export async function translateWithFallback(
   opts: TranslateOptions,
   preferWebApis: boolean = false
+): Promise<TranslateResult> {
+  // Voci di menu note: la traduzione è già decisa, al modello vanno solo le altre.
+  const menuTerms = menuTermTranslations(opts.texts, opts.sourceLanguage, opts.targetLanguage, opts.glossaryHint);
+  if (menuTerms.size > 0) {
+    const rest = opts.texts.map((_, i) => i).filter(i => !menuTerms.has(i));
+    const translations = opts.texts.map((t, i) => menuTerms.get(i) ?? t);
+    if (rest.length === 0) return { translations, provider: 'menu-terms', success: true };
+    const res = await translateRemaining({ ...opts, texts: rest.map(i => opts.texts[i]) }, preferWebApis);
+    rest.forEach((at, i) => { translations[at] = res.translations[i] ?? opts.texts[at]; });
+    return {
+      ...res,
+      translations,
+      ...(res.rejectedIndexes ? { rejectedIndexes: res.rejectedIndexes.map(i => rest[i]) } : {}),
+      ...(res.unansweredIndexes ? { unansweredIndexes: res.unansweredIndexes.map(i => rest[i]) } : {}),
+    };
+  }
+  return translateRemaining(opts, preferWebApis);
+}
+
+async function translateRemaining(
+  opts: TranslateOptions,
+  preferWebApis: boolean
 ): Promise<TranslateResult> {
   opts = withStoredCustomPrompt(opts);
 
