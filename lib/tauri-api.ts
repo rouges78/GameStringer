@@ -82,6 +82,9 @@ export const invoke = async <T = unknown>(cmd: string, args?: Record<string, unk
       // Errori di ricerca "non trovato" sono normali, non loggare
     } else if (cmd === 'check_for_updates' && (errorMessage.includes('timeout') || errorMessage.includes('connection'))) {
       // Errori di rete per check aggiornamenti sono normali, non loggare
+    } else if (cmd === 'translate_text_simple' && errorMessage.includes('429')) {
+      // Google frena le richieste: il chiamante ripiega, non è un guasto.
+      clientLogger.warn(`🔎 ${cmd}: Google Translate chiede di aspettare (429).`);
     } else if (errorMessage.includes('Rate limit')) {
       // Rate limit Steam è normale, non loggare
     } else if (cmd === 'fetch_game_languages' && (errorMessage.includes('403') || errorMessage.includes('429'))) {

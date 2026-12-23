@@ -60,7 +60,7 @@ import { getTranslationBackend, getGlobalTranslationBackend, setTranslationBacke
 import { runRpgmakerTranslation } from '@/lib/rpgmaker-translate';
 import { startHeroTracking } from '@/lib/hero-job-tracking';
 import { withRunPresence, reportRunProgress } from '@/lib/run-presence';
-import { loadDescription, saveDescription } from '@/lib/description-cache';
+import { loadDescription, saveDescription, pauseDescriptions, descriptionsPaused } from '@/lib/description-cache';
 import {
   reportCompatStep, newCompatRunId, compatGameKey, setPendingBootCheck,
   classifyCompatError, maybeOfferCompatOptIn, type CompatGameRef,
@@ -2043,9 +2043,11 @@ export default function GameDetailPage() {
   };
 
   // Traduce la descrizione nella lingua dell'utente
-  const translateDescription = async (text: string) => {
+  // `asked`: l'ha chiesta l'utente col pulsante, quindi si prova anche durante la pausa.
+  const translateDescription = async (text: string, asked = false) => {
     const saved = loadDescription(text, language);
     if (saved) { setTranslatedDescription(saved); return; }
+    if (!asked && descriptionsPaused()) return;
     try {
       const result = await invoke<{ translated_text: string }>('translate_text_simple', {
         text,
@@ -2057,6 +2059,7 @@ export default function GameDetailPage() {
         saveDescription(text, language, result.translated_text);
       }
     } catch (error: unknown) {
+      pauseDescriptions();
       clientLogger.warn('Traduzione descrizione non disponibile:', String(error));
       // Fallback: mostra originale
     }
@@ -4455,7 +4458,7 @@ export default function GameDetailPage() {
               <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="rounded-xl bg-white/[0.02] border border-white/[0.06] p-4">
                 <p className="text-[13px] text-noir-300/90 leading-relaxed line-clamp-3">{translatedDescription || game.shortDescription || game.detailedDescription || game.aboutGame || game.description}</p>
                 {game.description && !translatedDescription && language !== 'en' && (
-                  <button className="text-2xs text-rouge-400 hover:text-rouge-300 mt-1.5 flex items-center gap-1 font-semibold" onClick={() => translateDescription(game.description)}>
+                  <button className="text-2xs text-rouge-400 hover:text-rouge-300 mt-1.5 flex items-center gap-1 font-semibold" onClick={() => translateDescription(game.description, true)}>
                     <Languages className="h-3 w-3" /> {t('gameDetail.translateIn')}{language.toUpperCase()}
                   </button>
                 )}

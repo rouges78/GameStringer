@@ -8,6 +8,12 @@ function key(text: string, lang: string): string {
   return `gs_desc_${lang}_${text.length}_${h.toString(36)}`;
 }
 
+/** Dopo un rifiuto si aspetta: richiedere subito allunga solo il blocco. */
+const PAUSE_MS = 10 * 60 * 1000;
+let failedAt = 0;
+export const pauseDescriptions = (now = Date.now()) => { failedAt = now; };
+export const descriptionsPaused = (now = Date.now()) => now - failedAt < PAUSE_MS;
+
 export function loadDescription(text: string, lang: string): string | null {
   try { return localStorage.getItem(key(text, lang)); } catch { return null; }
 }
