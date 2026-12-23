@@ -5,41 +5,16 @@ import { motion } from 'framer-motion';
 import { Zap, Loader2, CheckCircle, AlertTriangle, Edit3, Play, Package, ScanText, MinusCircle } from 'lucide-react';
 import { useTranslation } from '@/lib/i18n';
 import { toast } from 'sonner';
-import { effectVerdict, type EffectVerification } from '@/lib/translation/effect-verdict';
+import { effectVerdict } from '@/lib/translation/effect-verdict';
+import type { RunOutcome, RunStep } from '@/lib/string-it/run-state';
 import { addTranslationCount, shouldAskForSupport, markSupportAsked } from '@/lib/donation-gate';
 import { DonationDialog } from '@/components/donation-dialog';
 import { isLaunchCancelled } from '@/lib/tauri-api';
 
-interface AutoTranslateStep {
-  label: string;
-  status: 'pending' | 'running' | 'done' | 'error' | 'skipped';
-  detail?: string;
-}
-
-interface AutoTranslateResult {
-  successRate: number;
-  duration: number;
-  deliverables: number;
-  errors: number;
-  engine: string;
-  targetLang: string;
-  stringsTranslated: number;
-  stringsTotal: number;
-  /**
-   * Verifica dell'effetto: il gioco è stato cambiato davvero? La prova è
-   * `stringsWritten`, il contatore del patcher; l'esistenza dei file da sola
-   * non basta (correzione 29/07/2026 — vedi game-detail-client).
-   *
-   * Il tipo è quello condiviso: tenerne una copia locale voleva dire due
-   * definizioni della stessa cosa, libere di divergere in silenzio.
-   */
-  verification?: EffectVerification;
-}
-
 interface AutoTranslateStepperProps {
-  steps: AutoTranslateStep[];
+  steps: RunStep[];
   error: string | null;
-  result: AutoTranslateResult | null;
+  result: RunOutcome | null;
   currentFlagLabel: string;
   onClose: () => void;
   onClearResult: () => void;
@@ -103,7 +78,7 @@ export function AutoTranslateStepper({
    * conterebbe due volte, oppure mai più. */
   const [supportOpen, setSupportOpen] = useState(false);
   const [supportStrings, setSupportStrings] = useState(0);
-  const contatoRef = useRef<AutoTranslateResult | null>(null);
+  const contatoRef = useRef<RunOutcome | null>(null);
 
   useEffect(() => {
     if (!result || contatoRef.current === result) return;

@@ -2,6 +2,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { useStringItRun } from '@/hooks/use-string-it-run';
 
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { invoke } from '@/lib/tauri-api';
@@ -453,42 +454,7 @@ export default function GameDetailPage() {
   }, [showLangPicker]);
 
   // Auto-Translate one-click flow
-  const [autoTranslateActive, setAutoTranslateActive] = useState(false);
-  // "busy" = una traduzione è in corso (feedback pulsante + guard anti-doppio-click su TUTTI i motori).
-  // "active" = mostra il pannello stepper (Ren'Py + path generico). Separati per non mostrare pannelli vuoti.
-  const [autoTranslateBusy, setAutoTranslateBusy] = useState(false);
-  const [autoTranslateProgress, setAutoTranslateProgress] = useState<string>('');
-  const [_autoTranslateStep, setAutoTranslateStep] = useState(0);
-  const [autoTranslateSteps, setAutoTranslateSteps] = useState<{label: string, status: 'pending' | 'running' | 'done' | 'error' | 'skipped', detail?: string}[]>([]);
-  const [autoTranslateError, setAutoTranslateError] = useState<string | null>(null);
-  const [autoTranslateResult, setAutoTranslateResult] = useState<{
-    successRate: number;
-    duration: number;
-    deliverables: number;
-    errors: number;
-    engine: string;
-    targetLang: string;
-    stringsTranslated: number;
-    stringsTotal: number;
-    /**
-     * Verifica dell'EFFETTO (post-translation-truth): il gioco è stato
-     * cambiato davvero? La prova è il contatore del patcher (`stringsWritten`),
-     * non l'esistenza dei file — vedi la correzione del 29/07/2026 nel punto
-     * in cui questo oggetto viene costruito. Il verde si dichiara solo se
-     * verified > 0; altrimenti il wizard mostra un avviso.
-     */
-    verification?: {
-      checked: number;      // deliverable che pretendono di aver cambiato il gioco
-      verified: number;     // quanti reggono alla controprova
-      missing: string[];    // percorsi dichiarati ma assenti
-      verifiedNames: string[]; // nomi confermati (da mostrare all'utente)
-      stringsWritten: number;  // stringhe realmente scritte nei file del gioco
-      stringsTotal?: number;   // stringhe trovate, quando il percorso le misura
-      runtimeOnly: boolean;    // traduzione a runtime (BepInEx): niente da scrivere
-    };
-    /** Stringhe non scritte, per causa, quando il percorso le conta (UI-01). */
-    byCause?: RunCounts['byCause'];
-  } | null>(null);
+  const [stringItRun, runUi] = useStringItRun();
 
   // Pre-computed translation strategy (populated on page load)
   const [translationStrategy, setTranslationStrategy] = useState<{
@@ -2069,7 +2035,7 @@ export default function GameDetailPage() {
         // non bloccante: il flusso prosegue
       }
     } catch { /* fail-open: la whitelist non deve mai rompere la traduzione */ }
-    if (autoTranslateRunningRef.current || autoTranslateActive) return;
+    if (autoTranslateRunningRef.current || stringItRun.active) return;
 
     // Il gioco risulta già nella lingua di destinazione: lo si dice PRIMA di
     // partire e sceglie l'utente (su Fobia, il 16/11/2026, il giro partiva
@@ -2231,10 +2197,7 @@ export default function GameDetailPage() {
       const step = runtimeStepFor(report, injected);
       if (!step) return;
       const label = t('stringItPlan.methods.runtime-hook');
-      setAutoTranslateSteps(prev => [
-        ...prev.filter(s => s.label !== label),
-        { label, status: step.status, detail: t(step.detailKey) },
-      ]);
+      runUi.appendStep({ label, status: step.status, detail: t(step.detailKey) });
     };
 
     if (plan.action === 'unavailable' || plan.action === 'await-launch') {
@@ -2298,7 +2261,7 @@ export default function GameDetailPage() {
   };
 
   // I numeri della corsa vanno nel referto, che li mostra contro la soglia del
-  // 95% (UI-01). Quasi tutti i rami chiudono con setAutoTranslateResult;
+  // 95% (UI-01). Quasi tutti i rami chiudono con runUi.result;
   // Danganronpa, Hendrix, Godot e i metodi statici Unity e Unreal (tabella
   // delle lingue) no, e chiamano recordRunCounts da sé.
   const recordRunCounts = (extracted: number, written: number, model?: string, extra?: Pick<RunCounts, 'unchanged' | 'byCause'> & { sample?: SamplePair[] }) => {
@@ -2314,11 +2277,11 @@ export default function GameDetailPage() {
     });
   };
   useEffect(() => {
-    const r = autoTranslateResult;
+    const r = stringItRun.result;
     if (!r || r.verification?.runtimeOnly) return;
     recordRunCounts(r.verification?.stringsTotal ?? r.stringsTotal, r.verification?.stringsWritten ?? r.stringsTranslated, undefined, r.byCause ? { byCause: r.byCause } : undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoTranslateResult, gameId]);
+  }, [stringItRun.result, gameId]);
 
   // AR-01, regola scelta da Davide il 19/12/2026: un metodo che non ha niente
   // da scrivere, o che la sonda del piano ha escluso, passa al metodo
@@ -2333,7 +2296,7 @@ export default function GameDetailPage() {
     });
     return 'next';
   };
-  useEffect(() => { reportRunProgress(autoTranslateProgress); }, [autoTranslateProgress]);
+  useEffect(() => { reportRunProgress(stringItRun.progress); }, [stringItRun.progress]);
   const startAutoTranslate = async () => {
     if (!game?.installPath) {
       runToast.error(t('common.percorsoDiInstallazioneNonDisponibile'));
@@ -2341,7 +2304,7 @@ export default function GameDetailPage() {
     }
     // Guard anti-doppio-click + feedback pulsante valido per OGNI motore (anche i rami
     // con return anticipato). La chiusura è una sola, in fondo al ciclo dei metodi.
-    if (autoTranslateBusy || autoTranslateRunningRef.current) return;
+    if (stringItRun.busy || autoTranslateRunningRef.current) return;
     const installPath: string = game.installPath;
     autoTranslateRunningRef.current = true;
     autoTranslateStartedAtRef.current = Date.now();
@@ -2350,8 +2313,7 @@ export default function GameDetailPage() {
       setLastRun(fresh);
       if (gameId) saveRunResult(gameId, fresh);
     }
-    setAutoTranslateBusy(true);
-    setAutoTranslateProgress('');
+    runUi.start();
 
     // Il piano arriva qualche secondo dopo l'apertura della pagina (su Unity
     // legge tutto data.unity3d). Premuto prima, il pulsante sceglierebbe il
@@ -2518,8 +2480,7 @@ export default function GameDetailPage() {
         { label: "✨ Traduzione AI", status: 'pending' as const },
         { label: "🩹 Generazione file tl/", status: 'pending' as const },
       ];
-      const rpStep = (idx: number, status: 'running' | 'done' | 'error', detail?: string) =>
-        setAutoTranslateSteps(prev => prev.map((s, i) => i === idx ? { ...s, status, detail } : i < idx ? { ...s, status: 'done' } : s));
+      const rpStep = runUi.step;
       // Tracking trasversale: guardia + progress globale + tray + Progetti
       const rpTracker = startHeroTracking(progress, {
         engineId: 'renpy', engineLabel: "Ren'Py", gamePath: installPath,
@@ -2537,10 +2498,7 @@ export default function GameDetailPage() {
         runToast.info(t('heroJob.alreadyRunning'));
         return 'finished';
       }
-      setAutoTranslateError(null);
-      setAutoTranslateResult(null);
-      setAutoTranslateSteps([...rpSteps]);
-      setAutoTranslateActive(true);
+      runUi.open([...rpSteps]);
       try {
         // Il lavoro lo fa l'esecutore (AR-01); qui restano passi, tracker e messaggi.
         const outcome = await renpyExecutor.run({
@@ -2557,7 +2515,7 @@ export default function GameDetailPage() {
             else if (p.phase === 'translate') {
               rpStep(1, 'done');
               rpStep(2, 'running', `${p.done}/${p.total}`);
-              setAutoTranslateProgress(p.total ? `${p.done}/${p.total}` : '');
+              runUi.progress(p.total ? `${p.done}/${p.total}` : '');
               rpTracker.onProgress(p.done, p.total);
             } else if (p.phase === 'generate') { rpStep(2, 'done'); rpStep(3, 'running'); }
             else if (p.phase === 'done') rpStep(3, 'done');
@@ -2583,7 +2541,7 @@ export default function GameDetailPage() {
         // giusta invece di dividere per il numero più grande a portata.
         const attempted = r.attempted ?? r.total;
         const accepted = r.accepted ?? r.translated;
-        setAutoTranslateResult({
+        runUi.result({
           successRate: attempted ? Math.round((100 * accepted) / attempted) : 0,
           duration: Math.round((Date.now() - t0) / 60000), // MINUTI: il banner scrive "min" (il 03/08 mostrava 11731 "min" che erano secondi)
           deliverables: 1,
@@ -2625,7 +2583,7 @@ export default function GameDetailPage() {
         // Il suggerimento deve seguire il backend scelto: dire "Ollama è
         // avviato?" a chi sta usando il cloud manda a cercare nel posto
         // sbagliato (e viceversa).
-        setAutoTranslateError(
+        runUi.error(
           `Ren'Py: ${String(e)} — ${renpyBackend === 'cloud'
             ? 'chiave API e credito sono a posto nelle Impostazioni?'
             : 'Ollama è avviato?'}`
@@ -2656,8 +2614,7 @@ export default function GameDetailPage() {
         { label: `✨ ${visBackend === 'cloud' ? t('heroJob.stepTranslateCloud') : t('heroJob.stepTranslateOllama')}`, status: 'pending' as const },
         { label: `🩹 ${t('heroJob.stepApplyPatch')}`, status: 'pending' as const },
       ];
-      const vStep = (idx: number, status: 'running' | 'done' | 'error', detail?: string) =>
-        setAutoTranslateSteps(prev => prev.map((s, i) => i === idx ? { ...s, status, detail } : i < idx ? { ...s, status: 'done' } : s));
+      const vStep = runUi.step;
       // ⭐ Tracking trasversale, come ogni altro motore hero. Fino al
       // 24/08/2026 questo ramo si apriva l'operazione di progresso a mano,
       // con guardia e badge tray propri — era l'unico `progress.startOperation`
@@ -2688,10 +2645,7 @@ export default function GameDetailPage() {
         runToast.info(t('heroJob.alreadyRunning'));
         return 'finished';
       }
-      setAutoTranslateError(null);
-      setAutoTranslateResult(null);
-      setAutoTranslateSteps([...vSteps]);
-      setAutoTranslateActive(true);
+      runUi.open([...vSteps]);
       try {
         // Il lavoro lo fa l'esecutore (AR-01); qui restano tracker e messaggi.
         const outcome = await visionaireExecutor({
@@ -2712,7 +2666,7 @@ export default function GameDetailPage() {
             else if (p.phase === 'translate') {
               vStep(1, 'done');
               vStep(2, 'running', `${p.done}/${p.total}`);
-              setAutoTranslateProgress(p.total ? `${p.done}/${p.total}` : '');
+              runUi.progress(p.total ? `${p.done}/${p.total}` : '');
               visTracker.onProgress(p.done, p.total);
             } else if (p.phase === 'apply') { visTracker.setStage('patch'); vStep(2, 'done'); vStep(3, 'running'); }
             else if (p.phase === 'done') vStep(3, 'done');
@@ -2742,7 +2696,7 @@ export default function GameDetailPage() {
           return 'finished';
         }
         vStep(3, 'done', `${r.translated}/${r.total} stringhe`);
-        setAutoTranslateResult({
+        runUi.result({
           successRate: r.total ? Math.round((100 * r.translated) / r.total) : 0,
           duration: Math.round((Date.now() - t0) / 60000), // MINUTI: il banner scrive "min" (il 03/08 mostrava 11731 "min" che erano secondi)
           deliverables: 1,
@@ -2765,7 +2719,7 @@ export default function GameDetailPage() {
         const _detail = runErrorText(e) || '';
         const _full = `${t('heroJob.visError').replace('{hint}', hint)}${_detail ? ' — ' + _detail : ''}`;
         clientLogger.error('[Visionaire] traduzione fallita:', e);
-        setAutoTranslateError(_full);
+        runUi.error(_full);
         await visTracker.fail(new Error(_full));
         runToast.error(t('heroJob.visError').replace('{hint}', hint), { description: runErrorText(e) });
       }
@@ -2788,8 +2742,7 @@ export default function GameDetailPage() {
         { label: `✨ ${tyBackend === 'cloud' ? t('heroJob.stepTranslateCloud') : t('heroJob.stepTranslateOllama')}`, status: 'pending' as const },
         { label: `🩹 ${t('heroJob.tyranoStepApply')}`, status: 'pending' as const },
       ];
-      const tyStep = (idx: number, status: 'running' | 'done' | 'error', detail?: string) =>
-        setAutoTranslateSteps(prev => prev.map((s, i) => i === idx ? { ...s, status, detail } : i < idx ? { ...s, status: 'done' } : s));
+      const tyStep = runUi.step;
       // Tracking trasversale: guardia + progress globale + tray + Progetti
       const tyTracker = startHeroTracking(progress, {
         engineId: 'tyranoscript', engineLabel: 'TyranoScript', gamePath: installPath,
@@ -2802,10 +2755,7 @@ export default function GameDetailPage() {
         runToast.info(t('heroJob.alreadyRunning'));
         return 'finished';
       }
-      setAutoTranslateError(null);
-      setAutoTranslateResult(null);
-      setAutoTranslateSteps([...tySteps]);
-      setAutoTranslateActive(true);
+      runUi.open([...tySteps]);
       // Import fuori dal try: le costanti d'errore servono anche nel catch.
       const tyMod = await import('@/lib/tyrano-translate');
       const { TYRANO_ERR_NO_ASAR, TYRANO_ERR_NO_STRINGS } = tyMod;
@@ -2821,7 +2771,7 @@ export default function GameDetailPage() {
             else if (p.phase === 'translate') {
               tyStep(1, 'done');
               tyStep(2, 'running', `${p.done}/${p.total}`);
-              setAutoTranslateProgress(p.total ? `${p.done}/${p.total}` : '');
+              runUi.progress(p.total ? `${p.done}/${p.total}` : '');
               tyTracker.onProgress(p.done, p.total);
             } else if (p.phase === 'apply') { tyStep(2, 'done'); tyStep(3, 'running'); }
             else if (p.phase === 'done') tyStep(3, 'done');
@@ -2836,7 +2786,7 @@ export default function GameDetailPage() {
         }
         const r = outcome.report!;
         tyStep(3, 'done', `${r.applied}/${r.total}`);
-        setAutoTranslateResult({
+        runUi.result({
           successRate: r.total ? Math.round((100 * r.translated) / r.total) : 0,
           duration: Math.round((Date.now() - t0) / 60000), // MINUTI: il banner scrive "min" (il 03/08 mostrava 11731 "min" che erano secondi)
           deliverables: 1,
@@ -2868,7 +2818,7 @@ export default function GameDetailPage() {
             : t('heroJob.tyranoError').replace('{hint}', tyBackend === 'cloud' ? t('heroJob.hintApiKey') : t('heroJob.hintOllama'));
         tyStep(msg.includes(TYRANO_ERR_NO_ASAR) || msg.includes(TYRANO_ERR_NO_STRINGS) ? 1 : 2, 'error', friendly);
         clientLogger.error(`[Tyrano] traduzione fallita:`, e);
-        setAutoTranslateError(friendly);
+        runUi.error(friendly);
         await tyTracker.fail(new Error(friendly));
         runToast.error(friendly, { description: msg.startsWith('TYRANO_') ? undefined : msg });
       }
@@ -2883,9 +2833,7 @@ export default function GameDetailPage() {
     const unityTarget = (targetLang || language || 'it').toLowerCase();
     /** Prima di ogni metodo Unity: true se il gioco ha già la lingua e non c'è niente da fare. */
     const unityHasLanguage = (): boolean => {
-      setAutoTranslateError(null);
-      setAutoTranslateResult(null);
-      setAutoTranslateActive(true);
+      runUi.open();
       const tgt = unityTarget;
       // Il gioco ha già quella lingua, nelle sue tabelle o a detta dello
       // store: non c'è nulla da tradurre, e scendere a XUnity installerebbe
@@ -2896,7 +2844,7 @@ export default function GameDetailPage() {
       if (translationPlanRef.current?.unity_loc_languages.includes(tgt.split('-')[0])
         || storeLanguages(game).some(l => (getCountryCode(l) ?? '').toUpperCase() === tgtCc)) {
         const msg = t('stringItPlan.alreadyHasLanguage').replace('{lang}', currentFlag?.label ?? tgt.toUpperCase());
-        setAutoTranslateSteps([{ label: `📦 ${t('stringItPlan.unityStaticStep')}`, status: 'done', detail: msg }]);
+        runUi.steps([{ label: `📦 ${t('stringItPlan.unityStaticStep')}`, status: 'done', detail: msg }]);
         runToast.info(msg, { duration: 20000 });
         return true;
       }
@@ -2909,7 +2857,7 @@ export default function GameDetailPage() {
     const runUnityTables = async (): Promise<StepResult> => {
       const tgt = unityTarget;
       const stepLabel = `📦 ${t('stringItPlan.unityStaticStep')}`;
-      setAutoTranslateSteps([{ label: stepLabel, status: 'running' }]);
+      runUi.steps([{ label: stepLabel, status: 'running' }]);
       const outcome = await unityStaticExecutor.run({
         gamePath: installPath,
         targetLang: tgt,
@@ -2918,7 +2866,7 @@ export default function GameDetailPage() {
           const res = await translateWithFallbackBatched(
             { texts, targetLanguage: tgt, sourceLanguage: source, gameId: game.id || game.appid?.toString() || gameId },
             20,
-            (done, total) => setAutoTranslateSteps([{
+            (done, total) => runUi.steps([{
               label: stepLabel, status: 'running',
               detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(done)).replace('{total}', String(total)),
             }]),
@@ -2927,7 +2875,7 @@ export default function GameDetailPage() {
         },
         onProgress: p => {
           if (p.phase === 'writing') {
-            setAutoTranslateSteps([{ label: stepLabel, status: 'running', detail: t('stringItPlan.unityStaticWriting') }]);
+            runUi.steps([{ label: stepLabel, status: 'running', detail: t('stringItPlan.unityStaticWriting') }]);
           }
         },
       });
@@ -2937,7 +2885,7 @@ export default function GameDetailPage() {
           .replace('{strings}', String(outcome.report.strings_replaced))
           .replace('{files}', String(outcome.report.files_changed.length))
           .replace('{skipped}', String(outcome.report.entries_skipped));
-        setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: `${done} ${detail}` }]);
+        runUi.steps([{ label: stepLabel, status: 'done', detail: `${done} ${detail}` }]);
         runToast.success(done, { description: detail, duration: 20000 });
         recordDisplayHint({ kind: 'select-language', language: outcome.report.select_language });
         recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
@@ -2948,8 +2896,8 @@ export default function GameDetailPage() {
       // installa XUnity sopra file toccati a metà.
       if (outcome.kind === 'error') {
         const why = outcomeReason(outcome).slice(0, 180);
-        setAutoTranslateSteps([{ label: stepLabel, status: 'error', detail: why }]);
-        setAutoTranslateError(why);
+        runUi.steps([{ label: stepLabel, status: 'error', detail: why }]);
+        runUi.error(why);
         runToast.error(t('stringItPlan.unityStaticStep'), { description: why });
         return 'finished';
       }
@@ -2976,7 +2924,7 @@ export default function GameDetailPage() {
       const xuPath = installPath;
       const runXUnityAiStep = async () => {
         const stepLabel = `🧠 ${t('stringItPlan.xunityAiStep')}`;
-        setAutoTranslateSteps([{ label: stepLabel, status: 'running' }]);
+        runUi.steps([{ label: stepLabel, status: 'running' }]);
         // Il lavoro lo fa l'esecutore (AR-01); qui restano passi e messaggi.
         const result = await xunityExecutor({
           lang: xuLang,
@@ -2997,7 +2945,7 @@ export default function GameDetailPage() {
           gamePath: xuPath,
           targetLang: tgt,
           backend: 'cloud',
-          onProgress: (p) => setAutoTranslateSteps([{
+          onProgress: (p) => runUi.steps([{
             label: stepLabel, status: 'running',
             detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(p.done)).replace('{total}', String(p.total)),
           }]),
@@ -3009,18 +2957,18 @@ export default function GameDetailPage() {
             ? `${done} ${t('stringItPlan.xunityAiFailedPart').replace('{failed}', String(outcome.failed))}`
             : done;
           const detail = outcome.stopped ? `${failedPart} ${t('stringItPlan.xunityAiStopped')}` : failedPart;
-          setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail }]);
+          runUi.steps([{ label: stepLabel, status: 'done', detail }]);
           runToast.success(done, { description: detail === done ? undefined : detail, duration: 20000 });
           recordRunCounts(result.extracted, result.written, result.model, result);
           void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), detail);
         } else if (result.kind === 'nothing') {
           const msg = t('stringItPlan.xunityAiNoCaptures');
-          setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: msg }]);
+          runUi.steps([{ label: stepLabel, status: 'done', detail: msg }]);
           runToast.info(msg, { duration: 20000 });
         } else {
           const msg = t('stringItPlan.xunityAiFailed').replace('{reason}', outcomeReason(result).slice(0, 160));
-          setAutoTranslateSteps([{ label: stepLabel, status: 'error', detail: msg }]);
-          setAutoTranslateError(msg);
+          runUi.steps([{ label: stepLabel, status: 'error', detail: msg }]);
+          runUi.error(msg);
           runToast.error(msg);
         }
       };
@@ -3031,19 +2979,19 @@ export default function GameDetailPage() {
       // Anti-cheat: XUnity inietta un loader nel gioco, quindi non si installa.
       if (findMethod(translationPlanRef.current, 'unity-xunity')?.blocked_by) {
         const blockedMsg = t('stringItPlan.injectionBlocked').replace('{name}', translationPlanRef.current?.anti_cheat ?? '');
-        setAutoTranslateSteps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'error', detail: blockedMsg }]);
-        setAutoTranslateError(blockedMsg);
+        runUi.steps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'error', detail: blockedMsg }]);
+        runUi.error(blockedMsg);
         return 'finished';
       }
-      setAutoTranslateSteps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'running' }]);
+      runUi.steps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'running' }]);
       const ok = await handleInstallUnityPatch();
       if (ok) {
-        setAutoTranslateSteps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'done', detail: `${t('heroJob.unityRouteDone')} ${t('stringItPlan.xunityAiNext')}` }]);
+        runUi.steps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'done', detail: `${t('heroJob.unityRouteDone')} ${t('stringItPlan.xunityAiNext')}` }]);
         runToast.success(t('heroJob.unityRouteDone'));
         await runXUnityAiStep();
       } else {
-        setAutoTranslateSteps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'error', detail: t('heroJob.unityRouteFail') }]);
-        setAutoTranslateError(t('heroJob.unityRouteFail'));
+        runUi.steps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'error', detail: t('heroJob.unityRouteFail') }]);
+        runUi.error(t('heroJob.unityRouteFail'));
       }
       return 'finished';
     };
@@ -3058,8 +3006,8 @@ export default function GameDetailPage() {
     ];
     /** Il gioco non espone testi: il pannello lo spiega e il toast offre l'OCR. */
     const showUnrealNoText = () => {
-      setAutoTranslateSteps([{ ...ueSteps[0], status: 'error', detail: t('heroJob.unrealNoLocres') }]);
-      setAutoTranslateError(t('heroJob.unrealNoLocresShort'));
+      runUi.steps([{ ...ueSteps[0], status: 'error', detail: t('heroJob.unrealNoLocres') }]);
+      runUi.error(t('heroJob.unrealNoLocresShort'));
       runToast.error(t('heroJob.unrealNoLocresShort'), {
         action: linkAction(t('heroJob.tryLiveOcr'), ocrTranslatorHref(
           game.title || game.name || '',
@@ -3074,12 +3022,10 @@ export default function GameDetailPage() {
     // la traduzione nella colonna inglese, in un _P; se il gioco non ne
     // ha, il metodo lo dice e si prosegue come prima.
     const runUnrealTable = async (): Promise<StepResult> => {
-      setAutoTranslateError(null);
-      setAutoTranslateResult(null);
-      setAutoTranslateActive(true);
+      runUi.open();
       const tgt = targetLang || language || 'it';
       const stepLabel = `🌐 ${t('stringItPlan.ueLangTableStep')}`;
-      setAutoTranslateSteps([{ label: stepLabel, status: 'running' }]);
+      runUi.steps([{ label: stepLabel, status: 'running' }]);
       const outcome = await unrealLanguageTableExecutor.run({
         gamePath: installPath,
         targetLang: tgt,
@@ -3088,7 +3034,7 @@ export default function GameDetailPage() {
           const res = await translateWithFallbackBatched(
             { texts, targetLanguage: tgt, sourceLanguage: source, gameId: game.id || game.appid?.toString() || gameId },
             20,
-            (done, total) => setAutoTranslateSteps([{
+            (done, total) => runUi.steps([{
               label: stepLabel, status: 'running',
               detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(done)).replace('{total}', String(total)),
             }]),
@@ -3097,7 +3043,7 @@ export default function GameDetailPage() {
         },
         onProgress: p => {
           if (p.phase === 'writing') {
-            setAutoTranslateSteps([{ label: stepLabel, status: 'running', detail: t('stringItPlan.ueLangTableWriting') }]);
+            runUi.steps([{ label: stepLabel, status: 'running', detail: t('stringItPlan.ueLangTableWriting') }]);
           }
         },
       });
@@ -3106,7 +3052,7 @@ export default function GameDetailPage() {
         const detail = t('stringItPlan.ueLangTableDetail')
           .replace('{strings}', String(outcome.report.strings_replaced))
           .replace('{tables}', String(outcome.report.tables_changed));
-        setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: `${done} ${detail}` }]);
+        runUi.steps([{ label: stepLabel, status: 'done', detail: `${done} ${detail}` }]);
         runToast.success(done, { description: detail, duration: 20000 });
         recordDisplayHint({ kind: 'select-language', language: outcome.report.select_language });
         recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
@@ -3117,8 +3063,8 @@ export default function GameDetailPage() {
       // ferma (AR-01); il ripristino lo offre il pannello.
       if (outcome.kind === 'error') {
         const why = outcomeReason(outcome).slice(0, 180);
-        setAutoTranslateSteps([{ label: stepLabel, status: 'error', detail: why }]);
-        setAutoTranslateError(why);
+        runUi.steps([{ label: stepLabel, status: 'error', detail: why }]);
+        runUi.error(why);
         runToast.error(t('stringItPlan.ueLangTableStep'), { description: why });
         return 'finished';
       }
@@ -3130,10 +3076,7 @@ export default function GameDetailPage() {
 
     const runUnrealLocres = async (): Promise<StepResult> => {
       const t0 = Date.now();
-      setAutoTranslateError(null);
-      setAutoTranslateResult(null);
-      setAutoTranslateActive(true);
-      setAutoTranslateSteps([...ueSteps]);
+      runUi.open([...ueSteps]);
       const st = await invoke<{ has_locres?: boolean; locres_count?: number }>(
         'get_unreal_localization_status', { gamePath: installPath }
       ).catch(() => null);
@@ -3170,7 +3113,7 @@ export default function GameDetailPage() {
 
       if (quanti > 0) {
         const rilevato = dove === '.locres' ? `${quanti} .locres` : dove;
-        setAutoTranslateSteps([
+        runUi.steps([
           { ...ueSteps[0], status: 'done', detail: rilevato },
           { ...ueSteps[1], status: 'running' },
         ]);
@@ -3180,13 +3123,13 @@ export default function GameDetailPage() {
         // pannello Unreal (in quel caso la funzione usciva subito).
         const esito = await upgradeUEWithAI();
         if (esito.ok) {
-          setAutoTranslateSteps([
+          runUi.steps([
             { ...ueSteps[0], status: 'done', detail: rilevato },
             { ...ueSteps[1], status: 'done', detail: `${esito.changed}/${esito.total}` },
           ]);
           recordRunCounts(esito.total, esito.changed, esito.model, esito);
         const pakName = esito.pakPath?.split(/[\\/]/).pop() || '_P.pak';
-          setAutoTranslateResult({
+          runUi.result({
             successRate: esito.total ? Math.round((100 * esito.changed) / esito.total) : 0,
             duration: Math.round((Date.now() - t0) / 60000), // MINUTI, come negli altri percorsi hero
             deliverables: 1,
@@ -3207,11 +3150,11 @@ export default function GameDetailPage() {
         } else {
           // Il motivo va solo nel banner: lo stesso testo anche nel
           // dettaglio del passo sarebbe la ripetizione tolta il 18/08.
-          setAutoTranslateSteps([
+          runUi.steps([
             { ...ueSteps[0], status: 'done', detail: rilevato },
             { ...ueSteps[1], status: 'error' },
           ]);
-          setAutoTranslateError(esito.error || t('gameDetail.errNoTranslationEffect'));
+          runUi.error(esito.error || t('gameDetail.errNoTranslationEffect'));
         }
       } else if (serveChiaveAes || chiaveAesSbagliata) {
         // Porta chiusa a chiave, non stanza vuota. Il pannello mostra il
@@ -3222,7 +3165,7 @@ export default function GameDetailPage() {
         // Qui il runtime NON si prova: prima va data la chiave. Se il
         // piano lo prevede, il riepilogo lo dice invece di tacerlo (su
         // Fobia, il 16/11/2026, il passo 2 del piano spariva e basta).
-        setAutoTranslateSteps([
+        runUi.steps([
           { ...ueSteps[0], status: 'error', detail: t('heroJob.pakEncryptedDetail') },
           ...(findMethod(translationPlanRef.current, 'runtime-hook') ? [{
             label: t('stringItPlan.methods.runtime-hook'),
@@ -3230,7 +3173,7 @@ export default function GameDetailPage() {
             detail: t('stringItPlan.runtimeSkippedNeedsKey'),
           }] : []),
         ]);
-        setAutoTranslateError(chiaveAesSbagliata ? 'PAK_ENCRYPTED_WRONG_AES_KEY' : 'PAK_ENCRYPTED_NEEDS_AES_KEY');
+        runUi.error(chiaveAesSbagliata ? 'PAK_ENCRYPTED_WRONG_AES_KEY' : 'PAK_ENCRYPTED_NEEDS_AES_KEY');
       } else {
         // Il gioco non espone testi estraibili (misurato: succede sui giochi
         // UE che tengono tutto in .uasset compressi). Il messaggio resta
@@ -3295,9 +3238,9 @@ export default function GameDetailPage() {
         }
       }
       const godotUrl = `/godot-translator?gamePath=${encodeURIComponent(installPath)}&gameName=${encodeURIComponent(game.title || game.name || '')}`;
-      setAutoTranslateActive(true);
-      setAutoTranslateError(t('heroJob.godotRouteMsg'));
-      setAutoTranslateSteps([{ label: t('gameDetail.godotDetected'), status: 'error', detail: t('heroJob.godotRouteMsg') }]);
+      runUi.open();
+      runUi.error(t('heroJob.godotRouteMsg'));
+      runUi.steps([{ label: t('gameDetail.godotDetected'), status: 'error', detail: t('heroJob.godotRouteMsg') }]);
       runToast(t('heroJob.godotRouteToast'), {
         description: t('gameDetail.godotBridgeDesc'),
         action: { label: t('gameDetail.openGodotTranslator'), onClick: () => router.push(godotUrl) },
@@ -3317,10 +3260,9 @@ export default function GameDetailPage() {
       if (route) {
         const routeUrl = `${route.href}?gamePath=${encodeURIComponent(installPath)}&gameName=${encodeURIComponent(game.title || game.name || '')}`;
         const nomi = (s: string) => s.replace('{engine}', route.engine).replace('{tool}', route.tool);
-        setAutoTranslateActive(true);
-        setAutoTranslateResult(null);
-        setAutoTranslateError(nomi(t('heroJob.pageRouteMsg')));
-        setAutoTranslateSteps([{ label: nomi(t('heroJob.pageRouteDetected')), status: 'error' }]);
+        runUi.open();
+        runUi.error(nomi(t('heroJob.pageRouteMsg')));
+        runUi.steps([{ label: nomi(t('heroJob.pageRouteDetected')), status: 'error' }]);
         runToast(nomi(t('heroJob.pageRouteToast')), {
           action: { label: nomi(t('heroJob.pageRouteOpen')), onClick: () => router.push(routeUrl) },
         });
@@ -3355,9 +3297,9 @@ export default function GameDetailPage() {
             tgt: targetLang || language || 'it',
             autostart: '1',
           });
-          setAutoTranslateActive(true);
-          setAutoTranslateError("RPG Maker classico (RPG_RT 2000/2003): questo motore non espone stringhe estraibili dai file, quindi la traduzione automatica file-based non è supportata. Per questi giochi usa la traduzione live OCR (cattura a schermo).");
-          setAutoTranslateSteps([{ label: 'RPG Maker classico rilevato', status: 'error', detail: 'Traduzione file-based non disponibile — usa OCR live' }]);
+          runUi.open();
+          runUi.error("RPG Maker classico (RPG_RT 2000/2003): questo motore non espone stringhe estraibili dai file, quindi la traduzione automatica file-based non è supportata. Per questi giochi usa la traduzione live OCR (cattura a schermo).");
+          runUi.steps([{ label: 'RPG Maker classico rilevato', status: 'error', detail: 'Traduzione file-based non disponibile — usa OCR live' }]);
           runToast('RPG Maker classico: usa la traduzione live OCR', {
             description: 'Niente stringhe estraibili dai file per questo motore.',
             action: { label: 'Apri OCR', onClick: () => router.push(`/ocr-translator?${params.toString()}`) },
@@ -3377,8 +3319,7 @@ export default function GameDetailPage() {
             { label: '✨ Traduzione AI', status: 'pending' as const },
             { label: '💾 Backup + applica ai file', status: 'pending' as const },
           ];
-          const rmStep = (idx: number, status: 'running' | 'done' | 'error', detail?: string) =>
-            setAutoTranslateSteps(prev => prev.map((s, i) => i === idx ? { ...s, status, detail } : i < idx ? { ...s, status: 'done' } : s));
+          const rmStep = runUi.step;
           // Tracking trasversale: guardia + progress globale + tray + Progetti
           const rmTracker = startHeroTracking(progress, {
             engineId: 'rpgmaker', engineLabel: 'RPG Maker', gamePath: installPath,
@@ -3391,10 +3332,7 @@ export default function GameDetailPage() {
             runToast.info(t('heroJob.alreadyRunning'));
             return 'finished';
           }
-          setAutoTranslateError(null);
-          setAutoTranslateResult(null);
-          setAutoTranslateSteps([...rmSteps]);
-          setAutoTranslateActive(true);
+          runUi.open([...rmSteps]);
           try {
             // Il lavoro lo fa l'esecutore (AR-01); qui restano passi, tracker e messaggi.
             const outcome = await rpgmakerExecutor.run({
@@ -3409,7 +3347,7 @@ export default function GameDetailPage() {
                 else if (p.phase === 'translate') {
                   rmStep(2, 'done');
                   rmStep(3, 'running', `${p.done}/${p.total}`);
-                  setAutoTranslateProgress(p.total ? `${p.done}/${p.total}` : '');
+                  runUi.progress(p.total ? `${p.done}/${p.total}` : '');
                   rmTracker.onProgress(p.done, p.total);
                 } else if (p.phase === 'apply') { rmStep(3, 'done'); rmStep(4, 'running', `${p.done}/${p.total} file`); }
                 else if (p.phase === 'done') rmStep(4, 'done');
@@ -3427,7 +3365,7 @@ export default function GameDetailPage() {
             const r = outcome.report!;
             recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
             rmStep(4, r.failedFiles.length > 0 ? 'error' : 'done', `${r.applied}/${r.total} stringhe · ${r.files} file${r.glossaryTerms ? ` · glossario ${r.glossaryTerms}` : ''}`);
-            setAutoTranslateResult({
+            runUi.result({
               successRate: r.total ? Math.round((100 * r.applied) / r.total) : 0,
               duration: Math.round((Date.now() - t0) / 60000), // MINUTI: il banner scrive "min" (il 03/08 mostrava 11731 "min" che erano secondi)
               deliverables: r.files,
@@ -3446,7 +3384,7 @@ export default function GameDetailPage() {
             runToast.success(`RPG Maker ${r.version.toUpperCase()}: ${r.applied}/${r.total} stringhe applicate a ${r.files} file. Rilancia il gioco.`);
           } catch (e) {
             rmStep(3, 'error', runErrorText(e));
-            setAutoTranslateError(e instanceof PreflightError ? runErrorText(e) : `RPG Maker: ${String(e)} — Ollama è avviato?`);
+            runUi.error(e instanceof PreflightError ? runErrorText(e) : `RPG Maker: ${String(e)} — Ollama è avviato?`);
             await rmTracker.fail(e);
             runToast.error(t('gameDetail.errRpgMaker'), { description: runErrorText(e) });
           }
@@ -3457,12 +3395,6 @@ export default function GameDetailPage() {
     };
 
     const runGenericWorkflow = async (): Promise<StepResult> => {
-      setAutoTranslateActive(true);
-      setAutoTranslateError(null);
-      // Un risultato di una run precedente non deve comparire nel wizard di questa.
-      setAutoTranslateResult(null);
-      setAutoTranslateStep(0);
-
       // Use the new complete workflow system
       // Solo passi che fanno davvero qualcosa. Fino all'01/10/2026 fra l'analisi e
       // l'esecuzione c'erano cinque passi finti (setTimeout + numeri della stima,
@@ -3473,7 +3405,7 @@ export default function GameDetailPage() {
         { label: '🚀 Esecuzione traduzione completa', status: 'pending' as const },
         { label: '✅ Test e validazione finale', status: 'pending' as const },
       ];
-      setAutoTranslateSteps([...workflowSteps]);
+      runUi.open([...workflowSteps]);
 
       // ── Telemetria di compatibilità (opt-in, fail-open) ──
       // Un run_id per l'intero fast path; lo stage avanza con il flusso e viene
@@ -3483,12 +3415,7 @@ export default function GameDetailPage() {
       let compatStage: 'scan' | 'detect' | 'extract' | 'translate' | 'patch' = 'scan';
       const compatLang = targetLang || language || 'it';
 
-      const updateStep = (idx: number, status: 'running' | 'done' | 'error', detail?: string) => {
-        setAutoTranslateStep(idx);
-        // Un passo fallito resta rosso: prima l'avvio del passo successivo lo
-        // ridipingeva di verde («nessuna stringa è entrata nel gioco» → ✓).
-        setAutoTranslateSteps(prev => prev.map((s, i) => i === idx ? { ...s, status, detail } : i < idx && s.status !== 'error' ? { ...s, status: 'done' } : s));
-      };
+      const updateStep = runUi.step;
 
       let unlistenWorkflow: (() => void) | null = null;
 
@@ -3663,7 +3590,7 @@ export default function GameDetailPage() {
             errorCategory: workflowFailed ? 'patch_write' : 'no_strings',
           });
           updateStep(2, 'error', 'Nessuna stringa estraibile da questo gioco');
-          setAutoTranslateError(
+          runUi.error(
             `Il motore "${predictionResult?.engine || game.engine || 'sconosciuto'}" non è ancora supportato per la traduzione automatica sui file, oppure non sono state trovate stringhe estraibili. Opzioni: prova l'OCR overlay (per giochi che mostrano testo a runtime) o la traduzione manuale dal patcher dedicato.`
           );
           runToast.error(t('gameDetail.errUnsupported'));
@@ -3775,7 +3702,7 @@ export default function GameDetailPage() {
         }
 
         // Save result for completion wizard
-        setAutoTranslateResult({
+        runUi.result({
           // `success` qui è in scala 0-1 (dal success_rate Rust), ma il campo
           // successRate del wizard viaggia in PERCENTO come negli altri 4
           // percorsi: convertiamo QUI, alla frontiera — non nel componente.
@@ -3812,7 +3739,7 @@ export default function GameDetailPage() {
           targetLang: compatLang, errorCategory: classifyCompatError(error),
         });
         void reportCrash({ error, area: 'pipeline', engine: game.engine, gameKey: compatGame.key });
-        setAutoTranslateError(String(error) || 'Errore durante l\'esecuzione del workflow');
+        runUi.error(String(error) || 'Errore durante l\'esecuzione del workflow');
         runToast.error(t('common.erroreDuranteLaTraduzioneAutomatica'));
         // Cleanup workflow listener on error too
         if (unlistenWorkflow) unlistenWorkflow();
@@ -3849,11 +3776,10 @@ export default function GameDetailPage() {
     } catch (e: unknown) {
       // Un metodo gestisce da sé i propri errori: qui arriva solo l'imprevisto.
       clientLogger.error('[StringIt] corsa interrotta:', e);
-      setAutoTranslateError(runErrorText(e));
+      runUi.error(runErrorText(e));
       runToast.error(t('common.erroreDuranteLaTraduzioneAutomatica'), { description: runErrorText(e).slice(0, 180) });
     } finally {
-      setAutoTranslateBusy(false);
-      setAutoTranslateProgress('');
+      runUi.end();
       autoTranslateRunningRef.current = false;
     }
     if (exhausted) void tryRuntimeFallback('failure', { injected: 0 }, 'engine-unsupported');
@@ -4342,9 +4268,9 @@ export default function GameDetailPage() {
           )}
           <button className={`flex-1 h-9 flex items-center justify-center gap-1.5 rounded-l-lg bg-gradient-to-r from-rouge-600 to-rouge-500 text-white font-bold text-2xs uppercase tracking-wider shadow-lg shadow-rouge-500/30${highlightStringIt ? ' first-game-pulse ring-2 ring-rouge-300/70' : ''}`}
             onClick={() => { setHighlightStringIt(false); handleStringIt(); }}
-            disabled={autoTranslateBusy}
+            disabled={stringItRun.busy}
           >
-            {autoTranslateBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" fill="currentColor" />} {autoTranslateBusy ? (autoTranslateProgress || '...') : 'String it!'}
+            {stringItRun.busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" fill="currentColor" />} {stringItRun.busy ? (stringItRun.progress || '...') : 'String it!'}
           </button>
           <button className="h-9 px-2 flex items-center gap-0.5 rounded-r-lg bg-rouge-600/90 text-white text-xs font-bold"
             onClick={() => setShowLangPicker(!showLangPicker)}
@@ -4376,22 +4302,22 @@ export default function GameDetailPage() {
         <div className="space-y-6">
 
           {/* ═══ AUTO-TRANSLATE STEPPER PANEL ═══ */}
-          {autoTranslateActive && (
+          {stringItRun.active && (
             <AutoTranslateStepper
-              steps={autoTranslateSteps}
+              steps={stringItRun.steps}
               error={(() => {
                 // Se in questa corsa nessun provider AI ha tradotto, il motivo va
                 // accanto all'errore: senza, «operazione fallita» non dice nulla.
                 // I codici PAK_* sono chiavi che lo stepper riconosce: non si toccano.
                 const aiFailure = getChainFailureSince(autoTranslateStartedAtRef.current);
-                return autoTranslateError && aiFailure && !autoTranslateError.startsWith('PAK_')
-                  ? `${autoTranslateError} — ${aiFailure}`
-                  : autoTranslateError;
+                return stringItRun.error && aiFailure && !stringItRun.error.startsWith('PAK_')
+                  ? `${stringItRun.error} — ${aiFailure}`
+                  : stringItRun.error;
               })()}
-              result={autoTranslateResult}
+              result={stringItRun.result}
               currentFlagLabel={currentFlag.label}
-              onClose={() => setAutoTranslateActive(false)}
-              onClearResult={() => setAutoTranslateResult(null)}
+              onClose={runUi.close}
+              onClearResult={() => runUi.result(null)}
               onCreatePatch={() => setShowGspackExport(true)}
               game={{ id: game.id || game.appid?.toString() || gameId, title: game.title, name: game.name, installPath: game.installPath, appid: game.appid }}
             />
@@ -4665,10 +4591,10 @@ export default function GameDetailPage() {
             {/* ── Bottone STRING IT! (HERO — azione principale) ── */}
             <button ref={stringItBtnRef} className={`glass-red h-12 flex-1 flex items-center justify-center gap-2 rounded-l-lg text-white font-extrabold text-xs uppercase tracking-widest transition-colors border-r-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rouge-300 disabled:opacity-70${highlightStringIt ? ' first-game-pulse ring-2 ring-rouge-300/70' : ''}`}
               onClick={() => { setHighlightStringIt(false); handleStringIt(); }}
-              disabled={autoTranslateBusy}
+              disabled={stringItRun.busy}
               title={t('common.avviaLaTraduzioneCompletaDelGioco')}
             >
-              {autoTranslateBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" fill="currentColor" />} {autoTranslateBusy ? (autoTranslateProgress ? t('gameDetail.translatingProgress').replace('{progress}', autoTranslateProgress) : t('gameDetails.translating')) : t('common.stringIt')}
+              {stringItRun.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" fill="currentColor" />} {stringItRun.busy ? (stringItRun.progress ? t('gameDetail.translatingProgress').replace('{progress}', stringItRun.progress) : t('gameDetails.translating')) : t('common.stringIt')}
             </button>
             {/* ── Bandierina lingua target ── */}
             <div className="relative" ref={langPickerRef}>
@@ -4735,42 +4661,42 @@ export default function GameDetailPage() {
           <ChainPresetPicker
             value={chainPreset}
             onChange={changeChainPreset}
-            disabled={autoTranslateBusy}
+            disabled={stringItRun.busy}
             stringhe={translationStrategy?.stringCount}
           />
           {isDanganronpa && (
             <BackendPicker
               value={dr1Backend}
               onChange={changeDr1Backend}
-              disabled={autoTranslateBusy}
+              disabled={stringItRun.busy}
             />
           )}
           {translationStrategy?.method === 'visionaire' && (
             <BackendPicker
               value={visBackendChoice}
               onChange={changeVisBackend}
-              disabled={autoTranslateBusy}
+              disabled={stringItRun.busy}
             />
           )}
           {translationStrategy?.method === 'tyranoscript' && (
             <BackendPicker
               value={tyBackendChoice}
               onChange={changeTyBackend}
-              disabled={autoTranslateBusy}
+              disabled={stringItRun.busy}
             />
           )}
           {translationStrategy?.method === 'hendrix' && (
             <BackendPicker
               value={hxBackendChoice}
               onChange={changeHxBackend}
-              disabled={autoTranslateBusy}
+              disabled={stringItRun.busy}
             />
           )}
           {translationStrategy?.method === 'rpgmaker' && (
             <BackendPicker
               value={rpgBackendChoice}
               onChange={changeRpgBackend}
-              disabled={autoTranslateBusy}
+              disabled={stringItRun.busy}
             />
           )}
           {translationStrategy?.method === 'renpy' && (
@@ -4778,7 +4704,7 @@ export default function GameDetailPage() {
               <BackendPicker
                 value={renpyBackend}
                 onChange={changeRenpyBackend}
-                disabled={autoTranslateBusy}
+                disabled={stringItRun.busy}
               />
               <label
                 className="mt-1 flex items-center gap-1.5 text-micro font-bold uppercase tracking-wider text-noir-500 hover:text-noir-300 transition-colors cursor-pointer"
@@ -4788,7 +4714,7 @@ export default function GameDetailPage() {
                   type="checkbox"
                   className="h-3 w-3 accent-rouge-500"
                   checked={renpyTestBatch}
-                  disabled={autoTranslateBusy}
+                  disabled={stringItRun.busy}
                   onChange={(e) => setRenpyTestBatch(e.target.checked)}
                 />
                 {t('translationBackend.testBatch').replace('{n}', String(RENPY_TEST_BATCH_SIZE))}
@@ -4817,7 +4743,7 @@ export default function GameDetailPage() {
             lastRun={lastRun}
             gamePath={game.installPath}
             gameKey={gameId}
-            busy={autoTranslateBusy}
+            busy={stringItRun.busy}
             onEntry={(entry) => setLastRun(prev => {
               const next = appendEntry(prev ?? { startedAt: Date.now(), entries: [] }, entry);
               if (gameId) saveRunResult(gameId, next);
