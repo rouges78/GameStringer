@@ -37,7 +37,7 @@ import { clientLogger } from '@/lib/client-logger';
 import { translateWithFallback, translateWithFallbackBatched, getChainFailureSince } from '@/lib/ai/ai-translate-direct';
 import { unityStaticExecutor, unrealLanguageTableExecutor } from '@/lib/string-it/executors/static-tables';
 import { outcomeReason } from '@/lib/string-it/executors/types';
-import { ENGINE_PAGE_ROUTES, engineMatches } from '@/lib/string-it/route';
+import { pageRouteFor, engineMatches } from '@/lib/string-it/route';
 import type { DisplayHint } from '@/lib/string-it/display-hint';
 import type { SamplePair } from '@/lib/string-it/sample';
 import { appendEntry, linkAction, loadLatestRunResult, loadRunResult, recordingToast, saveRunResult, summarizePlan, type RunCounts, type RunResult } from '@/lib/string-it/run-log';
@@ -59,6 +59,7 @@ import { getChainPreset, setChainPreset, type ChainPreset } from '@/lib/translat
 import { getTranslationBackend, getGlobalTranslationBackend, setTranslationBackend, migrateLegacyBackendChoice, BACKEND_ENGINES, type BackendEngine, type TranslationBackend } from '@/lib/translation-backend';
 import { runRpgmakerTranslation } from '@/lib/rpgmaker-translate';
 import { startHeroTracking } from '@/lib/hero-job-tracking';
+import { methodsToTry, runMethodLoop, type StepResult } from '@/lib/string-it/method-loop';
 import { withRunPresence, reportRunProgress } from '@/lib/run-presence';
 import { loadDescription, saveDescription, pauseDescriptions, descriptionsPaused } from '@/lib/description-cache';
 import {
@@ -2393,25 +2394,14 @@ export default function GameDetailPage() {
   // successivo del piano (l'aggancio a runtime, e da lì l'OCR). Un errore vero
   // invece ferma la corsa: niente runtime sopra una scrittura andata male, e il
   // pannello della corsa offre il ripristino.
-  const passToNextMethod = (id: MethodId, why: string, toastId?: string | number) => {
+  const passToNextMethod = (id: MethodId, why: string, toastId?: string | number): StepResult => {
     clientLogger.info(`[StringIt] ${id}: niente da scrivere (${why}), si passa al metodo successivo`);
     runToast.info(t('stringItPlan.nothingNext').replace('{method}', t(`stringItPlan.methods.${id}`)), {
       description: why.slice(0, 180),
       ...(toastId !== undefined ? { id: toastId } : {}),
     });
-    setAutoTranslateBusy(false);
-    setAutoTranslateProgress('');
-    autoTranslateRunningRef.current = false;
-    void tryRuntimeFallback('failure', { injected: 0 }, 'engine-unsupported');
+    return 'next';
   };
-  /** Il piano ha escluso il metodo: si passa al successivo senza provarlo. */
-  const skippedByPlan = (id: MethodId): boolean => {
-    const reason = findMethod(translationPlanRef.current, id)?.skip_reason;
-    if (!reason) return false;
-    passToNextMethod(id, t(skipReasonKey(reason)));
-    return true;
-  };
-
   useEffect(() => { reportRunProgress(autoTranslateProgress); }, [autoTranslateProgress]);
   const startAutoTranslate = async () => {
     if (!game?.installPath) {
@@ -2419,8 +2409,9 @@ export default function GameDetailPage() {
       return;
     }
     // Guard anti-doppio-click + feedback pulsante valido per OGNI motore (anche i rami
-    // con return anticipato: Hendrix/Ren'Py/RPG). Reset garantito nei rispettivi finally.
+    // con return anticipato). La chiusura è una sola, in fondo al ciclo dei metodi.
     if (autoTranslateBusy || autoTranslateRunningRef.current) return;
+    const installPath: string = game.installPath;
     autoTranslateRunningRef.current = true;
     autoTranslateStartedAtRef.current = Date.now();
     {
@@ -2470,1016 +2461,929 @@ export default function GameDetailPage() {
     // ── Danganronpa DR1 (Spike Chunsoft, WAD AGAR) ──
     // Regola: UN pulsante. estrai (contratto rebuild) → traduci offline con
     // checkpoint → rebuild WAD in Rust con verifica interna. Stop dal widget.
-    {
-      const engD = currentEngine().toLowerCase();
-      if (engineMatches(engD, 'danganronpa')) {
-        const tgt = (targetLang || language || 'it').toLowerCase();
-        // catturata come const: il narrowing del guard non entra nelle closure
-        const gPath: string = game.installPath;
-        const dTracker = startHeroTracking(progress, {
-          engineId: 'danganronpa', engineLabel: 'Danganronpa', gamePath: gPath,
-          gameId: game.id || game.appid?.toString() || gameId, gameName: game.name || game.title,
-          gameImage: game.headerImage || game.coverUrl, sourceLang: 'en', targetLang: tgt,
-          opTitle: t('heroJob.jobTitle').replace('{name}', game.name || game.title || 'Danganronpa'),
-          opDesc: t('heroJob.jobDescBg').replace('{engine}', 'Danganronpa'),
-          canCancel: true,
-          onCancel: () => requestDanganronpaStop(gPath),
-        });
-        if (!dTracker) {
-          runToast.info(t('heroJob.alreadyRunning'));
-          setAutoTranslateBusy(false); autoTranslateRunningRef.current = false;
-          return;
-        }
-        const toastId = runToast.loading(t('gameDetail.dr1Extracting'));
-        try {
-          // Il lavoro lo fa l'esecutore (AR-01); qui restano tracker e messaggi.
-          const outcome = await danganronpaExecutor.run({
-            gamePath: gPath,
-            targetLang: tgt,
-            // passata SEMPRE esplicita: così il pulsante e il codice non
-            // possono divergere (è il bug che su Ren'Py mandò una run notturna
-            // sul locale mentre credevamo di usare il cloud)
-            backend: dr1Backend,
-            gameId: String(game?.appid ?? game?.name ?? ''),
-            onProgress: (p) => {
-              if (p.phase === 'translate') {
-                runToast.loading(
-                  t('gameDetail.dr1Translating').replace('{done}', String(p.done)).replace('{total}', String(p.total)),
-                  { id: toastId }
-                );
-                dTracker.onProgress(p.done, p.total);
-              } else if (p.phase === 'rebuild') {
-                runToast.loading(t('gameDetail.dr1Rebuilding'), { id: toastId });
-              }
-            },
-          });
-          if (outcome.kind === 'error') throw outcome.error;
-          if (outcome.kind === 'nothing') {
-            await dTracker.fail(new Error(outcome.reason));
-            passToNextMethod('danganronpa-wad', outcome.reason, toastId);
-            return;
-          }
-          const r = outcome.report!;
-          await dTracker.done(r.totalTranslated, r.total);
-          recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
-          const detail = r.rebuild
-            ? `${r.totalTranslated}/${r.total} · ${r.rebuild.wads_rebuilt.join(', ')} · ${r.rebuild.strings_written} nel WAD · verifica ${r.rebuild.verified_sample}/${r.rebuild.verified_sample_total}`
-            : `${r.totalTranslated}/${r.total}`;
-          if (r.stopped) {
-            runToast.warning(t('gameDetail.dr1Stopped'), { id: toastId, description: detail });
-          } else {
-            runToast.success(t('gameDetail.dr1Done'), { id: toastId, description: detail });
-          }
-        } catch (e) {
-          await dTracker.fail(e);
-          runToast.error(t('gameDetail.dr1Error'), { id: toastId, description: runErrorText(e).slice(0, 180) });
-        } finally {
-          setAutoTranslateBusy(false);
-          setAutoTranslateProgress('');
-          autoTranslateRunningRef.current = false;
-        }
-        return;
+    const runDanganronpa = async (): Promise<StepResult> => {
+      const tgt = (targetLang || language || 'it').toLowerCase();
+      // catturata come const: il narrowing del guard non entra nelle closure
+      const gPath = installPath;
+      const dTracker = startHeroTracking(progress, {
+        engineId: 'danganronpa', engineLabel: 'Danganronpa', gamePath: gPath,
+        gameId: game.id || game.appid?.toString() || gameId, gameName: game.name || game.title,
+        gameImage: game.headerImage || game.coverUrl, sourceLang: 'en', targetLang: tgt,
+        opTitle: t('heroJob.jobTitle').replace('{name}', game.name || game.title || 'Danganronpa'),
+        opDesc: t('heroJob.jobDescBg').replace('{engine}', 'Danganronpa'),
+        canCancel: true,
+        onCancel: () => requestDanganronpaStop(gPath),
+      });
+      if (!dTracker) {
+        runToast.info(t('heroJob.alreadyRunning'));
+        return 'finished';
       }
-    }
+      const toastId = runToast.loading(t('gameDetail.dr1Extracting'));
+      try {
+        // Il lavoro lo fa l'esecutore (AR-01); qui restano tracker e messaggi.
+        const outcome = await danganronpaExecutor.run({
+          gamePath: gPath,
+          targetLang: tgt,
+          // passata SEMPRE esplicita: così il pulsante e il codice non
+          // possono divergere (è il bug che su Ren'Py mandò una run notturna
+          // sul locale mentre credevamo di usare il cloud)
+          backend: dr1Backend,
+          gameId: String(game?.appid ?? game?.name ?? ''),
+          onProgress: (p) => {
+            if (p.phase === 'translate') {
+              runToast.loading(
+                t('gameDetail.dr1Translating').replace('{done}', String(p.done)).replace('{total}', String(p.total)),
+                { id: toastId }
+              );
+              dTracker.onProgress(p.done, p.total);
+            } else if (p.phase === 'rebuild') {
+              runToast.loading(t('gameDetail.dr1Rebuilding'), { id: toastId });
+            }
+          },
+        });
+        if (outcome.kind === 'error') throw outcome.error;
+        if (outcome.kind === 'nothing') {
+          await dTracker.fail(new Error(outcome.reason));
+          return passToNextMethod('danganronpa-wad', outcome.reason, toastId);
+        }
+        const r = outcome.report!;
+        await dTracker.done(r.totalTranslated, r.total);
+        recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
+        const detail = r.rebuild
+          ? `${r.totalTranslated}/${r.total} · ${r.rebuild.wads_rebuilt.join(', ')} · ${r.rebuild.strings_written} nel WAD · verifica ${r.rebuild.verified_sample}/${r.rebuild.verified_sample_total}`
+          : `${r.totalTranslated}/${r.total}`;
+        if (r.stopped) {
+          runToast.warning(t('gameDetail.dr1Stopped'), { id: toastId, description: detail });
+        } else {
+          runToast.success(t('gameDetail.dr1Done'), { id: toastId, description: detail });
+        }
+      } catch (e) {
+        await dTracker.fail(e);
+        runToast.error(t('gameDetail.dr1Error'), { id: toastId, description: runErrorText(e).slice(0, 180) });
+      }
+      return 'finished';
+    };
 
     // ── Hendrix_Localization (RPG Maker MV/MZ con game_messages.csv) ──
     // Via CSV nativa del gioco: riempiamo la colonna lingua, abilitiamo il plugin
     // e registriamo la lingua. Non invasivo (nessun .json toccato).
-    {
-      const engH = currentEngine().toLowerCase();
-      if (engineMatches(engH, 'hendrix')) {
-        if (skippedByPlan('hendrix-csv')) return;
-        const tgt = (targetLang || language || 'it').toLowerCase();
-        // Tracking trasversale: guardia + progress globale + tray + Progetti
-        const hTracker = startHeroTracking(progress, {
-          engineId: 'hendrix', engineLabel: 'Hendrix', gamePath: game.installPath,
-          gameId: game.id || game.appid?.toString() || gameId, gameName: game.name || game.title,
-          gameImage: game.headerImage || game.coverUrl, sourceLang: 'en', targetLang: tgt,
-          opTitle: t('heroJob.jobTitle').replace('{name}', game.name || game.title || 'Hendrix'),
-          opDesc: t('heroJob.jobDescBg').replace('{engine}', 'Hendrix'),
-        });
-        if (!hTracker) {
-          runToast.info(t('heroJob.alreadyRunning'));
-          setAutoTranslateBusy(false); autoTranslateRunningRef.current = false;
-          return;
-        }
-        const toastId = runToast.loading(t('gameDetail.loadingHendrixExtract'));
-        try {
-          // Il lavoro lo fa l'esecutore (AR-01); qui restano tracker e messaggi.
-          const outcome = await hendrixExecutor.run({
-            gamePath: game.installPath,
-            targetLang: tgt,
-            gameId: game.id || (game.appid ? String(game.appid) : undefined),
-            backend: hxBackendChoice,
-            onProgress: (p) => {
-              if (p.phase === 'translate') { runToast.loading(`Hendrix: traduzione ${p.done}/${p.total}... (ripresa salvata)`, { id: toastId }); hTracker.onProgress(p.done, p.total); }
-              else if (p.phase === 'apply') runToast.loading(t('gameDetail.loadingHendrixApply'), { id: toastId });
-              else if (p.phase === 'enable') runToast.loading(t('gameDetail.loadingHendrixEnable'), { id: toastId });
-            },
-          });
-          if (outcome.kind === 'error') throw outcome.error;
-          if (outcome.kind === 'nothing') {
-            await hTracker.fail(new Error(outcome.reason));
-            passToNextMethod('hendrix-csv', outcome.reason, toastId);
-            return;
-          }
-          await hTracker.done(outcome.written, outcome.extracted);
-          recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
-          runToast.success(`Tradotto: ${outcome.written}/${outcome.extracted} stringhe in ${hendrixLanguageName(tgt)}. Rilancia il gioco.`, { id: toastId });
-        } catch (e) {
-          await hTracker.fail(e);
-          runToast.error(t('gameDetail.errHendrix'), { id: toastId, description: runErrorText(e) });
-        } finally {
-          setAutoTranslateBusy(false);
-          setAutoTranslateProgress('');
-          autoTranslateRunningRef.current = false;
-        }
-        return;
+    const runHendrix = async (): Promise<StepResult> => {
+      const tgt = (targetLang || language || 'it').toLowerCase();
+      // Tracking trasversale: guardia + progress globale + tray + Progetti
+      const hTracker = startHeroTracking(progress, {
+        engineId: 'hendrix', engineLabel: 'Hendrix', gamePath: installPath,
+        gameId: game.id || game.appid?.toString() || gameId, gameName: game.name || game.title,
+        gameImage: game.headerImage || game.coverUrl, sourceLang: 'en', targetLang: tgt,
+        opTitle: t('heroJob.jobTitle').replace('{name}', game.name || game.title || 'Hendrix'),
+        opDesc: t('heroJob.jobDescBg').replace('{engine}', 'Hendrix'),
+      });
+      if (!hTracker) {
+        runToast.info(t('heroJob.alreadyRunning'));
+        return 'finished';
       }
-    }
+      const toastId = runToast.loading(t('gameDetail.loadingHendrixExtract'));
+      try {
+        // Il lavoro lo fa l'esecutore (AR-01); qui restano tracker e messaggi.
+        const outcome = await hendrixExecutor.run({
+          gamePath: installPath,
+          targetLang: tgt,
+          gameId: game.id || (game.appid ? String(game.appid) : undefined),
+          backend: hxBackendChoice,
+          onProgress: (p) => {
+            if (p.phase === 'translate') { runToast.loading(`Hendrix: traduzione ${p.done}/${p.total}... (ripresa salvata)`, { id: toastId }); hTracker.onProgress(p.done, p.total); }
+            else if (p.phase === 'apply') runToast.loading(t('gameDetail.loadingHendrixApply'), { id: toastId });
+            else if (p.phase === 'enable') runToast.loading(t('gameDetail.loadingHendrixEnable'), { id: toastId });
+          },
+        });
+        if (outcome.kind === 'error') throw outcome.error;
+        if (outcome.kind === 'nothing') {
+          await hTracker.fail(new Error(outcome.reason));
+          return passToNextMethod('hendrix-csv', outcome.reason, toastId);
+        }
+        await hTracker.done(outcome.written, outcome.extracted);
+        recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
+        runToast.success(`Tradotto: ${outcome.written}/${outcome.extracted} stringhe in ${hendrixLanguageName(tgt)}. Rilancia il gioco.`, { id: toastId });
+      } catch (e) {
+        await hTracker.fail(e);
+        runToast.error(t('gameDetail.errHendrix'), { id: toastId, description: runErrorText(e) });
+      }
+      return 'finished';
+    };
 
     // ── Ren'Py (visual novel) → pipeline file-based nativa ───────────
     // Estrae le .rpy, traduce via LLM offline e genera la cartella game/tl/<lang>/:
     // blocco `strings` per la UI + filtro runtime say_menu_text_filter per i
     // dialoghi (vedi generate_renpy_translation). Non invasivo: Ren'Py carica la
     // traduzione nativamente quando il giocatore seleziona la lingua.
-    {
-      const engR = currentEngine().toLowerCase();
-      if (engineMatches(engR, 'renpy')) {
-        // La sonda del piano non ha trovato copioni .rpy (solo .rpyc
-        // compilati): l'estrazione non avrebbe nulla. Si va al runtime.
-        if (skippedByPlan('renpy-tl')) return;
-        const tgt = (targetLang || language || 'it').toLowerCase();
-        const t0 = Date.now();
-        // Esperienza "hero": stati chiari nel pannello stepper (non solo toast).
-        const rpSteps = [
-          { label: "📂 Estrazione stringhe (.rpy)", status: 'pending' as const },
-          { label: "📖 Glossario & voci personaggio", status: 'pending' as const },
-          { label: "✨ Traduzione AI", status: 'pending' as const },
-          { label: "🩹 Generazione file tl/", status: 'pending' as const },
-        ];
-        const rpStep = (idx: number, status: 'running' | 'done' | 'error', detail?: string) =>
-          setAutoTranslateSteps(prev => prev.map((s, i) => i === idx ? { ...s, status, detail } : i < idx ? { ...s, status: 'done' } : s));
-        // Tracking trasversale: guardia + progress globale + tray + Progetti
-        const rpTracker = startHeroTracking(progress, {
-          engineId: 'renpy', engineLabel: "Ren'Py", gamePath: game.installPath,
-          gameId: game.id || game.appid?.toString() || gameId, gameName: game.name || game.title,
-          gameImage: game.headerImage || game.coverUrl, sourceLang: 'en', targetLang: tgt, provider: renpyBackend,
-          opTitle: t('heroJob.jobTitle').replace('{name}', game.name || game.title || "Ren'Py"),
-          opDesc: t('heroJob.jobDescBg').replace('{engine}', "Ren'Py"),
-          // Annulla sul widget globale: sopravvive al cambio pagina, come per
-          // Visionaire. Ferma tra un blocco e l'altro, salva il checkpoint e
-          // genera comunque i tl/ con quanto tradotto.
-          canCancel: true,
-          onCancel: stopRenpyRun,
-        });
-        if (!rpTracker) {
-          runToast.info(t('heroJob.alreadyRunning'));
-          setAutoTranslateBusy(false); autoTranslateRunningRef.current = false;
-          return;
-        }
-        setAutoTranslateError(null);
-        setAutoTranslateResult(null);
-        setAutoTranslateSteps([...rpSteps]);
-        setAutoTranslateActive(true);
-        try {
-          // Il lavoro lo fa l'esecutore (AR-01); qui restano passi, tracker e messaggi.
-          const outcome = await renpyExecutor.run({
-            gamePath: game.installPath,
-            targetLang: tgt,
-            gameId: game.id || (game.appid ? String(game.appid) : undefined),
-            // Esplicito, mai implicito: prima dell'08/08/2026 questo chiamante
-            // non passava `backend` e la scelta restava sepolta in localStorage.
-            backend: renpyBackend,
-            limit: renpyTestBatch ? RENPY_TEST_BATCH_SIZE : undefined,
-            onProgress: (p) => {
-              if (p.phase === 'extract') rpStep(0, 'running');
-              else if (p.phase === 'glossary') { rpStep(0, 'done'); rpStep(1, 'running'); }
-              else if (p.phase === 'translate') {
-                rpStep(1, 'done');
-                rpStep(2, 'running', `${p.done}/${p.total}`);
-                setAutoTranslateProgress(p.total ? `${p.done}/${p.total}` : '');
-                rpTracker.onProgress(p.done, p.total);
-              } else if (p.phase === 'generate') { rpStep(2, 'done'); rpStep(3, 'running'); }
-              else if (p.phase === 'done') rpStep(3, 'done');
-            },
-          });
-          if (outcome.kind === 'error') throw outcome.error;
-          if (outcome.kind === 'nothing') {
-            rpStep(0, 'error', outcome.reason);
-            await rpTracker.fail(new Error(outcome.reason));
-            passToNextMethod('renpy-tl', outcome.reason);
-            return;
-          }
-          if (!outcome.report) throw new Error(outcomeReason(outcome));
-          const r = outcome.report;
-          recordRunCounts(r.total, r.translated, outcome.model, outcome);
-          rpStep(3, 'done', `${r.translated}/${r.total} stringhe${r.glossaryTerms ? ` · glossario ${r.glossaryTerms}` : ''}${r.voiceProfiles ? ` · voci ${r.voiceProfiles}` : ''}`);
-          // Percentuale ed errori si misurano su ciò che è stato TENTATO in
-          // questa passata, non sul copione intero. Con un lotto di prova (o
-          // dopo un checkpoint) il vecchio calcolo diceva «0% riuscito, 83.340
-          // errori» su 149 stringhe tradotte bene: due cifre false nello stesso
-          // banner. Le 83.340 non erano errori — non erano mai state tentate.
-          // Famiglia [fallimenti-muti] al contrario: qui un successo veniva
-          // riportato come disastro, e la cura è la stessa — misurare la cosa
-          // giusta invece di dividere per il numero più grande a portata.
-          const attempted = r.attempted ?? r.total;
-          const accepted = r.accepted ?? r.translated;
-          setAutoTranslateResult({
-            successRate: attempted ? Math.round((100 * accepted) / attempted) : 0,
-            duration: Math.round((Date.now() - t0) / 60000), // MINUTI: il banner scrive "min" (il 03/08 mostrava 11731 "min" che erano secondi)
-            deliverables: 1,
-            errors: Math.max(0, attempted - accepted),
-            engine: "Ren'Py",
-            targetLang: tgt,
-            stringsTranslated: r.translated,
-            stringsTotal: r.total,
-            // Questo percorso ha già scritto i file di traduzione: senza
-            // `verification` il wizard lo tratterebbe come "non verificato" e
-            // direbbe che il gioco è rimasto com'era, che è falso.
-            verification: {
-              checked: 1, verified: r.translated > 0 ? 1 : 0, missing: [],
-              verifiedNames: r.translated > 0 ? ["Ren'Py"] : [],
-              stringsWritten: r.translated, runtimeOnly: false,
-            },
-          });
-          await rpTracker.done(r.translated, r.total);
-          // Il "cosa faccio adesso" deve dire la verità sul gioco che ha
-          // davanti. Se la pipeline ha scritto game/gs_language.rpy la lingua
-          // si accende da sola e mandare l'utente a cercare un menu lingue
-          // che NON ESISTE è il modo migliore per fargli credere che non abbia
-          // funzionato niente (è esattamente com'è andata l'08/08 a mano).
-          const selfActivating = typeof r.files === 'string' && r.files.includes('gs_language.rpy');
-          const next = selfActivating
-            ? `Avvia il gioco: la lingua si attiva da sola.`
-            : `Avvia il gioco e seleziona ${tgt.toUpperCase()} dal menu delle lingue.`;
-          const identicalNote = r.identical ? ` (${r.identical} invariate: uguali in ${tgt.toUpperCase()})` : '';
-          if (r.stopped) {
-            runToast.info(
-              `Ren'Py: fermato a ${r.translated}/${r.total} stringhe${identicalNote}. ` +
-              `I file tl/ sono stati generati lo stesso — riavviando riprende da qui. ${next}`
-            );
-          } else {
-            runToast.success(`Ren'Py: ${r.translated}/${r.total} stringhe tradotte${identicalNote}. ${next}`);
-          }
-        } catch (e) {
-          rpStep(2, 'error', String(e));
-          // Il suggerimento deve seguire il backend scelto: dire "Ollama è
-          // avviato?" a chi sta usando il cloud manda a cercare nel posto
-          // sbagliato (e viceversa).
-          setAutoTranslateError(
-            `Ren'Py: ${String(e)} — ${renpyBackend === 'cloud'
-              ? 'chiave API e credito sono a posto nelle Impostazioni?'
-              : 'Ollama è avviato?'}`
-          );
-          await rpTracker.fail(e);
-          runToast.error(t('gameDetail.errRenpy'), { description: String(e) });
-        } finally {
-          setAutoTranslateBusy(false);
-          setAutoTranslateProgress('');
-          autoTranslateRunningRef.current = false;
-        }
-        return;
+    const runRenpy = async (): Promise<StepResult> => {
+      // La sonda del piano non ha trovato copioni .rpy (solo .rpyc
+      // compilati): l'estrazione non avrebbe nulla. Si va al runtime.
+      const tgt = (targetLang || language || 'it').toLowerCase();
+      const t0 = Date.now();
+      // Esperienza "hero": stati chiari nel pannello stepper (non solo toast).
+      const rpSteps = [
+        { label: "📂 Estrazione stringhe (.rpy)", status: 'pending' as const },
+        { label: "📖 Glossario & voci personaggio", status: 'pending' as const },
+        { label: "✨ Traduzione AI", status: 'pending' as const },
+        { label: "🩹 Generazione file tl/", status: 'pending' as const },
+      ];
+      const rpStep = (idx: number, status: 'running' | 'done' | 'error', detail?: string) =>
+        setAutoTranslateSteps(prev => prev.map((s, i) => i === idx ? { ...s, status, detail } : i < idx ? { ...s, status: 'done' } : s));
+      // Tracking trasversale: guardia + progress globale + tray + Progetti
+      const rpTracker = startHeroTracking(progress, {
+        engineId: 'renpy', engineLabel: "Ren'Py", gamePath: installPath,
+        gameId: game.id || game.appid?.toString() || gameId, gameName: game.name || game.title,
+        gameImage: game.headerImage || game.coverUrl, sourceLang: 'en', targetLang: tgt, provider: renpyBackend,
+        opTitle: t('heroJob.jobTitle').replace('{name}', game.name || game.title || "Ren'Py"),
+        opDesc: t('heroJob.jobDescBg').replace('{engine}', "Ren'Py"),
+        // Annulla sul widget globale: sopravvive al cambio pagina, come per
+        // Visionaire. Ferma tra un blocco e l'altro, salva il checkpoint e
+        // genera comunque i tl/ con quanto tradotto.
+        canCancel: true,
+        onCancel: stopRenpyRun,
+      });
+      if (!rpTracker) {
+        runToast.info(t('heroJob.alreadyRunning'));
+        return 'finished';
       }
-    }
+      setAutoTranslateError(null);
+      setAutoTranslateResult(null);
+      setAutoTranslateSteps([...rpSteps]);
+      setAutoTranslateActive(true);
+      try {
+        // Il lavoro lo fa l'esecutore (AR-01); qui restano passi, tracker e messaggi.
+        const outcome = await renpyExecutor.run({
+          gamePath: installPath,
+          targetLang: tgt,
+          gameId: game.id || (game.appid ? String(game.appid) : undefined),
+          // Esplicito, mai implicito: prima dell'08/08/2026 questo chiamante
+          // non passava `backend` e la scelta restava sepolta in localStorage.
+          backend: renpyBackend,
+          limit: renpyTestBatch ? RENPY_TEST_BATCH_SIZE : undefined,
+          onProgress: (p) => {
+            if (p.phase === 'extract') rpStep(0, 'running');
+            else if (p.phase === 'glossary') { rpStep(0, 'done'); rpStep(1, 'running'); }
+            else if (p.phase === 'translate') {
+              rpStep(1, 'done');
+              rpStep(2, 'running', `${p.done}/${p.total}`);
+              setAutoTranslateProgress(p.total ? `${p.done}/${p.total}` : '');
+              rpTracker.onProgress(p.done, p.total);
+            } else if (p.phase === 'generate') { rpStep(2, 'done'); rpStep(3, 'running'); }
+            else if (p.phase === 'done') rpStep(3, 'done');
+          },
+        });
+        if (outcome.kind === 'error') throw outcome.error;
+        if (outcome.kind === 'nothing') {
+          rpStep(0, 'error', outcome.reason);
+          await rpTracker.fail(new Error(outcome.reason));
+          return passToNextMethod('renpy-tl', outcome.reason);
+        }
+        if (!outcome.report) throw new Error(outcomeReason(outcome));
+        const r = outcome.report;
+        recordRunCounts(r.total, r.translated, outcome.model, outcome);
+        rpStep(3, 'done', `${r.translated}/${r.total} stringhe${r.glossaryTerms ? ` · glossario ${r.glossaryTerms}` : ''}${r.voiceProfiles ? ` · voci ${r.voiceProfiles}` : ''}`);
+        // Percentuale ed errori si misurano su ciò che è stato TENTATO in
+        // questa passata, non sul copione intero. Con un lotto di prova (o
+        // dopo un checkpoint) il vecchio calcolo diceva «0% riuscito, 83.340
+        // errori» su 149 stringhe tradotte bene: due cifre false nello stesso
+        // banner. Le 83.340 non erano errori — non erano mai state tentate.
+        // Famiglia [fallimenti-muti] al contrario: qui un successo veniva
+        // riportato come disastro, e la cura è la stessa — misurare la cosa
+        // giusta invece di dividere per il numero più grande a portata.
+        const attempted = r.attempted ?? r.total;
+        const accepted = r.accepted ?? r.translated;
+        setAutoTranslateResult({
+          successRate: attempted ? Math.round((100 * accepted) / attempted) : 0,
+          duration: Math.round((Date.now() - t0) / 60000), // MINUTI: il banner scrive "min" (il 03/08 mostrava 11731 "min" che erano secondi)
+          deliverables: 1,
+          errors: Math.max(0, attempted - accepted),
+          engine: "Ren'Py",
+          targetLang: tgt,
+          stringsTranslated: r.translated,
+          stringsTotal: r.total,
+          // Questo percorso ha già scritto i file di traduzione: senza
+          // `verification` il wizard lo tratterebbe come "non verificato" e
+          // direbbe che il gioco è rimasto com'era, che è falso.
+          verification: {
+            checked: 1, verified: r.translated > 0 ? 1 : 0, missing: [],
+            verifiedNames: r.translated > 0 ? ["Ren'Py"] : [],
+            stringsWritten: r.translated, runtimeOnly: false,
+          },
+        });
+        await rpTracker.done(r.translated, r.total);
+        // Il "cosa faccio adesso" deve dire la verità sul gioco che ha
+        // davanti. Se la pipeline ha scritto game/gs_language.rpy la lingua
+        // si accende da sola e mandare l'utente a cercare un menu lingue
+        // che NON ESISTE è il modo migliore per fargli credere che non abbia
+        // funzionato niente (è esattamente com'è andata l'08/08 a mano).
+        const selfActivating = typeof r.files === 'string' && r.files.includes('gs_language.rpy');
+        const next = selfActivating
+          ? `Avvia il gioco: la lingua si attiva da sola.`
+          : `Avvia il gioco e seleziona ${tgt.toUpperCase()} dal menu delle lingue.`;
+        const identicalNote = r.identical ? ` (${r.identical} invariate: uguali in ${tgt.toUpperCase()})` : '';
+        if (r.stopped) {
+          runToast.info(
+            `Ren'Py: fermato a ${r.translated}/${r.total} stringhe${identicalNote}. ` +
+            `I file tl/ sono stati generati lo stesso — riavviando riprende da qui. ${next}`
+          );
+        } else {
+          runToast.success(`Ren'Py: ${r.translated}/${r.total} stringhe tradotte${identicalNote}. ${next}`);
+        }
+      } catch (e) {
+        rpStep(2, 'error', String(e));
+        // Il suggerimento deve seguire il backend scelto: dire "Ollama è
+        // avviato?" a chi sta usando il cloud manda a cercare nel posto
+        // sbagliato (e viceversa).
+        setAutoTranslateError(
+          `Ren'Py: ${String(e)} — ${renpyBackend === 'cloud'
+            ? 'chiave API e credito sono a posto nelle Impostazioni?'
+            : 'Ollama è avviato?'}`
+        );
+        await rpTracker.fail(e);
+        runToast.error(t('gameDetail.errRenpy'), { description: String(e) });
+      }
+      return 'finished';
+    };
 
     // ── Visionaire Studio (.vis / game.veb) → pipeline file-based nativa ──
     // Estrae le stringhe dal binario, traduce via Ollama e applica con
     // patch_vis_strings (backup .gs_bak automatico). Checkpoint/resume su idb.
-    {
-      const engV = currentEngine().toLowerCase();
-      if (engineMatches(engV, 'visionaire')) {
-        if (skippedByPlan('visionaire-vis')) return;
-        const tgt = (targetLang || language || 'it').toLowerCase();
-        const t0 = Date.now();
-        // catturata come const: il narrowing del guard non entra nelle closure
-        const vPath: string = game.installPath;
-        // ⛔ PRIMA: «cloud se esiste una API key, altrimenti Ollama» — dedotto,
-        //    mai chiesto. Avere una chiave configurata NON vuol dire volerla
-        //    spendere su questo gioco, e l'utente non poteva forzare il locale
-        //    in nessun modo. Dal 10/08 la scelta è SUA (BackendPicker qui
-        //    accanto, oppure l'impostazione generale): si legge, non si indovina.
-        const visBackend: TranslationBackend = visBackendChoice;
-        const vSteps = [
-          { label: `📂 ${t('heroJob.stepScan')}`, status: 'pending' as const },
-          { label: `📜 ${t('heroJob.stepExtract')}`, status: 'pending' as const },
-          { label: `✨ ${visBackend === 'cloud' ? t('heroJob.stepTranslateCloud') : t('heroJob.stepTranslateOllama')}`, status: 'pending' as const },
-          { label: `🩹 ${t('heroJob.stepApplyPatch')}`, status: 'pending' as const },
-        ];
-        const vStep = (idx: number, status: 'running' | 'done' | 'error', detail?: string) =>
-          setAutoTranslateSteps(prev => prev.map((s, i) => i === idx ? { ...s, status, detail } : i < idx ? { ...s, status: 'done' } : s));
-        // ⭐ Tracking trasversale, come ogni altro motore hero. Fino al
-        // 24/08/2026 questo ramo si apriva l'operazione di progresso a mano,
-        // con guardia e badge tray propri — era l'unico `progress.startOperation`
-        // diretto del file. Funzionava, ma saltava l'unica cosa che il tracker
-        // fa e che a mano nessuno rifaceva: il report al database di
-        // compatibilità. Ogni traduzione Visionaire finiva fuori dai dati, e il
-        // «funziona nel N% delle run» di questo motore restava fermo a zero run.
-        // Il tracker era già stato scritto per accoglierlo: `canCancel`/`onCancel`
-        // esistono in HeroTrackMeta proprio per assorbire lo stop di Visionaire
-        // (vedi il commento lì), ma il ramo non era mai stato spostato.
-        const visTracker = startHeroTracking(progress, {
-          engineId: 'visionaire', engineLabel: 'Visionaire Studio', gamePath: vPath,
-          gameId: game.id || game.appid?.toString() || gameId, gameName: game.name || game.title,
-          gameImage: game.headerImage || game.coverUrl, targetLang: tgt,
-          opTitle: t('heroJob.jobTitle').replace('{name}', game.name || game.title || 'Visionaire'),
-          opDesc: t('heroJob.jobDescBg').replace('{engine}', `Visionaire Studio · ${visBackend === 'cloud' ? 'Cloud' : 'Ollama'}`),
-          // Il pulsante Annulla del widget ferma il job TRA un blocco e
-          // l'altro: checkpoint salvato (disco+idb) e patch parziale
-          // applicata. Fino al 03/08/2026 l'unico stop era chiudere la app.
-          canCancel: true,
-          onCancel: () => {
-            import('@/lib/visionaire-translate')
-              .then(m => m.requestVisionaireStop(vPath))
-              .catch(() => {});
+    const runVisionaire = async (): Promise<StepResult> => {
+      const tgt = (targetLang || language || 'it').toLowerCase();
+      const t0 = Date.now();
+      // catturata come const: il narrowing del guard non entra nelle closure
+      const vPath = installPath;
+      // ⛔ PRIMA: «cloud se esiste una API key, altrimenti Ollama» — dedotto,
+      //    mai chiesto. Avere una chiave configurata NON vuol dire volerla
+      //    spendere su questo gioco, e l'utente non poteva forzare il locale
+      //    in nessun modo. Dal 10/08 la scelta è SUA (BackendPicker qui
+      //    accanto, oppure l'impostazione generale): si legge, non si indovina.
+      const visBackend: TranslationBackend = visBackendChoice;
+      const vSteps = [
+        { label: `📂 ${t('heroJob.stepScan')}`, status: 'pending' as const },
+        { label: `📜 ${t('heroJob.stepExtract')}`, status: 'pending' as const },
+        { label: `✨ ${visBackend === 'cloud' ? t('heroJob.stepTranslateCloud') : t('heroJob.stepTranslateOllama')}`, status: 'pending' as const },
+        { label: `🩹 ${t('heroJob.stepApplyPatch')}`, status: 'pending' as const },
+      ];
+      const vStep = (idx: number, status: 'running' | 'done' | 'error', detail?: string) =>
+        setAutoTranslateSteps(prev => prev.map((s, i) => i === idx ? { ...s, status, detail } : i < idx ? { ...s, status: 'done' } : s));
+      // ⭐ Tracking trasversale, come ogni altro motore hero. Fino al
+      // 24/08/2026 questo ramo si apriva l'operazione di progresso a mano,
+      // con guardia e badge tray propri — era l'unico `progress.startOperation`
+      // diretto del file. Funzionava, ma saltava l'unica cosa che il tracker
+      // fa e che a mano nessuno rifaceva: il report al database di
+      // compatibilità. Ogni traduzione Visionaire finiva fuori dai dati, e il
+      // «funziona nel N% delle run» di questo motore restava fermo a zero run.
+      // Il tracker era già stato scritto per accoglierlo: `canCancel`/`onCancel`
+      // esistono in HeroTrackMeta proprio per assorbire lo stop di Visionaire
+      // (vedi il commento lì), ma il ramo non era mai stato spostato.
+      const visTracker = startHeroTracking(progress, {
+        engineId: 'visionaire', engineLabel: 'Visionaire Studio', gamePath: vPath,
+        gameId: game.id || game.appid?.toString() || gameId, gameName: game.name || game.title,
+        gameImage: game.headerImage || game.coverUrl, targetLang: tgt,
+        opTitle: t('heroJob.jobTitle').replace('{name}', game.name || game.title || 'Visionaire'),
+        opDesc: t('heroJob.jobDescBg').replace('{engine}', `Visionaire Studio · ${visBackend === 'cloud' ? 'Cloud' : 'Ollama'}`),
+        // Il pulsante Annulla del widget ferma il job TRA un blocco e
+        // l'altro: checkpoint salvato (disco+idb) e patch parziale
+        // applicata. Fino al 03/08/2026 l'unico stop era chiudere la app.
+        canCancel: true,
+        onCancel: () => {
+          import('@/lib/visionaire-translate')
+            .then(m => m.requestVisionaireStop(vPath))
+            .catch(() => {});
+        },
+      });
+      if (!visTracker) {
+        runToast.info(t('heroJob.alreadyRunning'));
+        return 'finished';
+      }
+      setAutoTranslateError(null);
+      setAutoTranslateResult(null);
+      setAutoTranslateSteps([...vSteps]);
+      setAutoTranslateActive(true);
+      try {
+        // Il lavoro lo fa l'esecutore (AR-01); qui restano tracker e messaggi.
+        const outcome = await visionaireExecutor({
+          gameName: game.name || game.title,
+          gameImage: game.headerImage || game.coverUrl,
+        }).run({
+          gamePath: installPath,
+          targetLang: tgt,
+          backend: visBackend,
+          gameId: game.id || game.appid?.toString() || gameId,
+          onProgress: (p) => {
+            // setStage dice al tracker a che punto della pipeline siamo: se la
+            // run fallisce, il database riceve lo step VERO invece della stima
+            // ('extract' → 'translate' al primo progresso). Qui le fasi sono
+            // note, quindi non c'è ragione di farlo indovinare.
+            if (p.phase === 'scan') { visTracker.setStage('scan'); vStep(0, 'running'); }
+            else if (p.phase === 'extract') { visTracker.setStage('extract'); vStep(0, 'done'); vStep(1, 'running'); }
+            else if (p.phase === 'translate') {
+              vStep(1, 'done');
+              vStep(2, 'running', `${p.done}/${p.total}`);
+              setAutoTranslateProgress(p.total ? `${p.done}/${p.total}` : '');
+              visTracker.onProgress(p.done, p.total);
+            } else if (p.phase === 'apply') { visTracker.setStage('patch'); vStep(2, 'done'); vStep(3, 'running'); }
+            else if (p.phase === 'done') vStep(3, 'done');
           },
         });
-        if (!visTracker) {
-          runToast.info(t('heroJob.alreadyRunning'));
-          setAutoTranslateBusy(false); autoTranslateRunningRef.current = false;
-          return;
+        if (outcome.kind === 'error') throw outcome.error;
+        if (outcome.kind === 'nothing') {
+          vStep(1, 'error', outcome.reason);
+          await visTracker.fail(new Error(outcome.reason));
+          return passToNextMethod('visionaire-vis', outcome.reason);
         }
-        setAutoTranslateError(null);
-        setAutoTranslateResult(null);
-        setAutoTranslateSteps([...vSteps]);
-        setAutoTranslateActive(true);
-        try {
-          // Il lavoro lo fa l'esecutore (AR-01); qui restano tracker e messaggi.
-          const outcome = await visionaireExecutor({
-            gameName: game.name || game.title,
-            gameImage: game.headerImage || game.coverUrl,
-          }).run({
-            gamePath: game.installPath,
-            targetLang: tgt,
-            backend: visBackend,
-            gameId: game.id || game.appid?.toString() || gameId,
-            onProgress: (p) => {
-              // setStage dice al tracker a che punto della pipeline siamo: se la
-              // run fallisce, il database riceve lo step VERO invece della stima
-              // ('extract' → 'translate' al primo progresso). Qui le fasi sono
-              // note, quindi non c'è ragione di farlo indovinare.
-              if (p.phase === 'scan') { visTracker.setStage('scan'); vStep(0, 'running'); }
-              else if (p.phase === 'extract') { visTracker.setStage('extract'); vStep(0, 'done'); vStep(1, 'running'); }
-              else if (p.phase === 'translate') {
-                vStep(1, 'done');
-                vStep(2, 'running', `${p.done}/${p.total}`);
-                setAutoTranslateProgress(p.total ? `${p.done}/${p.total}` : '');
-                visTracker.onProgress(p.done, p.total);
-              } else if (p.phase === 'apply') { visTracker.setStage('patch'); vStep(2, 'done'); vStep(3, 'running'); }
-              else if (p.phase === 'done') vStep(3, 'done');
-            },
-          });
-          if (outcome.kind === 'error') throw outcome.error;
-          if (outcome.kind === 'nothing') {
-            vStep(1, 'error', outcome.reason);
-            await visTracker.fail(new Error(outcome.reason));
-            passToNextMethod('visionaire-vis', outcome.reason);
-            return;
-          }
-          const r = outcome.report!;
-          // Anche una corsa annullata ha scritto la patch parziale: i numeri e
-          // il modello vanno nel referto come per Ren'Py e Danganronpa.
-          recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
-          if (r.rejects?.length && gameId) {
-            void invoke('save_run_rejects', { gameKey: gameId, startedAt: autoTranslateStartedAtRef.current, lines: r.rejects })
-              .catch((e: unknown) => clientLogger.warn('[StringIt] scarti non salvati:', String(e)));
-          }
-          if (r.stopped) {
-            // Interrotto dall'utente col pulsante Annulla: NON è né un
-            // successo da wizard né un errore — il lavoro è nel checkpoint
-            // e la patch parziale è applicata. Si chiude sobri.
-            vStep(2, 'done', `${r.translated}/${r.total} — ${t('heroJob.stoppedByUser')}`);
-            await visTracker.stopped(r.translated, r.total);
-            runToast.info(t('heroJob.stoppedToast').replace('{n}', String(r.translated)).replace('{total}', String(r.total)));
-            return;
-          }
-          vStep(3, 'done', `${r.translated}/${r.total} stringhe`);
-          setAutoTranslateResult({
-            successRate: r.total ? Math.round((100 * r.translated) / r.total) : 0,
-            duration: Math.round((Date.now() - t0) / 60000), // MINUTI: il banner scrive "min" (il 03/08 mostrava 11731 "min" che erano secondi)
-            deliverables: 1,
-            errors: Math.max(0, r.total - r.translated),
-            engine: 'Visionaire Studio',
-            targetLang: tgt,
-            stringsTranslated: r.translated,
-            stringsTotal: r.total,
-            verification: {
-              checked: 1, verified: r.translated > 0 ? 1 : 0, missing: [],
-              verifiedNames: r.translated > 0 ? ['Visionaire Studio'] : [],
-              stringsWritten: r.translated, runtimeOnly: false,
-            },
-          });
-          await visTracker.done(r.translated, r.total);
-          runToast.success(t('heroJob.visDone').replace('{n}', String(r.translated)).replace('{total}', String(r.total)));
-        } catch (e) {
-          vStep(2, 'error', runErrorText(e));
-          const hint = visBackend === 'cloud' ? t('heroJob.hintApiKey') : t('heroJob.hintOllama');
-          const _detail = runErrorText(e) || '';
-          const _full = `${t('heroJob.visError').replace('{hint}', hint)}${_detail ? ' — ' + _detail : ''}`;
-          clientLogger.error('[Visionaire] traduzione fallita:', e);
-          setAutoTranslateError(_full);
-          await visTracker.fail(new Error(_full));
-          runToast.error(t('heroJob.visError').replace('{hint}', hint), { description: runErrorText(e) });
-        } finally {
-          setAutoTranslateBusy(false);
-          setAutoTranslateProgress('');
-          autoTranslateRunningRef.current = false;
+        const r = outcome.report!;
+        // Anche una corsa annullata ha scritto la patch parziale: i numeri e
+        // il modello vanno nel referto come per Ren'Py e Danganronpa.
+        recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
+        if (r.rejects?.length && gameId) {
+          void invoke('save_run_rejects', { gameKey: gameId, startedAt: autoTranslateStartedAtRef.current, lines: r.rejects })
+            .catch((e: unknown) => clientLogger.warn('[StringIt] scarti non salvati:', String(e)));
         }
-        return;
+        if (r.stopped) {
+          // Interrotto dall'utente col pulsante Annulla: NON è né un
+          // successo da wizard né un errore — il lavoro è nel checkpoint
+          // e la patch parziale è applicata. Si chiude sobri.
+          vStep(2, 'done', `${r.translated}/${r.total} — ${t('heroJob.stoppedByUser')}`);
+          await visTracker.stopped(r.translated, r.total);
+          runToast.info(t('heroJob.stoppedToast').replace('{n}', String(r.translated)).replace('{total}', String(r.total)));
+          return 'finished';
+        }
+        vStep(3, 'done', `${r.translated}/${r.total} stringhe`);
+        setAutoTranslateResult({
+          successRate: r.total ? Math.round((100 * r.translated) / r.total) : 0,
+          duration: Math.round((Date.now() - t0) / 60000), // MINUTI: il banner scrive "min" (il 03/08 mostrava 11731 "min" che erano secondi)
+          deliverables: 1,
+          errors: Math.max(0, r.total - r.translated),
+          engine: 'Visionaire Studio',
+          targetLang: tgt,
+          stringsTranslated: r.translated,
+          stringsTotal: r.total,
+          verification: {
+            checked: 1, verified: r.translated > 0 ? 1 : 0, missing: [],
+            verifiedNames: r.translated > 0 ? ['Visionaire Studio'] : [],
+            stringsWritten: r.translated, runtimeOnly: false,
+          },
+        });
+        await visTracker.done(r.translated, r.total);
+        runToast.success(t('heroJob.visDone').replace('{n}', String(r.translated)).replace('{total}', String(r.total)));
+      } catch (e) {
+        vStep(2, 'error', runErrorText(e));
+        const hint = visBackend === 'cloud' ? t('heroJob.hintApiKey') : t('heroJob.hintOllama');
+        const _detail = runErrorText(e) || '';
+        const _full = `${t('heroJob.visError').replace('{hint}', hint)}${_detail ? ' — ' + _detail : ''}`;
+        clientLogger.error('[Visionaire] traduzione fallita:', e);
+        setAutoTranslateError(_full);
+        await visTracker.fail(new Error(_full));
+        runToast.error(t('heroJob.visError').replace('{hint}', hint), { description: runErrorText(e) });
       }
-    }
+      return 'finished';
+    };
 
     // ── TyranoScript / Electron VN → pipeline hero file-based (.ks in app.asar) ──
     // Estrae le stringhe dai file .ks con extract_tyrano_strings, traduce via
     // cloud/Ollama e applica con apply_tyrano_patch (backup app.asar.bak
     // automatico). Stesso trigger della strategia (riga detection): tyrano/nw.js/electron.
-    {
-      const engT = currentEngine().toLowerCase();
-      if (engineMatches(engT, 'tyrano')) {
-        if (skippedByPlan('tyrano-asar')) return;
-        const tgt = (targetLang || language || 'it').toLowerCase();
-        const t0 = Date.now();
-        // Come Visionaire: la scelta è dell'utente, non dedotta dalla presenza
-        // di una API key (vedi il commento nel ramo Visionaire).
-        const tyBackend: TranslationBackend = tyBackendChoice;
-        const tySteps = [
-          { label: `🔍 ${t('heroJob.tyranoStepDetect')}`, status: 'pending' as const },
-          { label: `📂 ${t('heroJob.tyranoStepExtract')}`, status: 'pending' as const },
-          { label: `✨ ${tyBackend === 'cloud' ? t('heroJob.stepTranslateCloud') : t('heroJob.stepTranslateOllama')}`, status: 'pending' as const },
-          { label: `🩹 ${t('heroJob.tyranoStepApply')}`, status: 'pending' as const },
-        ];
-        const tyStep = (idx: number, status: 'running' | 'done' | 'error', detail?: string) =>
-          setAutoTranslateSteps(prev => prev.map((s, i) => i === idx ? { ...s, status, detail } : i < idx ? { ...s, status: 'done' } : s));
-        // Tracking trasversale: guardia + progress globale + tray + Progetti
-        const tyTracker = startHeroTracking(progress, {
-          engineId: 'tyranoscript', engineLabel: 'TyranoScript', gamePath: game.installPath,
-          gameId: game.id || game.appid?.toString() || gameId, gameName: game.name || game.title,
-          gameImage: game.headerImage || game.coverUrl, sourceLang: 'ja', targetLang: tgt,
-          opTitle: t('heroJob.jobTitle').replace('{name}', game.name || game.title || 'TyranoScript'),
-          opDesc: t('heroJob.jobDescBg').replace('{engine}', `TyranoScript · ${tyBackend === 'cloud' ? 'Cloud' : 'Ollama'}`),
-        });
-        if (!tyTracker) {
-          runToast.info(t('heroJob.alreadyRunning'));
-          setAutoTranslateBusy(false); autoTranslateRunningRef.current = false;
-          return;
-        }
-        setAutoTranslateError(null);
-        setAutoTranslateResult(null);
-        setAutoTranslateSteps([...tySteps]);
-        setAutoTranslateActive(true);
-        // Import fuori dal try: le costanti d'errore servono anche nel catch.
-        const tyMod = await import('@/lib/tyrano-translate');
-        const { TYRANO_ERR_NO_ASAR, TYRANO_ERR_NO_STRINGS } = tyMod;
-        try {
-          // Il lavoro lo fa l'esecutore (AR-01); qui restano tracker e messaggi.
-          const outcome = await tyranoExecutor.run({
-            gamePath: game.installPath,
-            targetLang: tgt,
-            backend: tyBackend,
-            onProgress: (p) => {
-              if (p.phase === 'detect') tyStep(0, 'running');
-              else if (p.phase === 'extract') { tyStep(0, 'done'); tyStep(1, 'running'); }
-              else if (p.phase === 'translate') {
-                tyStep(1, 'done');
-                tyStep(2, 'running', `${p.done}/${p.total}`);
-                setAutoTranslateProgress(p.total ? `${p.done}/${p.total}` : '');
-                tyTracker.onProgress(p.done, p.total);
-              } else if (p.phase === 'apply') { tyStep(2, 'done'); tyStep(3, 'running'); }
-              else if (p.phase === 'done') tyStep(3, 'done');
-            },
-          });
-          if (outcome.kind === 'error') throw outcome.error;
-          if (outcome.kind === 'nothing') {
-            const why = outcome.reason.includes(TYRANO_ERR_NO_ASAR) ? t('heroJob.tyranoNoAsar') : t('heroJob.tyranoNoStrings');
-            tyStep(1, 'error', why);
-            await tyTracker.fail(new Error(why));
-            passToNextMethod('tyrano-asar', why);
-            return;
-          }
-          const r = outcome.report!;
-          tyStep(3, 'done', `${r.applied}/${r.total}`);
-          setAutoTranslateResult({
-            successRate: r.total ? Math.round((100 * r.translated) / r.total) : 0,
-            duration: Math.round((Date.now() - t0) / 60000), // MINUTI: il banner scrive "min" (il 03/08 mostrava 11731 "min" che erano secondi)
-            deliverables: 1,
-            errors: Math.max(0, r.total - r.translated),
-            engine: 'TyranoScript',
-            targetLang: tgt,
-            stringsTranslated: r.translated,
-            stringsTotal: r.total,
-            // `r.applied` (non `r.translated`): qui l'orchestratore distingue
-            // già fra tradotte e realmente applicate ai file.
-            verification: {
-              checked: 1, verified: r.applied > 0 ? 1 : 0, missing: [],
-              verifiedNames: r.applied > 0 ? ['TyranoScript'] : [],
-              stringsWritten: r.applied, runtimeOnly: false,
-            },
-          });
-          await tyTracker.done(r.translated, r.total);
-          recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
-          runToast.success(t('heroJob.tyranoDone').replace('{n}', String(r.translated)).replace('{total}', String(r.total)));
-        } catch (e) {
-          const msg = e instanceof Error ? e.message : String(e);
-          // Errori "parlanti" dell'orchestratore → messaggi onesti e specifici.
-          const friendly = e instanceof PreflightError
-            ? runErrorText(e)
-            : msg.includes(TYRANO_ERR_NO_ASAR)
-            ? t('heroJob.tyranoNoAsar')
-            : msg.includes(TYRANO_ERR_NO_STRINGS)
-              ? t('heroJob.tyranoNoStrings')
-              : t('heroJob.tyranoError').replace('{hint}', tyBackend === 'cloud' ? t('heroJob.hintApiKey') : t('heroJob.hintOllama'));
-          tyStep(msg.includes(TYRANO_ERR_NO_ASAR) || msg.includes(TYRANO_ERR_NO_STRINGS) ? 1 : 2, 'error', friendly);
-          clientLogger.error(`[Tyrano] traduzione fallita:`, e);
-          setAutoTranslateError(friendly);
-          await tyTracker.fail(new Error(friendly));
-          runToast.error(friendly, { description: msg.startsWith('TYRANO_') ? undefined : msg });
-        } finally {
-          setAutoTranslateBusy(false);
-          setAutoTranslateProgress('');
-          autoTranslateRunningRef.current = false;
-        }
-        return;
+    const runTyrano = async (): Promise<StepResult> => {
+      const tgt = (targetLang || language || 'it').toLowerCase();
+      const t0 = Date.now();
+      // Come Visionaire: la scelta è dell'utente, non dedotta dalla presenza
+      // di una API key (vedi il commento nel ramo Visionaire).
+      const tyBackend: TranslationBackend = tyBackendChoice;
+      const tySteps = [
+        { label: `🔍 ${t('heroJob.tyranoStepDetect')}`, status: 'pending' as const },
+        { label: `📂 ${t('heroJob.tyranoStepExtract')}`, status: 'pending' as const },
+        { label: `✨ ${tyBackend === 'cloud' ? t('heroJob.stepTranslateCloud') : t('heroJob.stepTranslateOllama')}`, status: 'pending' as const },
+        { label: `🩹 ${t('heroJob.tyranoStepApply')}`, status: 'pending' as const },
+      ];
+      const tyStep = (idx: number, status: 'running' | 'done' | 'error', detail?: string) =>
+        setAutoTranslateSteps(prev => prev.map((s, i) => i === idx ? { ...s, status, detail } : i < idx ? { ...s, status: 'done' } : s));
+      // Tracking trasversale: guardia + progress globale + tray + Progetti
+      const tyTracker = startHeroTracking(progress, {
+        engineId: 'tyranoscript', engineLabel: 'TyranoScript', gamePath: installPath,
+        gameId: game.id || game.appid?.toString() || gameId, gameName: game.name || game.title,
+        gameImage: game.headerImage || game.coverUrl, sourceLang: 'ja', targetLang: tgt,
+        opTitle: t('heroJob.jobTitle').replace('{name}', game.name || game.title || 'TyranoScript'),
+        opDesc: t('heroJob.jobDescBg').replace('{engine}', `TyranoScript · ${tyBackend === 'cloud' ? 'Cloud' : 'Ollama'}`),
+      });
+      if (!tyTracker) {
+        runToast.info(t('heroJob.alreadyRunning'));
+        return 'finished';
       }
-    }
+      setAutoTranslateError(null);
+      setAutoTranslateResult(null);
+      setAutoTranslateSteps([...tySteps]);
+      setAutoTranslateActive(true);
+      // Import fuori dal try: le costanti d'errore servono anche nel catch.
+      const tyMod = await import('@/lib/tyrano-translate');
+      const { TYRANO_ERR_NO_ASAR, TYRANO_ERR_NO_STRINGS } = tyMod;
+      try {
+        // Il lavoro lo fa l'esecutore (AR-01); qui restano tracker e messaggi.
+        const outcome = await tyranoExecutor.run({
+          gamePath: installPath,
+          targetLang: tgt,
+          backend: tyBackend,
+          onProgress: (p) => {
+            if (p.phase === 'detect') tyStep(0, 'running');
+            else if (p.phase === 'extract') { tyStep(0, 'done'); tyStep(1, 'running'); }
+            else if (p.phase === 'translate') {
+              tyStep(1, 'done');
+              tyStep(2, 'running', `${p.done}/${p.total}`);
+              setAutoTranslateProgress(p.total ? `${p.done}/${p.total}` : '');
+              tyTracker.onProgress(p.done, p.total);
+            } else if (p.phase === 'apply') { tyStep(2, 'done'); tyStep(3, 'running'); }
+            else if (p.phase === 'done') tyStep(3, 'done');
+          },
+        });
+        if (outcome.kind === 'error') throw outcome.error;
+        if (outcome.kind === 'nothing') {
+          const why = outcome.reason.includes(TYRANO_ERR_NO_ASAR) ? t('heroJob.tyranoNoAsar') : t('heroJob.tyranoNoStrings');
+          tyStep(1, 'error', why);
+          await tyTracker.fail(new Error(why));
+          return passToNextMethod('tyrano-asar', why);
+        }
+        const r = outcome.report!;
+        tyStep(3, 'done', `${r.applied}/${r.total}`);
+        setAutoTranslateResult({
+          successRate: r.total ? Math.round((100 * r.translated) / r.total) : 0,
+          duration: Math.round((Date.now() - t0) / 60000), // MINUTI: il banner scrive "min" (il 03/08 mostrava 11731 "min" che erano secondi)
+          deliverables: 1,
+          errors: Math.max(0, r.total - r.translated),
+          engine: 'TyranoScript',
+          targetLang: tgt,
+          stringsTranslated: r.translated,
+          stringsTotal: r.total,
+          // `r.applied` (non `r.translated`): qui l'orchestratore distingue
+          // già fra tradotte e realmente applicate ai file.
+          verification: {
+            checked: 1, verified: r.applied > 0 ? 1 : 0, missing: [],
+            verifiedNames: r.applied > 0 ? ['TyranoScript'] : [],
+            stringsWritten: r.applied, runtimeOnly: false,
+          },
+        });
+        await tyTracker.done(r.translated, r.total);
+        recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
+        runToast.success(t('heroJob.tyranoDone').replace('{n}', String(r.translated)).replace('{total}', String(r.total)));
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        // Errori "parlanti" dell'orchestratore → messaggi onesti e specifici.
+        const friendly = e instanceof PreflightError
+          ? runErrorText(e)
+          : msg.includes(TYRANO_ERR_NO_ASAR)
+          ? t('heroJob.tyranoNoAsar')
+          : msg.includes(TYRANO_ERR_NO_STRINGS)
+            ? t('heroJob.tyranoNoStrings')
+            : t('heroJob.tyranoError').replace('{hint}', tyBackend === 'cloud' ? t('heroJob.hintApiKey') : t('heroJob.hintOllama'));
+        tyStep(msg.includes(TYRANO_ERR_NO_ASAR) || msg.includes(TYRANO_ERR_NO_STRINGS) ? 1 : 2, 'error', friendly);
+        clientLogger.error(`[Tyrano] traduzione fallita:`, e);
+        setAutoTranslateError(friendly);
+        await tyTracker.fail(new Error(friendly));
+        runToast.error(friendly, { description: msg.startsWith('TYRANO_') ? undefined : msg });
+      }
+      return 'finished';
+    };
 
     // ── Unity → XUnity AutoTranslator (runtime, non file-based) ─────────
     // Unity non ha una pipeline hero sui file: XUnity traduce a runtime.
     // String it! instrada quindi all'installazione BepInEx+XUnity (stesso flusso
     // del bottone patch), con messaggio onesto: "100% installato" ≠ tradotto,
     // serve avviare il gioco per catturare e tradurre le stringhe.
-    {
-      const engUn = currentEngine().toLowerCase();
-      if (engineMatches(engUn, 'unity')) {
-        setAutoTranslateError(null);
-        setAutoTranslateResult(null);
-        setAutoTranslateActive(true);
-        // Primo metodo del piano, se il gioco ha tabelle di localizzazione:
-        // scrivere i testi nei file del gioco. Non inietta nulla, quindi si
-        // prova PRIMA del controllo anti-cheat. Se il gioco non è fatto per
-        // questo metodo si scende a XUnity, come dice il piano.
-        const tgt = (targetLang || language || 'it').toLowerCase();
-        // Il gioco ha già quella lingua, nelle sue tabelle o a detta dello
-        // store: non c'è nulla da tradurre, e scendere a XUnity installerebbe
-        // un loader per niente (Mouthwashing, 13/11/2026). La scansione dei
-        // file qui non conta: è un'euristica, e un falso positivo fermerebbe
-        // il pulsante.
-        const tgtCc = (getCountryCode(tgt) ?? tgt).toUpperCase();
-        if (translationPlanRef.current?.unity_loc_languages.includes(tgt.split('-')[0])
-          || storeLanguages(game).some(l => (getCountryCode(l) ?? '').toUpperCase() === tgtCc)) {
-          const msg = t('stringItPlan.alreadyHasLanguage').replace('{lang}', currentFlag?.label ?? tgt.toUpperCase());
-          setAutoTranslateSteps([{ label: `📦 ${t('stringItPlan.unityStaticStep')}`, status: 'done', detail: msg }]);
-          runToast.info(msg, { duration: 20000 });
-          setAutoTranslateBusy(false);
-          setAutoTranslateProgress('');
-          autoTranslateRunningRef.current = false;
-          return;
-        }
-        if (findMethod(translationPlanRef.current, 'unity-loc-tables')) {
-          const stepLabel = `📦 ${t('stringItPlan.unityStaticStep')}`;
-          setAutoTranslateSteps([{ label: stepLabel, status: 'running' }]);
-          const outcome = await unityStaticExecutor.run({
-            gamePath: game.installPath,
-            targetLang: tgt,
-            backend: 'cloud',
-            translate: async (texts, source) => {
-              const res = await translateWithFallbackBatched(
-                { texts, targetLanguage: tgt, sourceLanguage: source, gameId: game.id || game.appid?.toString() || gameId },
-                20,
-                (done, total) => setAutoTranslateSteps([{
-                  label: stepLabel, status: 'running',
-                  detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(done)).replace('{total}', String(total)),
-                }]),
-              );
-              return { translations: res.success ? res.translations : texts.map(() => null), provider: res.provider, rejectedIndexes: res.rejectedIndexes };
-            },
-            onProgress: p => {
-              if (p.phase === 'writing') {
-                setAutoTranslateSteps([{ label: stepLabel, status: 'running', detail: t('stringItPlan.unityStaticWriting') }]);
-              }
-            },
-          });
-          if (outcome.kind === 'written' && outcome.report) {
-            const done = t('stringItPlan.unityStaticDone').replace('{language}', outcome.report.select_language);
-            const detail = t('stringItPlan.unityStaticDetail')
-              .replace('{strings}', String(outcome.report.strings_replaced))
-              .replace('{files}', String(outcome.report.files_changed.length))
-              .replace('{skipped}', String(outcome.report.entries_skipped));
-            setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: `${done} ${detail}` }]);
-            runToast.success(done, { description: detail, duration: 20000 });
-            recordDisplayHint({ kind: 'select-language', language: outcome.report.select_language });
-            recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
-            void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), `${done} ${detail}`);
-            setAutoTranslateBusy(false);
-            setAutoTranslateProgress('');
-            autoTranslateRunningRef.current = false;
-            return;
-          }
-          // Errore vero nella scrittura: la corsa si ferma (AR-01), non si
-          // installa XUnity sopra file toccati a metà.
-          if (outcome.kind === 'error') {
-            const why = outcomeReason(outcome).slice(0, 180);
-            setAutoTranslateSteps([{ label: stepLabel, status: 'error', detail: why }]);
-            setAutoTranslateError(why);
-            runToast.error(t('stringItPlan.unityStaticStep'), { description: why });
-            setAutoTranslateBusy(false);
-            setAutoTranslateProgress('');
-            autoTranslateRunningRef.current = false;
-            return;
-          }
-          clientLogger.info(`[StringIt] metodo statico Unity ${outcome.kind}: ${outcomeReason(outcome)}`);
-          runToast.info(t('stringItPlan.unityStaticFallback').replace('{reason}', outcomeReason(outcome).slice(0, 160)));
-        }
-        // Secondo passo di XUnity: se è già installato per questa lingua, i
-        // testi che ha catturato giocando (tradotti da Google) si ritraducono
-        // con la catena AI dell'app, in un file che XUnity preferisce al suo.
-        // Stessa lingua e stesso nome file di handleInstallUnityPatch e di
-        // «Migliora con AI», così i tre passi parlano dello stesso file.
-        const xuLang = targetLang || language || 'it';
-        const xuGameName = game.title || game.name || 'Game';
-        const xuStatus = await invoke<{ bepinex_installed: boolean; translation_dir_exists: boolean; captured_strings: number }>(
-          'get_translation_status', { gamePath: game.installPath, lang: xuLang, gameName: xuGameName },
-        ).catch(() => null);
-        // Passo AI: ritraduce le catture e traduce in anticipo i testi dei
-        // file del gioco. Gira anche subito dopo l'installazione, perché i
-        // testi dei file non aspettano che si giochi.
-        const xuPath = game.installPath;
-        const runXUnityAiStep = async () => {
-          const stepLabel = `🧠 ${t('stringItPlan.xunityAiStep')}`;
-          setAutoTranslateSteps([{ label: stepLabel, status: 'running' }]);
-          // Il lavoro lo fa l'esecutore (AR-01); qui restano passi e messaggi.
-          const result = await xunityExecutor({
-            lang: xuLang,
-            gameName: xuGameName,
-            translate: async (texts, context, bulk) => {
-              const res = await translateWithFallbackBatched(
-                {
-                  texts, context, targetLanguage: tgt, sourceLanguage: 'en', gameId: game.id || game.appid?.toString() || gameId,
-                  // Testi dei file del gioco: su Blake Manor il critico prendeva
-                  // il 73% del tempo, ~20 ore per 21.500 testi.
-                  ...(bulk ? { reflection: 'off' as const } : {}),
-                },
-                20,
-              );
-              return { translations: res.success ? res.translations : texts.map(() => null), provider: res.provider };
-            },
-          }).run({
-            gamePath: xuPath,
-            targetLang: tgt,
-            backend: 'cloud',
-            onProgress: (p) => setAutoTranslateSteps([{
-              label: stepLabel, status: 'running',
-              detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(p.done)).replace('{total}', String(p.total)),
-            }]),
-          });
-          if (result.kind === 'written') {
-            const outcome = result.report!;
-            const done = t('stringItPlan.xunityAiDone').replace('{changed}', String(outcome.changed));
-            const failedPart = outcome.failed > 0
-              ? `${done} ${t('stringItPlan.xunityAiFailedPart').replace('{failed}', String(outcome.failed))}`
-              : done;
-            const detail = outcome.stopped ? `${failedPart} ${t('stringItPlan.xunityAiStopped')}` : failedPart;
-            setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail }]);
-            runToast.success(done, { description: detail === done ? undefined : detail, duration: 20000 });
-            recordRunCounts(result.extracted, result.written, result.model, result);
-            void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), detail);
-          } else if (result.kind === 'nothing') {
-            const msg = t('stringItPlan.xunityAiNoCaptures');
-            setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: msg }]);
-            runToast.info(msg, { duration: 20000 });
-          } else {
-            const msg = t('stringItPlan.xunityAiFailed').replace('{reason}', outcomeReason(result).slice(0, 160));
-            setAutoTranslateSteps([{ label: stepLabel, status: 'error', detail: msg }]);
-            setAutoTranslateError(msg);
-            runToast.error(msg);
-          }
-        };
-        if (xuStatus?.bepinex_installed && xuStatus.translation_dir_exists) {
-          await runXUnityAiStep();
-          setAutoTranslateBusy(false);
-          setAutoTranslateProgress('');
-          autoTranslateRunningRef.current = false;
-          return;
-        }
-        // Anti-cheat: XUnity inietta un loader nel gioco, quindi non si installa.
-        if (findMethod(translationPlanRef.current, 'unity-xunity')?.blocked_by) {
-          const blockedMsg = t('stringItPlan.injectionBlocked').replace('{name}', translationPlanRef.current?.anti_cheat ?? '');
-          setAutoTranslateSteps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'error', detail: blockedMsg }]);
-          setAutoTranslateError(blockedMsg);
-          setAutoTranslateBusy(false);
-          setAutoTranslateProgress('');
-          autoTranslateRunningRef.current = false;
-          return;
-        }
-        setAutoTranslateSteps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'running' }]);
-        try {
-          const ok = await handleInstallUnityPatch();
-          if (ok) {
-            setAutoTranslateSteps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'done', detail: `${t('heroJob.unityRouteDone')} ${t('stringItPlan.xunityAiNext')}` }]);
-            runToast.success(t('heroJob.unityRouteDone'));
-            await runXUnityAiStep();
-          } else {
-            setAutoTranslateSteps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'error', detail: t('heroJob.unityRouteFail') }]);
-            setAutoTranslateError(t('heroJob.unityRouteFail'));
-          }
-        } finally {
-          setAutoTranslateBusy(false);
-          setAutoTranslateProgress('');
-          autoTranslateRunningRef.current = false;
-        }
-        return;
+    const unityTarget = (targetLang || language || 'it').toLowerCase();
+    /** Prima di ogni metodo Unity: true se il gioco ha già la lingua e non c'è niente da fare. */
+    const unityHasLanguage = (): boolean => {
+      setAutoTranslateError(null);
+      setAutoTranslateResult(null);
+      setAutoTranslateActive(true);
+      const tgt = unityTarget;
+      // Il gioco ha già quella lingua, nelle sue tabelle o a detta dello
+      // store: non c'è nulla da tradurre, e scendere a XUnity installerebbe
+      // un loader per niente (Mouthwashing, 13/11/2026). La scansione dei
+      // file qui non conta: è un'euristica, e un falso positivo fermerebbe
+      // il pulsante.
+      const tgtCc = (getCountryCode(tgt) ?? tgt).toUpperCase();
+      if (translationPlanRef.current?.unity_loc_languages.includes(tgt.split('-')[0])
+        || storeLanguages(game).some(l => (getCountryCode(l) ?? '').toUpperCase() === tgtCc)) {
+        const msg = t('stringItPlan.alreadyHasLanguage').replace('{lang}', currentFlag?.label ?? tgt.toUpperCase());
+        setAutoTranslateSteps([{ label: `📦 ${t('stringItPlan.unityStaticStep')}`, status: 'done', detail: msg }]);
+        runToast.info(msg, { duration: 20000 });
+        return true;
       }
-    }
+      return false;
+    };
+
+    // Primo metodo del piano, se il gioco ha tabelle di localizzazione:
+    // scrivere i testi nei file del gioco. Non inietta nulla, quindi si prova
+    // PRIMA del controllo anti-cheat; se non trova niente tocca a XUnity.
+    const runUnityTables = async (): Promise<StepResult> => {
+      const tgt = unityTarget;
+      const stepLabel = `📦 ${t('stringItPlan.unityStaticStep')}`;
+      setAutoTranslateSteps([{ label: stepLabel, status: 'running' }]);
+      const outcome = await unityStaticExecutor.run({
+        gamePath: installPath,
+        targetLang: tgt,
+        backend: 'cloud',
+        translate: async (texts, source) => {
+          const res = await translateWithFallbackBatched(
+            { texts, targetLanguage: tgt, sourceLanguage: source, gameId: game.id || game.appid?.toString() || gameId },
+            20,
+            (done, total) => setAutoTranslateSteps([{
+              label: stepLabel, status: 'running',
+              detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(done)).replace('{total}', String(total)),
+            }]),
+          );
+          return { translations: res.success ? res.translations : texts.map(() => null), provider: res.provider, rejectedIndexes: res.rejectedIndexes };
+        },
+        onProgress: p => {
+          if (p.phase === 'writing') {
+            setAutoTranslateSteps([{ label: stepLabel, status: 'running', detail: t('stringItPlan.unityStaticWriting') }]);
+          }
+        },
+      });
+      if (outcome.kind === 'written' && outcome.report) {
+        const done = t('stringItPlan.unityStaticDone').replace('{language}', outcome.report.select_language);
+        const detail = t('stringItPlan.unityStaticDetail')
+          .replace('{strings}', String(outcome.report.strings_replaced))
+          .replace('{files}', String(outcome.report.files_changed.length))
+          .replace('{skipped}', String(outcome.report.entries_skipped));
+        setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: `${done} ${detail}` }]);
+        runToast.success(done, { description: detail, duration: 20000 });
+        recordDisplayHint({ kind: 'select-language', language: outcome.report.select_language });
+        recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
+        void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), `${done} ${detail}`);
+        return 'finished';
+      }
+      // Errore vero nella scrittura: la corsa si ferma (AR-01), non si
+      // installa XUnity sopra file toccati a metà.
+      if (outcome.kind === 'error') {
+        const why = outcomeReason(outcome).slice(0, 180);
+        setAutoTranslateSteps([{ label: stepLabel, status: 'error', detail: why }]);
+        setAutoTranslateError(why);
+        runToast.error(t('stringItPlan.unityStaticStep'), { description: why });
+        return 'finished';
+      }
+      clientLogger.info(`[StringIt] metodo statico Unity ${outcome.kind}: ${outcomeReason(outcome)}`);
+      runToast.info(t('stringItPlan.unityStaticFallback').replace('{reason}', outcomeReason(outcome).slice(0, 160)));
+      return 'next';
+    };
+
+    const runXUnity = async (): Promise<StepResult> => {
+      const tgt = unityTarget;
+      // Secondo passo di XUnity: se è già installato per questa lingua, i
+      // testi che ha catturato giocando (tradotti da Google) si ritraducono
+      // con la catena AI dell'app, in un file che XUnity preferisce al suo.
+      // Stessa lingua e stesso nome file di handleInstallUnityPatch e di
+      // «Migliora con AI», così i tre passi parlano dello stesso file.
+      const xuLang = targetLang || language || 'it';
+      const xuGameName = game.title || game.name || 'Game';
+      const xuStatus = await invoke<{ bepinex_installed: boolean; translation_dir_exists: boolean; captured_strings: number }>(
+        'get_translation_status', { gamePath: installPath, lang: xuLang, gameName: xuGameName },
+      ).catch(() => null);
+      // Passo AI: ritraduce le catture e traduce in anticipo i testi dei
+      // file del gioco. Gira anche subito dopo l'installazione, perché i
+      // testi dei file non aspettano che si giochi.
+      const xuPath = installPath;
+      const runXUnityAiStep = async () => {
+        const stepLabel = `🧠 ${t('stringItPlan.xunityAiStep')}`;
+        setAutoTranslateSteps([{ label: stepLabel, status: 'running' }]);
+        // Il lavoro lo fa l'esecutore (AR-01); qui restano passi e messaggi.
+        const result = await xunityExecutor({
+          lang: xuLang,
+          gameName: xuGameName,
+          translate: async (texts, context, bulk) => {
+            const res = await translateWithFallbackBatched(
+              {
+                texts, context, targetLanguage: tgt, sourceLanguage: 'en', gameId: game.id || game.appid?.toString() || gameId,
+                // Testi dei file del gioco: su Blake Manor il critico prendeva
+                // il 73% del tempo, ~20 ore per 21.500 testi.
+                ...(bulk ? { reflection: 'off' as const } : {}),
+              },
+              20,
+            );
+            return { translations: res.success ? res.translations : texts.map(() => null), provider: res.provider };
+          },
+        }).run({
+          gamePath: xuPath,
+          targetLang: tgt,
+          backend: 'cloud',
+          onProgress: (p) => setAutoTranslateSteps([{
+            label: stepLabel, status: 'running',
+            detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(p.done)).replace('{total}', String(p.total)),
+          }]),
+        });
+        if (result.kind === 'written') {
+          const outcome = result.report!;
+          const done = t('stringItPlan.xunityAiDone').replace('{changed}', String(outcome.changed));
+          const failedPart = outcome.failed > 0
+            ? `${done} ${t('stringItPlan.xunityAiFailedPart').replace('{failed}', String(outcome.failed))}`
+            : done;
+          const detail = outcome.stopped ? `${failedPart} ${t('stringItPlan.xunityAiStopped')}` : failedPart;
+          setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail }]);
+          runToast.success(done, { description: detail === done ? undefined : detail, duration: 20000 });
+          recordRunCounts(result.extracted, result.written, result.model, result);
+          void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), detail);
+        } else if (result.kind === 'nothing') {
+          const msg = t('stringItPlan.xunityAiNoCaptures');
+          setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: msg }]);
+          runToast.info(msg, { duration: 20000 });
+        } else {
+          const msg = t('stringItPlan.xunityAiFailed').replace('{reason}', outcomeReason(result).slice(0, 160));
+          setAutoTranslateSteps([{ label: stepLabel, status: 'error', detail: msg }]);
+          setAutoTranslateError(msg);
+          runToast.error(msg);
+        }
+      };
+      if (xuStatus?.bepinex_installed && xuStatus.translation_dir_exists) {
+        await runXUnityAiStep();
+        return 'finished';
+      }
+      // Anti-cheat: XUnity inietta un loader nel gioco, quindi non si installa.
+      if (findMethod(translationPlanRef.current, 'unity-xunity')?.blocked_by) {
+        const blockedMsg = t('stringItPlan.injectionBlocked').replace('{name}', translationPlanRef.current?.anti_cheat ?? '');
+        setAutoTranslateSteps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'error', detail: blockedMsg }]);
+        setAutoTranslateError(blockedMsg);
+        return 'finished';
+      }
+      setAutoTranslateSteps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'running' }]);
+      const ok = await handleInstallUnityPatch();
+      if (ok) {
+        setAutoTranslateSteps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'done', detail: `${t('heroJob.unityRouteDone')} ${t('stringItPlan.xunityAiNext')}` }]);
+        runToast.success(t('heroJob.unityRouteDone'));
+        await runXUnityAiStep();
+      } else {
+        setAutoTranslateSteps([{ label: `🩹 ${t('heroJob.unityRouteStep')}`, status: 'error', detail: t('heroJob.unityRouteFail') }]);
+        setAutoTranslateError(t('heroJob.unityRouteFail'));
+      }
+      return 'finished';
+    };
 
     // ── Unreal Engine → traduzione AI .locres → pak override (_P.pak) ───
     // Se il gioco espone .locres, String it! usa direttamente il flusso
     // "Migliora con AI" del pannello Unreal (upgradeUEWithAI, con toast e
     // progress propri). Senza .locres: messaggio onesto, niente workflow generico.
-    {
-      const engUe = currentEngine().toLowerCase();
-      if (engineMatches(engUe, 'unreal')) {
-        const t0 = Date.now();
-        setAutoTranslateError(null);
-        setAutoTranslateResult(null);
-        setAutoTranslateActive(true);
-        const ueSteps = [
-          { label: `🔍 ${t('heroJob.unrealStepDetect')}`, status: 'running' as const },
-          { label: `✨ ${t('heroJob.unrealStepTranslate')}`, status: 'pending' as const },
-        ];
-        setAutoTranslateSteps([...ueSteps]);
-        try {
-          const st = await invoke<{ has_locres?: boolean; locres_count?: number }>(
-            'get_unreal_localization_status', { gamePath: game.installPath }
-          ).catch(() => null);
-          // Serve locres_count > 0: has_locres può essere true con count 0 (es. pak
-          // criptati/formato custom) → l'estrazione scansionerebbe GB di pak per
-          // minuti prima di fallire. Con 0 stringhe diamo subito il messaggio onesto.
-          let quanti = (st?.has_locres && (st?.locres_count ?? 0) > 0) ? (st?.locres_count ?? 0) : 0;
-          let dove = '.locres';
-          // Un errore dell'estrazione non è tutto uguale: «pak cifrato, serve la
-          // chiave» è una porta chiusa a chiave, non un gioco senza testo. Va
-          // distinto, perché una chiave l'utente può procurarsela.
-          let serveChiaveAes = false;
-          // Chiave già salvata ma che non apre il pak: caso distinto, perché
-          // finiva nel ramo generico e l'utente leggeva «non espone testi
-          // estraibili» avendo in cassaforte l'unica cosa che poteva sistemare.
-          let chiaveAesSbagliata = false;
-
-          // Su disco niente: i giochi UE5 moderni tengono i .locres DENTRO i
-          // container (IoStore .utoc/.ucas) o dentro il .pak, compressi Oodle.
-          // I giochi IoStore sono così: 0 file sciolti, tutte le stringhe nel pak. Prima ci si
-          // fermava qui dichiarando "nessuna localizzazione estraibile" — falso.
-          // Il piano ha già contato i .locres negli indici dei contenitori: se
-          // sono tutti di motore e plugin (DREAD FLATS) l'estrazione leggerebbe
-          // tutti i pak per niente. Si passa subito al metodo successivo.
-          const senzaLocresDelGioco = Boolean(findMethod(translationPlanRef.current, 'unreal-locres')?.skip_reason);
-          if (quanti === 0 && senzaLocresDelGioco) {
-            runToast.info(t('stringItPlan.skippedNoGameLocres'));
-          } else if (quanti === 0) {
-            const daContainer = await invoke<{ entries?: unknown[] }>(
-              'extract_iostore_localization', { gamePath: game.installPath }
-            ).catch((err: unknown) => {
-              const msg = String(err);
-              if (msg.includes('PAK_ENCRYPTED_NEEDS_AES_KEY')) serveChiaveAes = true;
-              else if (msg.includes('PAK_ENCRYPTED_WRONG_AES_KEY')) chiaveAesSbagliata = true;
-              return null;
-            });
-            const n = daContainer?.entries?.length ?? 0;
-            if (n > 0) { quanti = n; dove = `${n} stringhe nel pak`; }
+    const ueSteps = [
+      { label: `🔍 ${t('heroJob.unrealStepDetect')}`, status: 'running' as const },
+      { label: `✨ ${t('heroJob.unrealStepTranslate')}`, status: 'pending' as const },
+    ];
+    /** Il gioco non espone testi: il pannello lo spiega e il toast offre l'OCR. */
+    const showUnrealNoText = () => {
+      setAutoTranslateSteps([{ ...ueSteps[0], status: 'error', detail: t('heroJob.unrealNoLocres') }]);
+      setAutoTranslateError(t('heroJob.unrealNoLocresShort'));
+      runToast.error(t('heroJob.unrealNoLocresShort'), {
+        action: linkAction(t('heroJob.tryLiveOcr'), ocrTranslatorHref(
+          game.title || game.name || '',
+          mergeGameLanguages(detectedLanguages, storeLanguages(game)),
+          targetLang || language || 'it',
+        ), router.push),
+        duration: 10000,
+      });
+    };
+    // Niente .locres del gioco: i testi possono stare in un DataTable
+    // con una colonna per lingua (DREAD FLATS, 17/12/2026). Si scrive
+    // la traduzione nella colonna inglese, in un _P; se il gioco non ne
+    // ha, il metodo lo dice e si prosegue come prima.
+    const runUnrealTable = async (): Promise<StepResult> => {
+      setAutoTranslateError(null);
+      setAutoTranslateResult(null);
+      setAutoTranslateActive(true);
+      const tgt = targetLang || language || 'it';
+      const stepLabel = `🌐 ${t('stringItPlan.ueLangTableStep')}`;
+      setAutoTranslateSteps([{ label: stepLabel, status: 'running' }]);
+      const outcome = await unrealLanguageTableExecutor.run({
+        gamePath: installPath,
+        targetLang: tgt,
+        backend: 'cloud',
+        translate: async (texts, source) => {
+          const res = await translateWithFallbackBatched(
+            { texts, targetLanguage: tgt, sourceLanguage: source, gameId: game.id || game.appid?.toString() || gameId },
+            20,
+            (done, total) => setAutoTranslateSteps([{
+              label: stepLabel, status: 'running',
+              detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(done)).replace('{total}', String(total)),
+            }]),
+          );
+          return { translations: res.success ? res.translations : texts.map(() => null), provider: res.provider, rejectedIndexes: res.rejectedIndexes };
+        },
+        onProgress: p => {
+          if (p.phase === 'writing') {
+            setAutoTranslateSteps([{ label: stepLabel, status: 'running', detail: t('stringItPlan.ueLangTableWriting') }]);
           }
-
-          // Niente .locres del gioco: i testi possono stare in un DataTable
-          // con una colonna per lingua (DREAD FLATS, 17/12/2026). Si scrive
-          // la traduzione nella colonna inglese, in un _P; se il gioco non ne
-          // ha, il metodo lo dice e si prosegue come prima.
-          if (quanti === 0 && !serveChiaveAes && !chiaveAesSbagliata
-            && findMethod(translationPlanRef.current, 'unreal-language-table')) {
-            const tgt = targetLang || language || 'it';
-            const stepLabel = `🌐 ${t('stringItPlan.ueLangTableStep')}`;
-            setAutoTranslateSteps([{ label: stepLabel, status: 'running' }]);
-            const outcome = await unrealLanguageTableExecutor.run({
-              gamePath: game.installPath,
-              targetLang: tgt,
-              backend: 'cloud',
-              translate: async (texts, source) => {
-                const res = await translateWithFallbackBatched(
-                  { texts, targetLanguage: tgt, sourceLanguage: source, gameId: game.id || game.appid?.toString() || gameId },
-                  20,
-                  (done, total) => setAutoTranslateSteps([{
-                    label: stepLabel, status: 'running',
-                    detail: t('stringItPlan.unityStaticTranslating').replace('{done}', String(done)).replace('{total}', String(total)),
-                  }]),
-                );
-                return { translations: res.success ? res.translations : texts.map(() => null), provider: res.provider, rejectedIndexes: res.rejectedIndexes };
-              },
-              onProgress: p => {
-                if (p.phase === 'writing') {
-                  setAutoTranslateSteps([{ label: stepLabel, status: 'running', detail: t('stringItPlan.ueLangTableWriting') }]);
-                }
-              },
-            });
-            if (outcome.kind === 'written' && outcome.report) {
-              const done = t('stringItPlan.ueLangTableDone').replace('{language}', outcome.report.select_language);
-              const detail = t('stringItPlan.ueLangTableDetail')
-                .replace('{strings}', String(outcome.report.strings_replaced))
-                .replace('{tables}', String(outcome.report.tables_changed));
-              setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: `${done} ${detail}` }]);
-              runToast.success(done, { description: detail, duration: 20000 });
-              recordDisplayHint({ kind: 'select-language', language: outcome.report.select_language });
-              recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
-              void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), `${done} ${detail}`);
-              return;
-            }
-            // Errore vero (scrittura o ricomposizione del pak): la corsa si
-            // ferma (AR-01); il ripristino lo offre il pannello.
-            if (outcome.kind === 'error') {
-              const why = outcomeReason(outcome).slice(0, 180);
-              setAutoTranslateSteps([{ label: stepLabel, status: 'error', detail: why }]);
-              setAutoTranslateError(why);
-              runToast.error(t('stringItPlan.ueLangTableStep'), { description: why });
-              return;
-            }
-            clientLogger.info(`[StringIt] tabella delle lingue Unreal ${outcome.kind}: ${outcomeReason(outcome)}`);
-            runToast.info(t('stringItPlan.ueLangTableFallback').replace('{reason}', outcomeReason(outcome).slice(0, 160)));
-            setAutoTranslateSteps([...ueSteps]);
-          }
-
-          if (quanti > 0) {
-            const rilevato = dove === '.locres' ? `${quanti} .locres` : dove;
-            setAutoTranslateSteps([
-              { ...ueSteps[0], status: 'done', detail: rilevato },
-              { ...ueSteps[1], status: 'running' },
-            ]);
-            // Toast e progress li gestisce upgradeUEWithAI; l'ESITO decide lo
-            // stepper. Prima il passo diventava verde comunque: anche con 0
-            // stringhe cambiate, un errore, o una traduzione già in corso dal
-            // pannello Unreal (in quel caso la funzione usciva subito).
-            const esito = await upgradeUEWithAI();
-            if (esito.ok) {
-              setAutoTranslateSteps([
-                { ...ueSteps[0], status: 'done', detail: rilevato },
-                { ...ueSteps[1], status: 'done', detail: `${esito.changed}/${esito.total}` },
-              ]);
-              const pakName = esito.pakPath?.split(/[\\/]/).pop() || '_P.pak';
-              setAutoTranslateResult({
-                successRate: esito.total ? Math.round((100 * esito.changed) / esito.total) : 0,
-                duration: Math.round((Date.now() - t0) / 60000), // MINUTI, come negli altri percorsi hero
-                deliverables: 1,
-                errors: Math.max(0, esito.total - esito.changed),
-                engine: 'Unreal Engine',
-                targetLang: targetLang || language || 'it',
-                stringsTranslated: esito.changed,
-                stringsTotal: esito.total,
-                ...(esito.byCause ? { byCause: esito.byCause } : {}),
-                // auto_translate_unreal risponde Ok solo dopo aver scritto il
-                // pak (e, sui giochi IoStore, verificato la tripletta su disco).
-                verification: {
-                  checked: 1, verified: 1, missing: [],
-                  verifiedNames: [pakName],
-                  stringsWritten: esito.changed, runtimeOnly: false,
-                },
-              });
-            } else {
-              // Il motivo va solo nel banner: lo stesso testo anche nel
-              // dettaglio del passo sarebbe la ripetizione tolta il 18/08.
-              setAutoTranslateSteps([
-                { ...ueSteps[0], status: 'done', detail: rilevato },
-                { ...ueSteps[1], status: 'error' },
-              ]);
-              setAutoTranslateError(esito.error || t('gameDetail.errNoTranslationEffect'));
-            }
-          } else if (serveChiaveAes || chiaveAesSbagliata) {
-            // Porta chiusa a chiave, non stanza vuota. Il pannello mostra il
-            // campo per la chiave AES invece dell'errore generico: GameStringer
-            // non ricostruisce la chiave (sarebbe aggirare una protezione, e la
-            // nostra ANTI_PIRACY.md dice che non lo facciamo), ma se l'utente ce
-            // l'ha la usa — come `repak --aes-key`.
-            // Qui il runtime NON si prova: prima va data la chiave. Se il
-            // piano lo prevede, il riepilogo lo dice invece di tacerlo (su
-            // Fobia, il 16/11/2026, il passo 2 del piano spariva e basta).
-            setAutoTranslateSteps([
-              { ...ueSteps[0], status: 'error', detail: t('heroJob.pakEncryptedDetail') },
-              ...(findMethod(translationPlanRef.current, 'runtime-hook') ? [{
-                label: t('stringItPlan.methods.runtime-hook'),
-                status: 'skipped' as const,
-                detail: t('stringItPlan.runtimeSkippedNeedsKey'),
-              }] : []),
-            ]);
-            setAutoTranslateError(chiaveAesSbagliata ? 'PAK_ENCRYPTED_WRONG_AES_KEY' : 'PAK_ENCRYPTED_NEEDS_AES_KEY');
-          } else {
-            // Il gioco non espone testi estraibili (misurato: succede sui giochi
-            // UE che tengono tutto in .uasset compressi). Il messaggio resta
-            // onesto, ma NON si rimanda l'utente a cercare strumenti: si offre
-            // UNA azione cliccabile (principio UN PULSANTE, 04/08/2026 sera).
-            // Il toast duplicava parola per parola il pannello: tolto.
-            // 18/08: il toast era stato accorciato, ma la ripetizione era
-            // rimasta QUI — stesso identico testo nel dettaglio dello step E
-            // nel banner d'errore, uno sopra l'altro nella stessa schermata
-            // (visto in uno screenshot di Davide su The Skin Stapler). Ora il
-            // pannello spiega e il banner sintetizza: due posti, due funzioni.
-            setAutoTranslateSteps([{ ...ueSteps[0], status: 'error', detail: t('heroJob.unrealNoLocres') }]);
-            setAutoTranslateError(t('heroJob.unrealNoLocresShort'));
-            runToast.error(t('heroJob.unrealNoLocresShort'), {
-              action: linkAction(t('heroJob.tryLiveOcr'), ocrTranslatorHref(
-                game.title || game.name || '',
-                mergeGameLanguages(detectedLanguages, storeLanguages(game)),
-                targetLang || language || 'it',
-              ), router.push),
-              duration: 10000,
-            });
-            void tryRuntimeFallback('failure', { injected: 0 });
-          }
-        } finally {
-          setAutoTranslateBusy(false);
-          setAutoTranslateProgress('');
-          autoTranslateRunningRef.current = false;
-        }
-        return;
+        },
+      });
+      if (outcome.kind === 'written' && outcome.report) {
+        const done = t('stringItPlan.ueLangTableDone').replace('{language}', outcome.report.select_language);
+        const detail = t('stringItPlan.ueLangTableDetail')
+          .replace('{strings}', String(outcome.report.strings_replaced))
+          .replace('{tables}', String(outcome.report.tables_changed));
+        setAutoTranslateSteps([{ label: stepLabel, status: 'done', detail: `${done} ${detail}` }]);
+        runToast.success(done, { description: detail, duration: 20000 });
+        recordDisplayHint({ kind: 'select-language', language: outcome.report.select_language });
+        recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
+        void activityHistory.trackPatch(game.name || game.title || '', game.appid?.toString(), `${done} ${detail}`);
+        return 'finished';
       }
-    }
+      // Errore vero (scrittura o ricomposizione del pak): la corsa si
+      // ferma (AR-01); il ripristino lo offre il pannello.
+      if (outcome.kind === 'error') {
+        const why = outcomeReason(outcome).slice(0, 180);
+        setAutoTranslateSteps([{ label: stepLabel, status: 'error', detail: why }]);
+        setAutoTranslateError(why);
+        runToast.error(t('stringItPlan.ueLangTableStep'), { description: why });
+        return 'finished';
+      }
+      clientLogger.info(`[StringIt] tabella delle lingue Unreal ${outcome.kind}: ${outcomeReason(outcome)}`);
+      runToast.info(t('stringItPlan.ueLangTableFallback').replace('{reason}', outcomeReason(outcome).slice(0, 160)));
+      showUnrealNoText();
+      return 'next';
+    };
+
+    const runUnrealLocres = async (): Promise<StepResult> => {
+      const t0 = Date.now();
+      setAutoTranslateError(null);
+      setAutoTranslateResult(null);
+      setAutoTranslateActive(true);
+      setAutoTranslateSteps([...ueSteps]);
+      const st = await invoke<{ has_locres?: boolean; locres_count?: number }>(
+        'get_unreal_localization_status', { gamePath: installPath }
+      ).catch(() => null);
+      // Serve locres_count > 0: has_locres può essere true con count 0 (es. pak
+      // criptati/formato custom) → l'estrazione scansionerebbe GB di pak per
+      // minuti prima di fallire. Con 0 stringhe diamo subito il messaggio onesto.
+      let quanti = (st?.has_locres && (st?.locres_count ?? 0) > 0) ? (st?.locres_count ?? 0) : 0;
+      let dove = '.locres';
+      // Un errore dell'estrazione non è tutto uguale: «pak cifrato, serve la
+      // chiave» è una porta chiusa a chiave, non un gioco senza testo. Va
+      // distinto, perché una chiave l'utente può procurarsela.
+      let serveChiaveAes = false;
+      // Chiave già salvata ma che non apre il pak: caso distinto, perché
+      // finiva nel ramo generico e l'utente leggeva «non espone testi
+      // estraibili» avendo in cassaforte l'unica cosa che poteva sistemare.
+      let chiaveAesSbagliata = false;
+
+      // Su disco niente: i giochi UE5 moderni tengono i .locres DENTRO i
+      // container (IoStore .utoc/.ucas) o dentro il .pak, compressi Oodle.
+      // I giochi IoStore sono così: 0 file sciolti, tutte le stringhe nel pak. Prima ci si
+      // fermava qui dichiarando "nessuna localizzazione estraibile" — falso.
+      if (quanti === 0) {
+        const daContainer = await invoke<{ entries?: unknown[] }>(
+          'extract_iostore_localization', { gamePath: installPath }
+        ).catch((err: unknown) => {
+          const msg = String(err);
+          if (msg.includes('PAK_ENCRYPTED_NEEDS_AES_KEY')) serveChiaveAes = true;
+          else if (msg.includes('PAK_ENCRYPTED_WRONG_AES_KEY')) chiaveAesSbagliata = true;
+          return null;
+        });
+        const n = daContainer?.entries?.length ?? 0;
+        if (n > 0) { quanti = n; dove = `${n} stringhe nel pak`; }
+      }
+
+      if (quanti > 0) {
+        const rilevato = dove === '.locres' ? `${quanti} .locres` : dove;
+        setAutoTranslateSteps([
+          { ...ueSteps[0], status: 'done', detail: rilevato },
+          { ...ueSteps[1], status: 'running' },
+        ]);
+        // Toast e progress li gestisce upgradeUEWithAI; l'ESITO decide lo
+        // stepper. Prima il passo diventava verde comunque: anche con 0
+        // stringhe cambiate, un errore, o una traduzione già in corso dal
+        // pannello Unreal (in quel caso la funzione usciva subito).
+        const esito = await upgradeUEWithAI();
+        if (esito.ok) {
+          setAutoTranslateSteps([
+            { ...ueSteps[0], status: 'done', detail: rilevato },
+            { ...ueSteps[1], status: 'done', detail: `${esito.changed}/${esito.total}` },
+          ]);
+          const pakName = esito.pakPath?.split(/[\\/]/).pop() || '_P.pak';
+          setAutoTranslateResult({
+            successRate: esito.total ? Math.round((100 * esito.changed) / esito.total) : 0,
+            duration: Math.round((Date.now() - t0) / 60000), // MINUTI, come negli altri percorsi hero
+            deliverables: 1,
+            errors: Math.max(0, esito.total - esito.changed),
+            engine: 'Unreal Engine',
+            targetLang: targetLang || language || 'it',
+            stringsTranslated: esito.changed,
+            stringsTotal: esito.total,
+            ...(esito.byCause ? { byCause: esito.byCause } : {}),
+            // auto_translate_unreal risponde Ok solo dopo aver scritto il
+            // pak (e, sui giochi IoStore, verificato la tripletta su disco).
+            verification: {
+              checked: 1, verified: 1, missing: [],
+              verifiedNames: [pakName],
+              stringsWritten: esito.changed, runtimeOnly: false,
+            },
+          });
+        } else {
+          // Il motivo va solo nel banner: lo stesso testo anche nel
+          // dettaglio del passo sarebbe la ripetizione tolta il 18/08.
+          setAutoTranslateSteps([
+            { ...ueSteps[0], status: 'done', detail: rilevato },
+            { ...ueSteps[1], status: 'error' },
+          ]);
+          setAutoTranslateError(esito.error || t('gameDetail.errNoTranslationEffect'));
+        }
+      } else if (serveChiaveAes || chiaveAesSbagliata) {
+        // Porta chiusa a chiave, non stanza vuota. Il pannello mostra il
+        // campo per la chiave AES invece dell'errore generico: GameStringer
+        // non ricostruisce la chiave (sarebbe aggirare una protezione, e la
+        // nostra ANTI_PIRACY.md dice che non lo facciamo), ma se l'utente ce
+        // l'ha la usa — come `repak --aes-key`.
+        // Qui il runtime NON si prova: prima va data la chiave. Se il
+        // piano lo prevede, il riepilogo lo dice invece di tacerlo (su
+        // Fobia, il 16/11/2026, il passo 2 del piano spariva e basta).
+        setAutoTranslateSteps([
+          { ...ueSteps[0], status: 'error', detail: t('heroJob.pakEncryptedDetail') },
+          ...(findMethod(translationPlanRef.current, 'runtime-hook') ? [{
+            label: t('stringItPlan.methods.runtime-hook'),
+            status: 'skipped' as const,
+            detail: t('stringItPlan.runtimeSkippedNeedsKey'),
+          }] : []),
+        ]);
+        setAutoTranslateError(chiaveAesSbagliata ? 'PAK_ENCRYPTED_WRONG_AES_KEY' : 'PAK_ENCRYPTED_NEEDS_AES_KEY');
+      } else {
+        // Il gioco non espone testi estraibili (misurato: succede sui giochi
+        // UE che tengono tutto in .uasset compressi). Il messaggio resta
+        // onesto, ma NON si rimanda l'utente a cercare strumenti: si offre
+        // UNA azione cliccabile (principio UN PULSANTE, 04/08/2026 sera).
+        // Il toast duplicava parola per parola il pannello: tolto.
+        // 18/08: il toast era stato accorciato, ma la ripetizione era
+        // rimasta QUI — stesso identico testo nel dettaglio dello step E
+        // nel banner d'errore, uno sopra l'altro nella stessa schermata
+        // (visto in uno screenshot di Davide su The Skin Stapler). Ora il
+        // pannello spiega e il banner sintetizza: due posti, due funzioni.
+        showUnrealNoText();
+        return 'next';
+      }
+      return 'finished';
+    };
 
     // ── Godot ───────────────────────────────────────────────────────────
     // 1) Se nel .pck c'è un *.en.translation: traduzione automatica, il .translation
     //    italiano viene aggiunto in coda al .pck (godot_patcher.rs). 2) Altrimenti
     //    pagina dedicata (niente dirottamento silenzioso) + discesa del piano.
-    {
-      const engG = currentEngine().toLowerCase();
-      if (engineMatches(engG, 'godot')) {
-        const gTgt = (targetLang || language || 'it').toLowerCase();
-        const gTracker = startHeroTracking(progress, {
-          engineId: 'godot', engineLabel: 'Godot', gamePath: game.installPath,
-          gameId: game.id || game.appid?.toString() || gameId, gameName: game.name || game.title,
-          gameImage: game.headerImage || game.coverUrl, sourceLang: 'en', targetLang: gTgt,
-          opTitle: t('heroJob.jobTitle').replace('{name}', game.name || game.title || 'Godot'),
-          opDesc: t('heroJob.jobDescBg').replace('{engine}', 'Godot'),
-        });
-        if (!gTracker) {
-          runToast.info(t('heroJob.alreadyRunning'));
-          setAutoTranslateBusy(false); autoTranslateRunningRef.current = false;
-          return;
-        }
-        const gToastId = runToast.loading(t('gameDetail.loadingGodotRead'));
-        try {
-          // Il lavoro lo fa l'esecutore (AR-01); qui restano tracker e messaggi.
-          const outcome = await godotExecutor.run({
-            gamePath: game.installPath,
-            targetLang: gTgt,
-            gameId: game.id || (game.appid ? String(game.appid) : undefined),
-            // Come prima: il runner Godot non ha un selettore, segue il default globale.
-            backend: getGlobalTranslationBackend() || 'ollama',
-            onProgress: (p) => {
-              if (p.phase === 'translate') { runToast.loading(`Godot: traduzione ${p.done}/${p.total}... (ripresa salvata)`, { id: gToastId }); gTracker.onProgress(p.done, p.total); }
-              else if (p.phase === 'apply') runToast.loading(t('gameDetail.loadingGodotApply'), { id: gToastId });
-            },
-          });
-          if (outcome.kind === 'error') throw outcome.error;
-          if (outcome.kind === 'nothing') throw new Error(`en.translation: ${outcome.reason}`);
-          await gTracker.done(outcome.written, outcome.extracted);
-          recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
-          runToast.success(`Tradotto: ${outcome.written}/${outcome.extracted} stringhe. Rilancia il gioco.`, { id: gToastId });
-          setAutoTranslateBusy(false);
-          setAutoTranslateProgress('');
-          autoTranslateRunningRef.current = false;
-          return;
-        } catch (e) {
-          await gTracker.fail(e);
-          // Un errore vero (gioco aperto, AI spenta) si mostra; solo l'assenza del
-          // .translation inglese rimanda alla pagina dedicata.
-          if (!String(e).includes('en.translation')) {
-            runToast.error(t('gameDetail.godotFailed'), { id: gToastId, description: String(e).slice(0, 220) });
-            setAutoTranslateBusy(false);
-            setAutoTranslateProgress('');
-            autoTranslateRunningRef.current = false;
-            return;
-          }
-        }
-        const godotUrl = `/godot-translator?gamePath=${encodeURIComponent(game.installPath)}&gameName=${encodeURIComponent(game.title || game.name || '')}`;
-        setAutoTranslateActive(true);
-        setAutoTranslateError(t('heroJob.godotRouteMsg'));
-        setAutoTranslateSteps([{ label: t('gameDetail.godotDetected'), status: 'error', detail: t('heroJob.godotRouteMsg') }]);
-        runToast(t('heroJob.godotRouteToast'), {
-          description: t('gameDetail.godotBridgeDesc'),
-          action: { label: t('gameDetail.openGodotTranslator'), onClick: () => router.push(godotUrl) },
-        });
-        // Il primo metodo del piano (godot-pck) è una pagina e non parte da solo:
-        // il pulsante scende al successivo, l'aggancio a runtime (e da lì l'OCR),
-        // invece di fermarsi (Galley House, 13/12/2026).
-        void tryRuntimeFallback('failure', { injected: 0 });
-        setAutoTranslateBusy(false);
-        setAutoTranslateProgress('');
-        autoTranslateRunningRef.current = false;
-        return;
+    const runGodot = async (): Promise<StepResult> => {
+      const gTgt = (targetLang || language || 'it').toLowerCase();
+      const gTracker = startHeroTracking(progress, {
+        engineId: 'godot', engineLabel: 'Godot', gamePath: installPath,
+        gameId: game.id || game.appid?.toString() || gameId, gameName: game.name || game.title,
+        gameImage: game.headerImage || game.coverUrl, sourceLang: 'en', targetLang: gTgt,
+        opTitle: t('heroJob.jobTitle').replace('{name}', game.name || game.title || 'Godot'),
+        opDesc: t('heroJob.jobDescBg').replace('{engine}', 'Godot'),
+      });
+      if (!gTracker) {
+        runToast.info(t('heroJob.alreadyRunning'));
+        return 'finished';
       }
-    }
+      const gToastId = runToast.loading(t('gameDetail.loadingGodotRead'));
+      try {
+        // Il lavoro lo fa l'esecutore (AR-01); qui restano tracker e messaggi.
+        const outcome = await godotExecutor.run({
+          gamePath: installPath,
+          targetLang: gTgt,
+          gameId: game.id || (game.appid ? String(game.appid) : undefined),
+          // Come prima: il runner Godot non ha un selettore, segue il default globale.
+          backend: getGlobalTranslationBackend() || 'ollama',
+          onProgress: (p) => {
+            if (p.phase === 'translate') { runToast.loading(`Godot: traduzione ${p.done}/${p.total}... (ripresa salvata)`, { id: gToastId }); gTracker.onProgress(p.done, p.total); }
+            else if (p.phase === 'apply') runToast.loading(t('gameDetail.loadingGodotApply'), { id: gToastId });
+          },
+        });
+        if (outcome.kind === 'error') throw outcome.error;
+        if (outcome.kind === 'nothing') throw new Error(`en.translation: ${outcome.reason}`);
+        await gTracker.done(outcome.written, outcome.extracted);
+        recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
+        runToast.success(`Tradotto: ${outcome.written}/${outcome.extracted} stringhe. Rilancia il gioco.`, { id: gToastId });
+        return 'finished';
+      } catch (e) {
+        await gTracker.fail(e);
+        // Un errore vero (gioco aperto, AI spenta) si mostra; solo l'assenza del
+        // .translation inglese rimanda alla pagina dedicata.
+        if (!String(e).includes('en.translation')) {
+          runToast.error(t('gameDetail.godotFailed'), { id: gToastId, description: String(e).slice(0, 220) });
+          return 'finished';
+        }
+      }
+      const godotUrl = `/godot-translator?gamePath=${encodeURIComponent(installPath)}&gameName=${encodeURIComponent(game.title || game.name || '')}`;
+      setAutoTranslateActive(true);
+      setAutoTranslateError(t('heroJob.godotRouteMsg'));
+      setAutoTranslateSteps([{ label: t('gameDetail.godotDetected'), status: 'error', detail: t('heroJob.godotRouteMsg') }]);
+      runToast(t('heroJob.godotRouteToast'), {
+        description: t('gameDetail.godotBridgeDesc'),
+        action: { label: t('gameDetail.openGodotTranslator'), onClick: () => router.push(godotUrl) },
+      });
+      // Il primo metodo del piano (godot-pck) è una pagina e non parte da solo:
+      // il pulsante scende al successivo, l'aggancio a runtime (e da lì l'OCR),
+      // invece di fermarsi (Galley House, 13/12/2026).
+      return 'next';
+    };
 
     // ── Wolf RPG, Bethesda, CRI, Telltale → pagina dedicata (come Godot) ──
     // Nessuna pipeline String it! per questi motori: il workflow generico ci
     // mostrava passi finti e poi «nessuna stringa è entrata nel gioco».
     // Messaggio onesto + azione esplicita verso lo strumento che li tratta.
-    {
-      const engP = currentEngine().toLowerCase();
-      const route = ENGINE_PAGE_ROUTES.find(r => r.match(engP));
+    const runPageTool = async (): Promise<StepResult> => {
+      const route = pageRouteFor(currentEngine());
       if (route) {
-        const routeUrl = `${route.href}?gamePath=${encodeURIComponent(game.installPath)}&gameName=${encodeURIComponent(game.title || game.name || '')}`;
+        const routeUrl = `${route.href}?gamePath=${encodeURIComponent(installPath)}&gameName=${encodeURIComponent(game.title || game.name || '')}`;
         const nomi = (s: string) => s.replace('{engine}', route.engine).replace('{tool}', route.tool);
         setAutoTranslateActive(true);
         setAutoTranslateResult(null);
@@ -3488,12 +3392,9 @@ export default function GameDetailPage() {
         runToast(nomi(t('heroJob.pageRouteToast')), {
           action: { label: nomi(t('heroJob.pageRouteOpen')), onClick: () => router.push(routeUrl) },
         });
-        setAutoTranslateBusy(false);
-        setAutoTranslateProgress('');
-        autoTranslateRunningRef.current = false;
-        return;
       }
-    }
+      return 'finished';
+    };
 
     // ── Auto-routing RPG Maker classico → traduzione live OCR ──
     // RPG Maker MV/MZ ha dati JSON estraibili (path file-based, sotto). Ma RPG_RT
@@ -3501,15 +3402,14 @@ export default function GameDetailPage() {
     // NON è patchabile sui file e la cattura GDI è inaffidabile per la cache glifi
     // del font. Per questi instradiamo alla traduzione live OCR (immune alla cache
     // glifi), pre-targettando la finestra del gioco.
-    const engLc = currentEngine().toLowerCase();
-    if (engineMatches(engLc, 'rpgmaker')) {
+    const runRpgMaker = async (): Promise<StepResult> => {
       try {
-        const rpgInfo = await invoke<{ version?: string }>('detect_rpgmaker_game', { gamePath: game.installPath });
+        const rpgInfo = await invoke<{ version?: string }>('detect_rpgmaker_game', { gamePath: installPath });
         const v = (rpgInfo?.version || '').toLowerCase();
         const isMvMz = v === 'mv' || v === 'mz';
         let strings = translationStrategy?.stringCount ?? -1;
         if (!isMvMz && strings < 0) {
-          const extraction = await invoke<{ total_count?: number }>('extract_all_rpgmaker_strings', { gamePath: game.installPath }).catch(() => ({ total_count: 0 }));
+          const extraction = await invoke<{ total_count?: number }>('extract_all_rpgmaker_strings', { gamePath: installPath }).catch(() => ({ total_count: 0 }));
           strings = extraction?.total_count || 0;
         }
         if (!isMvMz && strings <= 0) {
@@ -3531,10 +3431,7 @@ export default function GameDetailPage() {
             action: { label: 'Apri OCR', onClick: () => router.push(`/ocr-translator?${params.toString()}`) },
           });
           void tryRuntimeFallback('failure', { injected: 0 });
-          setAutoTranslateBusy(false);
-          setAutoTranslateProgress('');
-          autoTranslateRunningRef.current = false;
-          return;
+          return 'finished';
         }
 
         // ── RPG Maker MV/MZ → pipeline hero file-based dedicata (col pannello) ──
@@ -3552,7 +3449,7 @@ export default function GameDetailPage() {
             setAutoTranslateSteps(prev => prev.map((s, i) => i === idx ? { ...s, status, detail } : i < idx ? { ...s, status: 'done' } : s));
           // Tracking trasversale: guardia + progress globale + tray + Progetti
           const rmTracker = startHeroTracking(progress, {
-            engineId: 'rpgmaker', engineLabel: 'RPG Maker', gamePath: game.installPath,
+            engineId: 'rpgmaker', engineLabel: 'RPG Maker', gamePath: installPath,
             gameId: game.id || game.appid?.toString() || gameId, gameName: game.name || game.title,
             gameImage: game.headerImage || game.coverUrl, sourceLang: 'en', targetLang: tgt,
             opTitle: t('heroJob.jobTitle').replace('{name}', game.name || game.title || 'RPG Maker'),
@@ -3560,8 +3457,7 @@ export default function GameDetailPage() {
           });
           if (!rmTracker) {
             runToast.info(t('heroJob.alreadyRunning'));
-            setAutoTranslateBusy(false); autoTranslateRunningRef.current = false;
-            return;
+            return 'finished';
           }
           setAutoTranslateError(null);
           setAutoTranslateResult(null);
@@ -3569,7 +3465,7 @@ export default function GameDetailPage() {
           setAutoTranslateActive(true);
           try {
             const r = await runRpgmakerTranslation({
-              gamePath: game.installPath,
+              gamePath: installPath,
               targetLang: tgt,
               sourceLang: 'en',
               backend: rpgBackendChoice,
@@ -3610,389 +3506,414 @@ export default function GameDetailPage() {
             setAutoTranslateError(e instanceof PreflightError ? runErrorText(e) : `RPG Maker: ${String(e)} — Ollama è avviato?`);
             await rmTracker.fail(e);
             runToast.error(t('gameDetail.errRpgMaker'), { description: runErrorText(e) });
-          } finally {
-            setAutoTranslateBusy(false);
-            setAutoTranslateProgress('');
-            autoTranslateRunningRef.current = false;
           }
-          return;
+          return 'finished';
         }
       } catch { /* detect fallito → prosegui col workflow file-based normale */ }
-    }
-
-    // GameMaker senza data.win (dati dentro l'exe): il percorso GameMaker del
-    // workflow parte da quel file, quindi la sonda del piano lo esclude.
-    if (findMethod(translationPlanRef.current, 'generic-workflow')?.skip_reason) {
-      runToast.info(t('stringItPlan.skippedNoDataWin'));
-      setAutoTranslateBusy(false); autoTranslateRunningRef.current = false;
-      void tryRuntimeFallback('failure', {}, 'engine-unsupported');
-      return;
-    }
-
-    setAutoTranslateActive(true);
-    setAutoTranslateError(null);
-    // Un risultato di una run precedente non deve comparire nel wizard di questa.
-    setAutoTranslateResult(null);
-    setAutoTranslateStep(0);
-
-    // Use the new complete workflow system
-    // Solo passi che fanno davvero qualcosa. Fino all'01/10/2026 fra l'analisi e
-    // l'esecuzione c'erano cinque passi finti (setTimeout + numeri della stima,
-    // tra cui un «backup» che non copiava niente): il backup vero lo fa
-    // execute_complete_workflow, dentro il passo di esecuzione.
-    const workflowSteps = [
-      { label: '🔍 Analisi completa del gioco', status: 'pending' as const },
-      { label: '🚀 Esecuzione traduzione completa', status: 'pending' as const },
-      { label: '✅ Test e validazione finale', status: 'pending' as const },
-    ];
-    setAutoTranslateSteps([...workflowSteps]);
-
-    // ── Telemetria di compatibilità (opt-in, fail-open) ──
-    // Un run_id per l'intero fast path; lo stage avanza con il flusso e viene
-    // riportato solo se l'utente ha attivato l'opzione nelle impostazioni.
-    const compatRunId = newCompatRunId();
-    const compatGame = compatRefFor(game);
-    let compatStage: 'scan' | 'detect' | 'extract' | 'translate' | 'patch' = 'scan';
-    const compatLang = targetLang || language || 'it';
-
-    const updateStep = (idx: number, status: 'running' | 'done' | 'error', detail?: string) => {
-      setAutoTranslateStep(idx);
-      // Un passo fallito resta rosso: prima l'avvio del passo successivo lo
-      // ridipingeva di verde («nessuna stringa è entrata nel gioco» → ✓).
-      setAutoTranslateSteps(prev => prev.map((s, i) => i === idx ? { ...s, status, detail } : i < idx && s.status !== 'error' ? { ...s, status: 'done' } : s));
+      return 'next';
     };
 
-    let unlistenWorkflow: (() => void) | null = null;
+    const runGenericWorkflow = async (): Promise<StepResult> => {
+      setAutoTranslateActive(true);
+      setAutoTranslateError(null);
+      // Un risultato di una run precedente non deve comparire nel wizard di questa.
+      setAutoTranslateResult(null);
+      setAutoTranslateStep(0);
 
-    try {
-      // ── STEP 1: Complete Analysis ──
-      updateStep(0, 'running', 'Analisi predittiva avanzata...');
-      
-      interface PredictionResult {
-        engine?: string;
-      }
-      const predictionResult = await invoke<PredictionResult>('analyze_game_translation', {
-        installPath: game.installPath,
-        gameTitle: game.title || game.name || 'Unknown Game',
-        engine: game.engine || undefined,
-        sourceLang: 'en',
-        targetLang: targetLang || language || 'it',
-      });
-      
-      updateStep(0, 'done', `Analisi completata: ${predictionResult?.engine || 'Engine rilevato'}`);
-      compatStage = 'extract';
+      // Use the new complete workflow system
+      // Solo passi che fanno davvero qualcosa. Fino all'01/10/2026 fra l'analisi e
+      // l'esecuzione c'erano cinque passi finti (setTimeout + numeri della stima,
+      // tra cui un «backup» che non copiava niente): il backup vero lo fa
+      // execute_complete_workflow, dentro il passo di esecuzione.
+      const workflowSteps = [
+        { label: '🔍 Analisi completa del gioco', status: 'pending' as const },
+        { label: '🚀 Esecuzione traduzione completa', status: 'pending' as const },
+        { label: '✅ Test e validazione finale', status: 'pending' as const },
+      ];
+      setAutoTranslateSteps([...workflowSteps]);
 
-      // ── STEP 2: Complete Execution with real-time progress ──
-      // (estrazione, backup vero, traduzione e scrittura: tutto nel backend,
-      // che racconta l'avanzamento con gli eventi workflow-progress)
-      updateStep(1, 'running', 'Esecuzione traduzione completa...');
-      compatStage = 'translate';
-      
-      // Listen for real-time progress events from backend
+      // ── Telemetria di compatibilità (opt-in, fail-open) ──
+      // Un run_id per l'intero fast path; lo stage avanza con il flusso e viene
+      // riportato solo se l'utente ha attivato l'opzione nelle impostazioni.
+      const compatRunId = newCompatRunId();
+      const compatGame = compatRefFor(game);
+      let compatStage: 'scan' | 'detect' | 'extract' | 'translate' | 'patch' = 'scan';
+      const compatLang = targetLang || language || 'it';
+
+      const updateStep = (idx: number, status: 'running' | 'done' | 'error', detail?: string) => {
+        setAutoTranslateStep(idx);
+        // Un passo fallito resta rosso: prima l'avvio del passo successivo lo
+        // ridipingeva di verde («nessuna stringa è entrata nel gioco» → ✓).
+        setAutoTranslateSteps(prev => prev.map((s, i) => i === idx ? { ...s, status, detail } : i < idx && s.status !== 'error' ? { ...s, status: 'done' } : s));
+      };
+
+      let unlistenWorkflow: (() => void) | null = null;
+
       try {
-        const { listen } = await import('@tauri-apps/api/event');
-        unlistenWorkflow = await listen<{stage: string, step: number, message: string, progress: number}>('workflow-progress', (event) => {
-          const { message, progress } = event.payload;
-          updateStep(1, 'running', `${message} (${progress}%)`);
+        // ── STEP 1: Complete Analysis ──
+        updateStep(0, 'running', 'Analisi predittiva avanzata...');
+        
+        interface PredictionResult {
+          engine?: string;
+        }
+        const predictionResult = await invoke<PredictionResult>('analyze_game_translation', {
+          installPath,
+          gameTitle: game.title || game.name || 'Unknown Game',
+          engine: game.engine || undefined,
+          sourceLang: 'en',
+          targetLang: targetLang || language || 'it',
         });
-      } catch { /* non-Tauri env */ }
+        
+        updateStep(0, 'done', `Analisi completata: ${predictionResult?.engine || 'Engine rilevato'}`);
+        compatStage = 'extract';
 
-      const executionResult = await invoke<{
-        successRate?: number; totalDurationMinutes?: number; finalStatus?: string;
-        deliverables?: unknown[]; errors?: unknown[]; nextSteps?: string[];
-        /** Righe scritte con a' e' perché i font del gioco non hanno gli accenti (FN-03). */
-        foldedStrings?: number;
-        // Dal 15/08 il Rust manda davvero questi campi. Prima erano dichiarati
-        // qui e non esistevano dall'altra parte: `undefined || 0` → 0, e la
-        // telemetria archiviava 12 «riuscito» su 12 senza una sola stringa.
-        // Restano opzionali perché un client vecchio può non mandarli, ma ora
-        // l'assenza si distingue dallo zero (vedi decidePatchOutcome).
-        translatedStrings?: number; totalStrings?: number;
-        injectedStrings?: number; runtimeTranslation?: boolean;
-        /** Lingua del gioco in cui è finita la traduzione (es. "ja" per GameMaker). */
-        displaySlot?: string | null;
-        /** Stringhe non scritte, per causa (UI-01): oggi solo GameMaker. */
-        missCauses?: RunCounts['byCause'] | null;
-      }>('execute_complete_workflow', {
-        installPath: game.installPath,
-        gameTitle: game.title || game.name || 'Unknown Game',
-        engine: game.engine || undefined,
-        sourceLang: 'en',
-        targetLang: targetLang || language || 'it',
-        ...ollamaArgs(),
-      });
-
-      // Cleanup listener
-      if (unlistenWorkflow) unlistenWorkflow();
-
-      if (executionResult?.displaySlot) recordDisplayHint({ kind: 'language-slot', slot: executionResult.displaySlot });
-      if ((executionResult?.foldedStrings ?? 0) > 0) {
-        runToast.info(t('stringItResult.fontFolded').replace('{n}', String(executionResult?.foldedStrings)));
-      }
-      const success = executionResult?.successRate || 0;
-      const duration = executionResult?.totalDurationMinutes || 0;
-      const finalStatus = executionResult?.finalStatus;
-      const workflowFailed = finalStatus === 'Failed';
-
-      // Il messaggio a schermo dice quante stringhe sono ENTRATE nel gioco, non
-      // che percentuale di stadi ha completato: «100% successo» con zero righe
-      // scritte è esattamente la bugia che gli utenti hanno segnalato.
-      const injectedNow = executionResult?.injectedStrings;
-      const totalNow = executionResult?.totalStrings;
-      const runtimeNow = executionResult?.runtimeTranslation === true;
-      const esitoReale =
-        runtimeNow
-          ? 'loader installato — la traduzione avviene mentre giochi'
-          : typeof injectedNow === 'number' && typeof totalNow === 'number'
-            ? `${injectedNow}/${totalNow} stringhe scritte nel gioco`
-            : `${(success * 100).toFixed(0)}% degli stadi completati`;
-
-      // ── L'ESITO LO DECIDE UNA REGOLA SOLA ─────────────────────────────────
-      // `decidePatchOutcome` sta in lib/translation/patch-outcome.ts con i suoi
-      // test: qui non si ricopia la logica, la si chiama. Prima l'esito
-      // derivava da `successRate` (frazione di STADI completati), e un workflow
-      // con tutti gli stadi verdi e zero righe scritte finiva nel database come
-      // «riuscito».
-      const verdict = decidePatchOutcome({
-        totalStrings: executionResult?.totalStrings,
-        translatedStrings: executionResult?.translatedStrings,
-        injectedStrings: executionResult?.injectedStrings,
-        runtimeTranslation: executionResult?.runtimeTranslation,
-        successRate: executionResult?.successRate,
-      });
-      const patchResult = verdict.outcome;
-      // Stringhe trovate e non entrate nel gioco, quando i conteggi ci sono.
-      const leftNow = verdict.measured
-        ? Math.max(0, (verdict.stringsTotal ?? 0) - (verdict.stringsTranslated ?? 0))
-        : 0;
-
-      if (!workflowFailed && !runtimeNow && injectedNow === 0) {
-        // Tutti gli stadi verdi e nessuna riga nel gioco: questo caso prima
-        // finiva nel ramo «completata». Non è un successo parziale, è un buco.
-        updateStep(1, 'error', `Nessuna stringa è entrata nel gioco — ${executionResult?.nextSteps?.[0] || 'prova il patcher engine-specific dalla pagina del gioco'}`);
-      } else if (!workflowFailed && success >= 0.8 && patchResult !== 'partial') {
-        // `patchResult !== 'partial'`: tutti gli stadi finiti con il 68% delle
-        // stringhe scritte usciva verde (DELTARUNE, 16/11). Ora cade nel ramo
-        // «Parzialmente completata» qui sotto.
-        updateStep(1, 'done', `Traduzione completata: ${esitoReale}, in ${duration.toFixed(1)}min`);
-      } else if (workflowFailed) {
-        // Fix issue #46: niente verde se il gioco non è stato modificato davvero
-        const hint = executionResult?.nextSteps?.[0] || 'Prova il patcher engine-specific dalla pagina del gioco';
-        updateStep(1, 'error', `Il gioco NON è stato tradotto — ${hint}`);
-      } else {
-        updateStep(1, 'error', `Parzialmente completata: ${esitoReale}`);
-      }
-
-      // GameMaker (il percorso rapido gm_* gira dentro execute_complete_workflow):
-      // se la scrittura della patch è fallita, i file del gioco possono essere
-      // rimasti a metà (data.win/EXE scritti in parte, o solo alcuni file di
-      // lingua tradotti). gm_patch_strings copia gli originali prima della prima
-      // scrittura: si ripristinano, e lo si dice.
-      const gmPatchFailed = ((executionResult?.errors || []) as { errorType?: string }[])
-        .some(e => e?.errorType === 'GmPatchFailed');
-      if (gmPatchFailed) {
+        // ── STEP 2: Complete Execution with real-time progress ──
+        // (estrazione, backup vero, traduzione e scrittura: tutto nel backend,
+        // che racconta l'avanzamento con gli eventi workflow-progress)
+        updateStep(1, 'running', 'Esecuzione traduzione completa...');
+        compatStage = 'translate';
+        
+        // Listen for real-time progress events from backend
         try {
-          const restored = await invoke<string>('gm_restore_backup', { gamePath: game.installPath });
-          clientLogger.info(`[AutoTranslate] GameMaker: patch fallita, ${restored}`);
-          runToast.info(t('heroJob.gmRestored'), { description: restored });
-        } catch (restoreErr: unknown) {
-          const msg = String(restoreErr);
-          if (msg.includes('Nessun backup trovato')) {
-            // Nessun backup = nessun file originale è mai stato sovrascritto.
-            clientLogger.info('[AutoTranslate] GameMaker: patch fallita prima di scrivere, niente da ripristinare');
-          } else {
-            clientLogger.error(`[AutoTranslate] GameMaker: ripristino backup fallito: ${msg}`);
-            runToast.error(t('heroJob.gmRestoreFailed'), { description: msg.slice(0, 180) });
+          const { listen } = await import('@tauri-apps/api/event');
+          unlistenWorkflow = await listen<{stage: string, step: number, message: string, progress: number}>('workflow-progress', (event) => {
+            const { message, progress } = event.payload;
+            updateStep(1, 'running', `${message} (${progress}%)`);
+          });
+        } catch { /* non-Tauri env */ }
+
+        const executionResult = await invoke<{
+          successRate?: number; totalDurationMinutes?: number; finalStatus?: string;
+          deliverables?: unknown[]; errors?: unknown[]; nextSteps?: string[];
+          /** Righe scritte con a' e' perché i font del gioco non hanno gli accenti (FN-03). */
+          foldedStrings?: number;
+          // Dal 15/08 il Rust manda davvero questi campi. Prima erano dichiarati
+          // qui e non esistevano dall'altra parte: `undefined || 0` → 0, e la
+          // telemetria archiviava 12 «riuscito» su 12 senza una sola stringa.
+          // Restano opzionali perché un client vecchio può non mandarli, ma ora
+          // l'assenza si distingue dallo zero (vedi decidePatchOutcome).
+          translatedStrings?: number; totalStrings?: number;
+          injectedStrings?: number; runtimeTranslation?: boolean;
+          /** Lingua del gioco in cui è finita la traduzione (es. "ja" per GameMaker). */
+          displaySlot?: string | null;
+          /** Stringhe non scritte, per causa (UI-01): oggi solo GameMaker. */
+          missCauses?: RunCounts['byCause'] | null;
+        }>('execute_complete_workflow', {
+          installPath,
+          gameTitle: game.title || game.name || 'Unknown Game',
+          engine: game.engine || undefined,
+          sourceLang: 'en',
+          targetLang: targetLang || language || 'it',
+          ...ollamaArgs(),
+        });
+
+        // Cleanup listener
+        if (unlistenWorkflow) unlistenWorkflow();
+
+        if (executionResult?.displaySlot) recordDisplayHint({ kind: 'language-slot', slot: executionResult.displaySlot });
+        if ((executionResult?.foldedStrings ?? 0) > 0) {
+          runToast.info(t('stringItResult.fontFolded').replace('{n}', String(executionResult?.foldedStrings)));
+        }
+        const success = executionResult?.successRate || 0;
+        const duration = executionResult?.totalDurationMinutes || 0;
+        const finalStatus = executionResult?.finalStatus;
+        const workflowFailed = finalStatus === 'Failed';
+
+        // Il messaggio a schermo dice quante stringhe sono ENTRATE nel gioco, non
+        // che percentuale di stadi ha completato: «100% successo» con zero righe
+        // scritte è esattamente la bugia che gli utenti hanno segnalato.
+        const injectedNow = executionResult?.injectedStrings;
+        const totalNow = executionResult?.totalStrings;
+        const runtimeNow = executionResult?.runtimeTranslation === true;
+        const esitoReale =
+          runtimeNow
+            ? 'loader installato — la traduzione avviene mentre giochi'
+            : typeof injectedNow === 'number' && typeof totalNow === 'number'
+              ? `${injectedNow}/${totalNow} stringhe scritte nel gioco`
+              : `${(success * 100).toFixed(0)}% degli stadi completati`;
+
+        // ── L'ESITO LO DECIDE UNA REGOLA SOLA ─────────────────────────────────
+        // `decidePatchOutcome` sta in lib/translation/patch-outcome.ts con i suoi
+        // test: qui non si ricopia la logica, la si chiama. Prima l'esito
+        // derivava da `successRate` (frazione di STADI completati), e un workflow
+        // con tutti gli stadi verdi e zero righe scritte finiva nel database come
+        // «riuscito».
+        const verdict = decidePatchOutcome({
+          totalStrings: executionResult?.totalStrings,
+          translatedStrings: executionResult?.translatedStrings,
+          injectedStrings: executionResult?.injectedStrings,
+          runtimeTranslation: executionResult?.runtimeTranslation,
+          successRate: executionResult?.successRate,
+        });
+        const patchResult = verdict.outcome;
+        // Stringhe trovate e non entrate nel gioco, quando i conteggi ci sono.
+        const leftNow = verdict.measured
+          ? Math.max(0, (verdict.stringsTotal ?? 0) - (verdict.stringsTranslated ?? 0))
+          : 0;
+
+        if (!workflowFailed && !runtimeNow && injectedNow === 0) {
+          // Tutti gli stadi verdi e nessuna riga nel gioco: questo caso prima
+          // finiva nel ramo «completata». Non è un successo parziale, è un buco.
+          updateStep(1, 'error', `Nessuna stringa è entrata nel gioco — ${executionResult?.nextSteps?.[0] || 'prova il patcher engine-specific dalla pagina del gioco'}`);
+        } else if (!workflowFailed && success >= 0.8 && patchResult !== 'partial') {
+          // `patchResult !== 'partial'`: tutti gli stadi finiti con il 68% delle
+          // stringhe scritte usciva verde (DELTARUNE, 16/11). Ora cade nel ramo
+          // «Parzialmente completata» qui sotto.
+          updateStep(1, 'done', `Traduzione completata: ${esitoReale}, in ${duration.toFixed(1)}min`);
+        } else if (workflowFailed) {
+          // Fix issue #46: niente verde se il gioco non è stato modificato davvero
+          const hint = executionResult?.nextSteps?.[0] || 'Prova il patcher engine-specific dalla pagina del gioco';
+          updateStep(1, 'error', `Il gioco NON è stato tradotto — ${hint}`);
+        } else {
+          updateStep(1, 'error', `Parzialmente completata: ${esitoReale}`);
+        }
+
+        // GameMaker (il percorso rapido gm_* gira dentro execute_complete_workflow):
+        // se la scrittura della patch è fallita, i file del gioco possono essere
+        // rimasti a metà (data.win/EXE scritti in parte, o solo alcuni file di
+        // lingua tradotti). gm_patch_strings copia gli originali prima della prima
+        // scrittura: si ripristinano, e lo si dice.
+        const gmPatchFailed = ((executionResult?.errors || []) as { errorType?: string }[])
+          .some(e => e?.errorType === 'GmPatchFailed');
+        if (gmPatchFailed) {
+          try {
+            const restored = await invoke<string>('gm_restore_backup', { gamePath: installPath });
+            clientLogger.info(`[AutoTranslate] GameMaker: patch fallita, ${restored}`);
+            runToast.info(t('heroJob.gmRestored'), { description: restored });
+          } catch (restoreErr: unknown) {
+            const msg = String(restoreErr);
+            if (msg.includes('Nessun backup trovato')) {
+              // Nessun backup = nessun file originale è mai stato sovrascritto.
+              clientLogger.info('[AutoTranslate] GameMaker: patch fallita prima di scrivere, niente da ripristinare');
+            } else {
+              clientLogger.error(`[AutoTranslate] GameMaker: ripristino backup fallito: ${msg}`);
+              runToast.error(t('heroJob.gmRestoreFailed'), { description: msg.slice(0, 180) });
+            }
           }
         }
-      }
 
-      // ── STEP 3: Final Validation ──
-      updateStep(2, 'running', 'Test e validazione finale...');
+        // ── STEP 3: Final Validation ──
+        updateStep(2, 'running', 'Test e validazione finale...');
 
-      const deliverables = executionResult?.deliverables || [];
-      const errors = executionResult?.errors || [];
-      const totalStr = executionResult?.totalStrings || 0;
+        const deliverables = executionResult?.deliverables || [];
+        const errors = executionResult?.errors || [];
+        const totalStr = executionResult?.totalStrings || 0;
 
-      // Strada statica senza effetto sul gioco → prova il runtime. Il report
-      // per gioco lo registra `tryRuntimeFallback` stesso, così vale anche per
-      // il ramo «nessuna stringa estraibile» che esce prima di qui.
-      if (patchResult === 'failure') {
-        await tryRuntimeFallback(patchResult, {
-          injected: verdict.stringsTranslated,
-          total: verdict.stringsTotal,
-        });
-      }
+        // Strada statica senza effetto sul gioco → prova il runtime. Il report
+        // per gioco lo registra `tryRuntimeFallback` stesso, così vale anche per
+        // il ramo «nessuna stringa estraibile» che esce prima di qui.
+        if (patchResult === 'failure') {
+          await tryRuntimeFallback(patchResult, {
+            injected: verdict.stringsTranslated,
+            total: verdict.stringsTotal,
+          });
+        }
 
-      // Messaggio onesto: nessun deliverable e nessuna stringa estraibile = motore non
-      // supportato (file-based) o niente da tradurre. Niente falso "successo".
-      if (deliverables.length === 0 && totalStr === 0) {
-        void reportCompatStep({
-          runId: compatRunId, game: compatGame,
-          engine: predictionResult?.engine || game.engine,
-          step: workflowFailed ? 'patch' : 'extract', result: 'failure',
-          targetLang: compatLang,
-          errorCategory: workflowFailed ? 'patch_write' : 'no_strings',
-        });
-        updateStep(2, 'error', 'Nessuna stringa estraibile da questo gioco');
-        setAutoTranslateError(
-          `Il motore "${predictionResult?.engine || game.engine || 'sconosciuto'}" non è ancora supportato per la traduzione automatica sui file, oppure non sono state trovate stringhe estraibili. Opzioni: prova l'OCR overlay (per giochi che mostrano testo a runtime) o la traduzione manuale dal patcher dedicato.`
+        // Messaggio onesto: nessun deliverable e nessuna stringa estraibile = motore non
+        // supportato (file-based) o niente da tradurre. Niente falso "successo".
+        if (deliverables.length === 0 && totalStr === 0) {
+          void reportCompatStep({
+            runId: compatRunId, game: compatGame,
+            engine: predictionResult?.engine || game.engine,
+            step: workflowFailed ? 'patch' : 'extract', result: 'failure',
+            targetLang: compatLang,
+            errorCategory: workflowFailed ? 'patch_write' : 'no_strings',
+          });
+          updateStep(2, 'error', 'Nessuna stringa estraibile da questo gioco');
+          setAutoTranslateError(
+            `Il motore "${predictionResult?.engine || game.engine || 'sconosciuto'}" non è ancora supportato per la traduzione automatica sui file, oppure non sono state trovate stringhe estraibili. Opzioni: prova l'OCR overlay (per giochi che mostrano testo a runtime) o la traduzione manuale dal patcher dedicato.`
+          );
+          runToast.error(t('gameDetail.errUnsupported'));
+          // Niente da estrarre dai file non vuol dire niente da tradurre: è
+          // esattamente il caso per cui esiste la strada a runtime.
+          void tryRuntimeFallback('failure', { injected: 0, total: totalStr });
+          return 'finished'; // nessun result di "successo"
+        }
+
+        if (errors.length === 0 && patchResult === 'partial') {
+          updateStep(2, 'done', t('postTranslation.stepLeft')
+            .replace('{n}', String(deliverables.length))
+            .replace('{left}', String(leftNow)));
+        } else if (errors.length === 0) {
+          updateStep(2, 'done', `✅ ${deliverables.length} deliverables creati, 0 errori`);
+        } else {
+          updateStep(2, 'done', `⚠️ ${deliverables.length} deliverables creati, ${errors.length} errori`);
+        }
+
+        // Telemetria: esito finale della run (patch riuscita/parziale/fallita).
+        if (workflowFailed) {
+          void reportCompatStep({
+            runId: compatRunId, game: compatGame,
+            engine: predictionResult?.engine || game.engine,
+            step: 'patch', result: 'failure',
+            stringsTotal: totalStr,
+            targetLang: compatLang, errorCategory: 'patch_write',
+          });
+        } else {
+          void reportCompatStep({
+            runId: compatRunId, game: compatGame,
+            engine: predictionResult?.engine || game.engine,
+            step: 'patch', result: patchResult,
+            // null, non 0: «non misurato» e «misurato zero» sono fatti diversi e
+            // la vista pubblica li conta in modo diverso.
+            stringsTotal: verdict.stringsTotal,
+            stringsTranslated: verdict.stringsTranslated,
+            errorCategory: patchResult === 'failure' ? 'patch_write' : undefined,
+            targetLang: compatLang,
+          });
+          setPendingBootCheck({
+            runId: compatRunId, gameKey: compatGame.key, gameName: compatGame.name,
+            targetLang: compatLang, engine: predictionResult?.engine || game.engine,
+          });
+          // Telemetria OFF? Propone l'opt-in una sola volta (report retroattivo se accetta).
+          maybeOfferCompatOptIn({
+            runId: compatRunId, game: compatGame,
+            engine: predictionResult?.engine || game.engine,
+            result: patchResult,
+            stringsTotal: verdict.stringsTotal,
+            stringsTranslated: verdict.stringsTranslated,
+            targetLang: compatLang,
+          });
+        }
+
+        // ── VERIFICA DELL'EFFETTO (post-translation-truth) ──
+        // "Completata al 100% con 0 errori" col gioco ancora in inglese è la
+        // segnalazione più dettagliata del triage 26/07.
+        //
+        // Prima versione (28/07): si controllava che i file dichiarati dal
+        // motore esistessero su disco. CORREZIONE 29/07 — quella verifica
+        // passava sempre, quindi non verificava niente: cinque motori su sette
+        // dichiarano come filePath la CARTELLA DEL GIOCO, e report, backup e
+        // cartella delle traduzioni li scriviamo noi durante il run. Tutta
+        // roba che esiste anche a patch completamente inefficace.
+        //
+        // Ora la prova la porta il backend: `proof` dice se il deliverable
+        // dimostra qualcosa ('patched' = scritture nel gioco, 'runtime' =
+        // loader installato che tradurrà giocando, 'none' = sottoprodotto) e
+        // `stringsWritten` porta il contatore vero del patcher. L'esistenza su
+        // disco resta come controprova per i deliverable probanti, ma da sola
+        // non basta più a fare il verde.
+        type Deliv = {
+          filePath?: string | null;
+          deliverableName?: string;
+          proof?: 'patched' | 'runtime' | 'none';
+          stringsWritten?: number;
+        };
+        const declared = deliverables as Deliv[];
+        // Solo i deliverable che pretendono di aver cambiato il gioco.
+        const proving = declared.filter(d => d?.proof === 'patched' || d?.proof === 'runtime');
+        // Un 'patched' che dichiara 0 stringhe non ha scritto niente: non prova.
+        const effective = proving.filter(d => d?.proof === 'runtime' || (d?.stringsWritten ?? 0) > 0);
+        const stringsWritten = declared.reduce(
+          (n, d) => n + (d?.proof === 'patched' ? (d?.stringsWritten ?? 0) : 0), 0,
         );
-        runToast.error(t('gameDetail.errUnsupported'));
-        // Niente da estrarre dai file non vuol dire niente da tradurre: è
-        // esattamente il caso per cui esiste la strada a runtime.
-        void tryRuntimeFallback('failure', { injected: 0, total: totalStr });
-        return; // → finally resetta lo stato; nessun result di "successo"
-      }
+        const runtimeOnly = effective.length > 0 && effective.every(d => d?.proof === 'runtime');
 
-      if (errors.length === 0 && patchResult === 'partial') {
-        updateStep(2, 'done', t('postTranslation.stepLeft')
-          .replace('{n}', String(deliverables.length))
-          .replace('{left}', String(leftNow)));
-      } else if (errors.length === 0) {
-        updateStep(2, 'done', `✅ ${deliverables.length} deliverables creati, 0 errori`);
-      } else {
-        updateStep(2, 'done', `⚠️ ${deliverables.length} deliverables creati, ${errors.length} errori`);
-      }
-
-      // Telemetria: esito finale della run (patch riuscita/parziale/fallita).
-      if (workflowFailed) {
-        void reportCompatStep({
-          runId: compatRunId, game: compatGame,
-          engine: predictionResult?.engine || game.engine,
-          step: 'patch', result: 'failure',
-          stringsTotal: totalStr,
-          targetLang: compatLang, errorCategory: 'patch_write',
-        });
-      } else {
-        void reportCompatStep({
-          runId: compatRunId, game: compatGame,
-          engine: predictionResult?.engine || game.engine,
-          step: 'patch', result: patchResult,
-          // null, non 0: «non misurato» e «misurato zero» sono fatti diversi e
-          // la vista pubblica li conta in modo diverso.
-          stringsTotal: verdict.stringsTotal,
-          stringsTranslated: verdict.stringsTranslated,
-          errorCategory: patchResult === 'failure' ? 'patch_write' : undefined,
-          targetLang: compatLang,
-        });
-        setPendingBootCheck({
-          runId: compatRunId, gameKey: compatGame.key, gameName: compatGame.name,
-          targetLang: compatLang, engine: predictionResult?.engine || game.engine,
-        });
-        // Telemetria OFF? Propone l'opt-in una sola volta (report retroattivo se accetta).
-        maybeOfferCompatOptIn({
-          runId: compatRunId, game: compatGame,
-          engine: predictionResult?.engine || game.engine,
-          result: patchResult,
-          stringsTotal: verdict.stringsTotal,
-          stringsTranslated: verdict.stringsTranslated,
-          targetLang: compatLang,
-        });
-      }
-
-      // ── VERIFICA DELL'EFFETTO (post-translation-truth) ──
-      // "Completata al 100% con 0 errori" col gioco ancora in inglese è la
-      // segnalazione più dettagliata del triage 26/07.
-      //
-      // Prima versione (28/07): si controllava che i file dichiarati dal
-      // motore esistessero su disco. CORREZIONE 29/07 — quella verifica
-      // passava sempre, quindi non verificava niente: cinque motori su sette
-      // dichiarano come filePath la CARTELLA DEL GIOCO, e report, backup e
-      // cartella delle traduzioni li scriviamo noi durante il run. Tutta
-      // roba che esiste anche a patch completamente inefficace.
-      //
-      // Ora la prova la porta il backend: `proof` dice se il deliverable
-      // dimostra qualcosa ('patched' = scritture nel gioco, 'runtime' =
-      // loader installato che tradurrà giocando, 'none' = sottoprodotto) e
-      // `stringsWritten` porta il contatore vero del patcher. L'esistenza su
-      // disco resta come controprova per i deliverable probanti, ma da sola
-      // non basta più a fare il verde.
-      type Deliv = {
-        filePath?: string | null;
-        deliverableName?: string;
-        proof?: 'patched' | 'runtime' | 'none';
-        stringsWritten?: number;
-      };
-      const declared = deliverables as Deliv[];
-      // Solo i deliverable che pretendono di aver cambiato il gioco.
-      const proving = declared.filter(d => d?.proof === 'patched' || d?.proof === 'runtime');
-      // Un 'patched' che dichiara 0 stringhe non ha scritto niente: non prova.
-      const effective = proving.filter(d => d?.proof === 'runtime' || (d?.stringsWritten ?? 0) > 0);
-      const stringsWritten = declared.reduce(
-        (n, d) => n + (d?.proof === 'patched' ? (d?.stringsWritten ?? 0) : 0), 0,
-      );
-      const runtimeOnly = effective.length > 0 && effective.every(d => d?.proof === 'runtime');
-
-      const missingPaths: string[] = [];
-      const verifiedNames: string[] = [];
-      for (const d of effective) {
-        const name = d?.deliverableName || d?.filePath || '';
-        if (!d?.filePath) {
-          // Nessun percorso da controllare: la prova resta il contatore.
-          verifiedNames.push(name);
-          continue;
+        const missingPaths: string[] = [];
+        const verifiedNames: string[] = [];
+        for (const d of effective) {
+          const name = d?.deliverableName || d?.filePath || '';
+          if (!d?.filePath) {
+            // Nessun percorso da controllare: la prova resta il contatore.
+            verifiedNames.push(name);
+            continue;
+          }
+          try {
+            const exists = await invoke<boolean>('check_path_exists', { path: d.filePath });
+            if (exists) verifiedNames.push(name); else missingPaths.push(d.filePath);
+          } catch {
+            // Check non eseguibile (comando assente, permessi): fail-open sul
+            // contatore del patcher, che è comunque la prova principale. Si
+            // conta come verificato — se invece lo si scartasse, un ambiente in
+            // cui check_path_exists fallisce sempre trasformerebbe ogni patch
+            // riuscita in un falso allarme.
+            verifiedNames.push(name);
+          }
         }
-        try {
-          const exists = await invoke<boolean>('check_path_exists', { path: d.filePath });
-          if (exists) verifiedNames.push(name); else missingPaths.push(d.filePath);
-        } catch {
-          // Check non eseguibile (comando assente, permessi): fail-open sul
-          // contatore del patcher, che è comunque la prova principale. Si
-          // conta come verificato — se invece lo si scartasse, un ambiente in
-          // cui check_path_exists fallisce sempre trasformerebbe ogni patch
-          // riuscita in un falso allarme.
-          verifiedNames.push(name);
-        }
+
+        // Save result for completion wizard
+        setAutoTranslateResult({
+          // `success` qui è in scala 0-1 (dal success_rate Rust), ma il campo
+          // successRate del wizard viaggia in PERCENTO come negli altri 4
+          // percorsi: convertiamo QUI, alla frontiera — non nel componente.
+          successRate: Math.round(success * 100),
+          duration,
+          deliverables: deliverables.length,
+          errors: errors.length,
+          engine: game.engine || 'Unknown',
+          targetLang: targetLang || language || 'it',
+          // ⚠️ Qui c'era `translatedStrings || totalStrings || 0`: quando le
+          // tradotte erano 0 il fallback mostrava IL TOTALE al posto loro, cioè
+          // il numero più alto possibile proprio nel caso peggiore. Il wizard
+          // diceva «1477 stringhe tradotte» su una run che non ne aveva scritta
+          // nessuna. Ora mostra le stringhe entrate davvero nel gioco.
+          stringsTranslated: executionResult?.injectedStrings ?? executionResult?.translatedStrings ?? 0,
+          stringsTotal: executionResult?.totalStrings ?? 0,
+          verification: {
+            checked: proving.length,
+            verified: verifiedNames.length,
+            missing: missingPaths,
+            verifiedNames,
+            stringsWritten,
+            stringsTotal: verdict.stringsTotal ?? undefined,
+            runtimeOnly,
+          },
+          ...(executionResult?.missCauses ? { byCause: executionResult.missCauses } : {}),
+        });
+
+      } catch (error: unknown) {
+        clientLogger.error('[AutoTranslate] Workflow execution failed:', String(error));
+        void reportCompatStep({
+          runId: compatRunId, game: compatGame, engine: game.engine,
+          step: compatStage, result: 'failure',
+          targetLang: compatLang, errorCategory: classifyCompatError(error),
+        });
+        void reportCrash({ error, area: 'pipeline', engine: game.engine, gameKey: compatGame.key });
+        setAutoTranslateError(String(error) || 'Errore durante l\'esecuzione del workflow');
+        runToast.error(t('common.erroreDuranteLaTraduzioneAutomatica'));
+        // Cleanup workflow listener on error too
+        if (unlistenWorkflow) unlistenWorkflow();
       }
+      return 'finished';
+    };
 
-      // Save result for completion wizard
-      setAutoTranslateResult({
-        // `success` qui è in scala 0-1 (dal success_rate Rust), ma il campo
-        // successRate del wizard viaggia in PERCENTO come negli altri 4
-        // percorsi: convertiamo QUI, alla frontiera — non nel componente.
-        successRate: Math.round(success * 100),
-        duration,
-        deliverables: deliverables.length,
-        errors: errors.length,
-        engine: game.engine || 'Unknown',
-        targetLang: targetLang || language || 'it',
-        // ⚠️ Qui c'era `translatedStrings || totalStrings || 0`: quando le
-        // tradotte erano 0 il fallback mostrava IL TOTALE al posto loro, cioè
-        // il numero più alto possibile proprio nel caso peggiore. Il wizard
-        // diceva «1477 stringhe tradotte» su una run che non ne aveva scritta
-        // nessuna. Ora mostra le stringhe entrate davvero nel gioco.
-        stringsTranslated: executionResult?.injectedStrings ?? executionResult?.translatedStrings ?? 0,
-        stringsTotal: executionResult?.totalStrings ?? 0,
-        verification: {
-          checked: proving.length,
-          verified: verifiedNames.length,
-          missing: missingPaths,
-          verifiedNames,
-          stringsWritten,
-          stringsTotal: verdict.stringsTotal ?? undefined,
-          runtimeOnly,
-        },
-        ...(executionResult?.missCauses ? { byCause: executionResult.missCauses } : {}),
-      });
-
-    } catch (error: unknown) {
-      clientLogger.error('[AutoTranslate] Workflow execution failed:', String(error));
-      void reportCompatStep({
-        runId: compatRunId, game: compatGame, engine: game.engine,
-        step: compatStage, result: 'failure',
-        targetLang: compatLang, errorCategory: classifyCompatError(error),
-      });
-      void reportCrash({ error, area: 'pipeline', engine: game.engine, gameKey: compatGame.key });
-      setAutoTranslateError(String(error) || 'Errore durante l\'esecuzione del workflow');
-      runToast.error(t('common.erroreDuranteLaTraduzioneAutomatica'));
-      // Cleanup workflow listener on error too
-      if (unlistenWorkflow) unlistenWorkflow();
+    // ── Il ciclo (AR-01) ──
+    // Un metodo vuoto passa al successivo; esauriti quelli del motore si scende
+    // all'aggancio a runtime. La corsa si chiude solo qui, comunque sia andata.
+    const plan = translationPlanRef.current;
+    const ids = methodsToTry(plan, currentEngine());
+    let exhausted = false;
+    try {
+      if (ids.includes('unity-xunity') && unityHasLanguage()) return;
+      exhausted = await runMethodLoop(plan, ids, {
+        'danganronpa-wad': runDanganronpa,
+        'hendrix-csv': runHendrix,
+        'renpy-tl': runRenpy,
+        'visionaire-vis': runVisionaire,
+        'tyrano-asar': runTyrano,
+        'unity-loc-tables': runUnityTables,
+        'unity-xunity': runXUnity,
+        'unreal-language-table': runUnrealTable,
+        'unreal-locres': runUnrealLocres,
+        'godot-pck': runGodot,
+        wolfrpg: runPageTool,
+        bethesda: runPageTool,
+        cri: runPageTool,
+        telltale: runPageTool,
+        'rpgmaker-json': runRpgMaker,
+        'generic-workflow': runGenericWorkflow,
+      }, (id, reason) => { passToNextMethod(id, t(skipReasonKey(reason))); }) === 'exhausted';
+    } catch (e: unknown) {
+      // Un metodo gestisce da sé i propri errori: qui arriva solo l'imprevisto.
+      clientLogger.error('[StringIt] corsa interrotta:', e);
+      setAutoTranslateError(runErrorText(e));
+      runToast.error(t('common.erroreDuranteLaTraduzioneAutomatica'), { description: runErrorText(e).slice(0, 180) });
     } finally {
-      autoTranslateRunningRef.current = false;
       setAutoTranslateBusy(false);
       setAutoTranslateProgress('');
+      autoTranslateRunningRef.current = false;
     }
+    if (exhausted) void tryRuntimeFallback('failure', { injected: 0 }, 'engine-unsupported');
   };
 
   // ═══ MIGLIORA CON AI ═══
