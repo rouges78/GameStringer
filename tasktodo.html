@@ -304,7 +304,7 @@ dialog .row{display:flex;gap:8px;margin-top:12px}
 <script type="application/json" id="tt-data">{
   "updated": "2026-12-23 23:12",
   "version": "1.17.0",
-  "base": "ui04-language-source · 566b8a45",
+  "base": "ui04-language-source · 4badf5b9",
   "bench": {
     "passing": 3,
     "target": 20,
@@ -534,6 +534,14 @@ dialog .row{display:flex;gap:8px;margin-top:12px}
     "FN-09"
   ],
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "text": "Descrizione del gioco: se Google rifiuta (429), «Traduci in» usa il modello locale di Ollama, mostra che sta lavorando e, se fallisce, lo dice. Provato nell’app su DREAD FLATS."
+    },
+    {
+      "date": "2026-12-23",
+      "text": "AR-01: stato della corsa in un solo useReducer. Codice finito, scheda in prova: scheda vista nell’app a riposo, mancano le corse vere."
+    },
     {
       "date": "2026-12-23",
       "text": "AR-01: RPG Maker e .locres Unreal spostati negli esecutori. RPG Maker non conta più come scritte le righe dei file che non è riuscito a scrivere."
@@ -1095,17 +1103,19 @@ dialog .row{display:flex;gap:8px;margin-top:12px}
         "lib/string-it/executors/types.ts",
         "lib/string-it/method-loop.ts",
         "lib/string-it/executors/rpgmaker.ts",
-        "lib/string-it/executors/unreal-locres.ts"
+        "lib/string-it/executors/unreal-locres.ts",
+        "lib/string-it/run-state.ts",
+        "hooks/use-string-it-run.ts"
       ],
       "impact": "Alto",
       "effort": "L",
       "priority": "P0",
       "notes": "",
-      "status": "In Corso",
+      "status": "In Test",
       "freeze": "dentro",
       "mod": "String it",
       "cost": "Complessità in calo. Rischio di regressione su ogni ramo spostato: serve una corsa vera per motore.",
-      "log": "Iniziata il 2026-12-18: `lib/string-it/executors/` con `MethodExecutor` ed esito `written | nothing | error` (conteggi e modello). Rami spostati: Hendrix (`hendrixExecutor`), poi i due statici, tabelle Unity e tabella lingue Unreal (`static-tables.ts`, la traduzione la passa la pagina e il provider diventa `cloud:\u003cprovider>`), poi Godot (`godot-pck`) e Ren'Py (`renpy-tl`); 11 test Vitest; la pagina tiene tracker e messaggi. L'esito porta il modello vero (`ollama:\u003cmodello>` o `cloud:\u003cprovider>`), che finisce nel referto della corsa (AR-04). 19/12: anche Tyrano (`tyrano.ts`), Visionaire (`visionaire.ts`) Danganronpa (`danganronpa.ts`) e il passo AI di XUnity (`xunity.ts`). Provati su giochi veri: Danganronpa (295/47.999, `cloud:ollama`, ripristino md5 ok) e Blake Manor XUnity (9.107/9.592, `cloud:ollama`); Visionaire su Foolish Mortals (annullato a 420/33.221, patch parziale e ripristino ok); Tyrano no, nessun gioco installato. Resta il ciclo su `runnableMethods(plan)` al posto della cascata. 19/12 sera: decisa e applicata la regola del ciclo (Davide): metodo vuoto o escluso dal piano → si passa al successivo; errore vero → la corsa si ferma, niente runtime (prima ogni errore scendeva al runtime). Un solo punto di decisione (`passToNextMethod`, `skippedByPlan`) usato da tutti i rami a esecutore, Unity e Unreal compresi. Corsa vera su Look Outside: un errore (Ollama irraggiungibile) ferma la corsa senza runtime né OCR, cartella identica agli hash. Resta da togliere la cascata di `if` per motore: un esecutore per metodo chiamato da un ciclo sul piano. Nota per i test: con `beforeEach(mockReset/mockClear)` il mock che lancia un errore fa fallire anche i test seguenti; senza `beforeEach` no (non chiarito).\n22/12/2026, audit: numeri aggiornati (erano 4.918 righe e 68 `useState`: il file è cresciuto).\n23/12/2026: tolta la cascata. `lib/string-it/method-loop.ts` decide i metodi dal piano (`methodsToTry`) e li prova uno alla volta (`runMethodLoop`); la pagina porta un esecutore per metodo e chiude la corsa in un punto solo, anche su un errore imprevisto (prima il pulsante poteva restare bloccato). Tabelle Unity e XUnity, locres e tabella delle lingue Unreal sono ora metodi separati. 17 test nuovi. Pagina a 5074 righe e 66 `useState`. Restano: corse vere col ciclo nuovo sugli altri motori, RPG Maker e `.locres` Unreal come esecutori in `lib/string-it/executors/`, stato in un solo `useReducer`.\n23/12/2026, corsa vera su DREAD FLATS (`unreal-language-table`): metodo scelto dal piano, scritti solo i 3 file `_P`, pulsante libero a fine corsa, ripristino identico agli hash. 45 / 52 righe (51 il 19/12): causa non trovata.\n23/12/2026 sera: anche RPG Maker MV/MZ e `.locres` Unreal sono esecutori, con 7 test. RPG Maker: un file non scritto non conta più fra le righe nel gioco (prima finiva solo in console) e, se non se ne scrive nessuno, la corsa è un errore; senza testo si passa al metodo successivo. Referto con modello, cause e campione per entrambi. Pagina a 5.017 righe. Fuori dagli esecutori resta il percorso generico. Restano: stato in un solo `useReducer`, corse vere sugli altri motori (RPG Maker e `.locres` compresi)."
+      "log": "Iniziata il 2026-12-18: `lib/string-it/executors/` con `MethodExecutor` ed esito `written | nothing | error` (conteggi e modello). Rami spostati: Hendrix (`hendrixExecutor`), poi i due statici, tabelle Unity e tabella lingue Unreal (`static-tables.ts`, la traduzione la passa la pagina e il provider diventa `cloud:\u003cprovider>`), poi Godot (`godot-pck`) e Ren'Py (`renpy-tl`); 11 test Vitest; la pagina tiene tracker e messaggi. L'esito porta il modello vero (`ollama:\u003cmodello>` o `cloud:\u003cprovider>`), che finisce nel referto della corsa (AR-04). 19/12: anche Tyrano (`tyrano.ts`), Visionaire (`visionaire.ts`) Danganronpa (`danganronpa.ts`) e il passo AI di XUnity (`xunity.ts`). Provati su giochi veri: Danganronpa (295/47.999, `cloud:ollama`, ripristino md5 ok) e Blake Manor XUnity (9.107/9.592, `cloud:ollama`); Visionaire su Foolish Mortals (annullato a 420/33.221, patch parziale e ripristino ok); Tyrano no, nessun gioco installato. Resta il ciclo su `runnableMethods(plan)` al posto della cascata. 19/12 sera: decisa e applicata la regola del ciclo (Davide): metodo vuoto o escluso dal piano → si passa al successivo; errore vero → la corsa si ferma, niente runtime (prima ogni errore scendeva al runtime). Un solo punto di decisione (`passToNextMethod`, `skippedByPlan`) usato da tutti i rami a esecutore, Unity e Unreal compresi. Corsa vera su Look Outside: un errore (Ollama irraggiungibile) ferma la corsa senza runtime né OCR, cartella identica agli hash. Resta da togliere la cascata di `if` per motore: un esecutore per metodo chiamato da un ciclo sul piano. Nota per i test: con `beforeEach(mockReset/mockClear)` il mock che lancia un errore fa fallire anche i test seguenti; senza `beforeEach` no (non chiarito).\n22/12/2026, audit: numeri aggiornati (erano 4.918 righe e 68 `useState`: il file è cresciuto).\n23/12/2026: tolta la cascata. `lib/string-it/method-loop.ts` decide i metodi dal piano (`methodsToTry`) e li prova uno alla volta (`runMethodLoop`); la pagina porta un esecutore per metodo e chiude la corsa in un punto solo, anche su un errore imprevisto (prima il pulsante poteva restare bloccato). Tabelle Unity e XUnity, locres e tabella delle lingue Unreal sono ora metodi separati. 17 test nuovi. Pagina a 5074 righe e 66 `useState`. Restano: corse vere col ciclo nuovo sugli altri motori, RPG Maker e `.locres` Unreal come esecutori in `lib/string-it/executors/`, stato in un solo `useReducer`.\n23/12/2026, corsa vera su DREAD FLATS (`unreal-language-table`): metodo scelto dal piano, scritti solo i 3 file `_P`, pulsante libero a fine corsa, ripristino identico agli hash. 45 / 52 righe (51 il 19/12): causa non trovata.\n23/12/2026 sera: anche RPG Maker MV/MZ e `.locres` Unreal sono esecutori, con 7 test. RPG Maker: un file non scritto non conta più fra le righe nel gioco (prima finiva solo in console) e, se non se ne scrive nessuno, la corsa è un errore; senza testo si passa al metodo successivo. Referto con modello, cause e campione per entrambi. Pagina a 5.017 righe. Fuori dagli esecutori resta il percorso generico. Restano: stato in un solo `useReducer`, corse vere sugli altri motori (RPG Maker e `.locres` compresi).\n23/12/2026, stato della corsa: i sette `useState` (passi, avanzamento, errore, risultato, occupato, pannello aperto, indice mai letto) sono un solo `useReducer` (`run-state.ts`, `use-string-it-run.ts`), 4 test. Regole ora uguali per tutti i motori: aprire il pannello toglie errore e risultato di prima; un passo fallito resta rosso. Pagina a 4.943 righe, 59 `useState`. Codice finito. Restano: le corse vere, anche per vedere il pannello dei passi con questo stato. Scheda di DREAD FLATS guardata nell’app a riposo: si apre, con piano e ultima corsa."
     },
     {
       "id": "AR-02",

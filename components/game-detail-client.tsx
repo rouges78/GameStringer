@@ -295,6 +295,9 @@ export default function GameDetailPage() {
 
   // Descrizione tradotta in italiano
   const [translatedDescription, setTranslatedDescription] = useState<string | null>(null);
+  const [isTranslatingDescription, setIsTranslatingDescription] = useState(false);
+  // L'ultima descrizione richiesta: una risposta lenta non finisce sotto un altro gioco.
+  const descriptionRequestRef = useRef('');
 
   // HowLongToBeat
   const [_hltbData, setHltbData] = useState<{found: boolean; main?: number; main_extra?: number; completionist?: number; url?: string} | null>(null);
@@ -1941,25 +1944,42 @@ export default function GameDetailPage() {
   };
 
   // Traduce la descrizione nella lingua dell'utente
-  // `asked`: l'ha chiesta l'utente col pulsante, quindi si prova anche durante la pausa.
+  // `asked`: l'ha chiesta l'utente col pulsante, quindi si prova anche durante la
+  // pausa e, se Google rifiuta (429), col modello locale. Da sola la scheda non lo
+  // fa: caricherebbe il modello a ogni gioco aperto.
   const translateDescription = async (text: string, asked = false) => {
+    const request = `${language}|${text}`;
+    descriptionRequestRef.current = request;
+    const show = (translated: string) => {
+      saveDescription(text, language, translated);
+      if (descriptionRequestRef.current === request) setTranslatedDescription(translated);
+    };
     const saved = loadDescription(text, language);
     if (saved) { setTranslatedDescription(saved); return; }
     if (!asked && descriptionsPaused()) return;
+    if (asked) setIsTranslatingDescription(true);
     try {
-      const result = await invoke<{ translated_text: string }>('translate_text_simple', {
-        text,
-        targetLang: language
-      });
-      // Ignora risposte di errore da MyMemory (limite raggiunto)
-      if (result?.translated_text && !result.translated_text.includes('MYMEMORY WARNING')) {
-        setTranslatedDescription(result.translated_text);
-        saveDescription(text, language, result.translated_text);
+      if (!descriptionsPaused()) {
+        try {
+          const result = await invoke<{ translated_text: string }>('translate_text_simple', { text, targetLang: language });
+          if (result?.translated_text) { show(result.translated_text); return; }
+        } catch (error: unknown) {
+          pauseDescriptions();
+          clientLogger.warn('Traduzione descrizione non disponibile:', String(error));
+        }
       }
+      if (!asked) return;
+      const [local] = await invoke<{ translated: string }[]>('offline_translate_batch_context', {
+        texts: [text], contexts: [null], glossary: [], sourceLang: 'en', targetLang: language, model: 'gemma4:e4b', ...ollamaArgs(),
+      });
+      const translated = local?.translated?.trim();
+      if (!translated || translated.startsWith('[ERRORE]')) throw new Error(translated || 'risposta vuota');
+      show(translated);
     } catch (error: unknown) {
-      pauseDescriptions();
-      clientLogger.warn('Traduzione descrizione non disponibile:', String(error));
-      // Fallback: mostra originale
+      clientLogger.warn('Traduzione descrizione col modello locale fallita:', String(error));
+      toast.error(t('common.erroreDuranteLaTraduzioneAutomatica'), { description: String(error).slice(0, 180) });
+    } finally {
+      if (asked) setIsTranslatingDescription(false);
     }
   };
 
@@ -4245,8 +4265,8 @@ export default function GameDetailPage() {
               <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="max-w-[70ch] pt-1">
                 <p className="text-sm text-noir-200 leading-relaxed text-pretty line-clamp-4">{translatedDescription || game.shortDescription || game.detailedDescription || game.aboutGame || game.description}</p>
                 {game.description && !translatedDescription && language !== 'en' && (
-                  <button className="text-2xs text-rouge-400 hover:text-rouge-300 mt-1.5 flex items-center gap-1 font-semibold" onClick={() => translateDescription(game.description, true)}>
-                    <Languages className="h-3 w-3" /> {t('gameDetail.translateIn')} {language.toUpperCase()}
+                  <button className="text-2xs text-rouge-400 hover:text-rouge-300 mt-1.5 flex items-center gap-1 font-semibold disabled:opacity-60" disabled={isTranslatingDescription} onClick={() => translateDescription(game.shortDescription || game.description, true)}>
+                    {isTranslatingDescription ? <Loader2 className="h-3 w-3 animate-spin" /> : <Languages className="h-3 w-3" />} {t('gameDetail.translateIn')} {language.toUpperCase()}
                   </button>
                 )}
               </motion.div>
