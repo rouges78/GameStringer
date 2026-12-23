@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { BRAND_FULL, BRAND_NAME, BRAND_PREFIX } from '@/lib/brand';
+import { BRAND_NAME } from '@/lib/brand';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -667,7 +667,7 @@ export function ProfileSelector({ onCreateProfile }: ProfileSelectorProps) {
               >
                 <Image 
                   src="/logo.png" 
-                  alt={BRAND_FULL} 
+                  alt={BRAND_NAME} 
                   width={180}
                   height={180}
                   className="mx-auto w-[180px] h-[180px] rounded-3xl"
@@ -675,7 +675,6 @@ export function ProfileSelector({ onCreateProfile }: ProfileSelectorProps) {
                 />
               </motion.div>
               <h1 className="text-3xl font-extrabold tracking-tight mt-4 text-foreground">
-                <span>{BRAND_PREFIX}</span>
                 <span className="text-primary">{BRAND_NAME}</span>
               </h1>
               <p className="text-xs text-noir-500 mt-3 font-mono">v{version}</p>

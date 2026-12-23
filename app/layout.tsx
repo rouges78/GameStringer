@@ -1,6 +1,6 @@
 
 import type { Metadata } from 'next';
-import { BRAND_FULL } from '@/lib/brand';
+import { BRAND_NAME } from '@/lib/brand';
 import './globals.css';
 import { ThemeProvider } from '@/components/theme-provider';
 import Providers from '@/components/providers';
@@ -19,8 +19,8 @@ import { FeedbackHost } from '@/components/feedback/feedback-host';
 // latino, cirillico e greco delle 12 lingue.
 
 export const metadata: Metadata = {
-  title: `${BRAND_FULL} - AI Game Translation`,
-  description: 'Rouges-GameStringer è un sistema avanzato per la traduzione automatica e manuale di videogames.',
+  title: `${BRAND_NAME} - AI Game Translation`,
+  description: 'GameStringer è un sistema avanzato per la traduzione automatica e manuale di videogames.',
 };
 
 export default function RootLayout({

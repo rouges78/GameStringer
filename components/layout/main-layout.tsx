@@ -89,7 +89,7 @@ import { useTranslation } from '@/lib/i18n';
 import { useScreen } from '@/components/providers/screen-provider';
 import { isCommunityEnabled, autoSyncGSToSupabase } from '@/lib/social/auth-bridge';
 import { clientLogger } from '@/lib/client-logger';
-import { BRAND_FULL, BRAND_NAME, BRAND_PREFIX } from '@/lib/brand';
+import { BRAND_NAME } from '@/lib/brand';
 import { getGameDetailUrl } from '@/lib/game-detail-url';
 
 // Lazy-loaded components for code splitting
@@ -490,11 +490,11 @@ export function MainLayout({ children }: MainLayoutProps) {
               sparirebbe e il focus da tastiera finirebbe sul body. */}
           <div className="relative flex shrink-0 flex-col">
             <div className={cn('flex h-14 items-center border-b border-border px-3', sidebarOpen ? 'pr-14' : 'justify-center')}>
-              <Link href="/" className={cn('flex min-w-0 items-center gap-2.5', sidebarOpen && 'flex-1')} title={!sidebarOpen ? BRAND_FULL : undefined}>
-                <img src="/favicon.svg" alt={sidebarOpen ? '' : BRAND_FULL} className="h-8 w-8 shrink-0" />
+              <Link href="/" className={cn('flex min-w-0 items-center gap-2.5', sidebarOpen && 'flex-1')} title={!sidebarOpen ? BRAND_NAME : undefined}>
+                <img src="/favicon.svg" alt={sidebarOpen ? '' : BRAND_NAME} className="h-8 w-8 shrink-0" />
                 {sidebarOpen && (
-                  <span className="truncate text-sm font-extrabold leading-none tracking-tight text-foreground" title={BRAND_FULL}>
-                    {BRAND_PREFIX}<span className="text-primary">{BRAND_NAME}</span>
+                  <span className="truncate text-sm font-extrabold leading-none tracking-tight text-foreground" title={BRAND_NAME}>
+                    <span className="text-primary">{BRAND_NAME}</span>
                   </span>
                 )}
               </Link>
