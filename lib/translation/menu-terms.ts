@@ -57,6 +57,7 @@ const SURE: Record<string, string> = {
 /** Parole comuni anche nei dialoghi: valgono solo in mezzo ad altre voci di menu. */
 const IN_MENU: Record<string, string> = {
   'display': 'Schermo',
+  'volume': 'Volume',
   'low': 'Basso',
   'medium': 'Medio',
   'high': 'Alto',
@@ -83,6 +84,16 @@ const MIN_COMPANY = 2;
 
 const lookup = (table: Record<string, string>, key: string): string | undefined =>
   Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
+
+/**
+ * Vero se la voce è di menu e nella lingua d'arrivo si scrive uguale (FPS,
+ * Volume): rimasta com'era, è giusta e non va contata fra le mancanti.
+ */
+export function isSameInTarget(text: string, targetLanguage: string): boolean {
+  if (!/^it/i.test(targetLanguage)) return false;
+  const key = text.trim().toLowerCase();
+  return (lookup(SURE, key) ?? lookup(IN_MENU, key))?.toLowerCase() === key;
+}
 
 /**
  * Traduzioni già decise per le voci di `texts`, per posizione.

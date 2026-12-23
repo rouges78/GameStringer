@@ -83,6 +83,14 @@ describe('unrealLocresExecutor', () => {
     expect(cmds.calls).toEqual(['extract_iostore_localization', 'extract_unreal_localization']);
   });
 
+  it('una voce di menu uguale in italiano vale come scritta, ma da sola non fa una patch', async () => {
+    cmds.map = { extract_iostore_localization: () => ({ entries: ['Low', 'FPS', 'Hello'].map(entry) }), auto_translate_unreal: () => ({}) };
+    const same = async (texts: string[]) => ({ translations: texts.map(x => (x === 'Low' ? 'Basso' : x)) });
+    expect(await unrealLocresExecutor.run({ ...ctx, translate: same })).toMatchObject({ kind: 'written', extracted: 3, written: 2, unchanged: 1, byCause: { untranslated: 1 } });
+    const none = await unrealLocresExecutor.run({ ...ctx, translate: async t => ({ translations: t }) });
+    expect(outcomeReason(none)).toBe(UE_ERR_NO_EFFECT);
+  });
+
   it('nessuna riga cambiata: la patch non si crea', async () => {
     cmds.map = { extract_iostore_localization: () => ({ entries: values.map(entry) }) };
     const out = await unrealLocresExecutor.run({ ...ctx, translate: async () => { throw new Error('credito finito'); } });

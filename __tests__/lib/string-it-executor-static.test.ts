@@ -40,6 +40,16 @@ describe('static table executors', () => {
     expect(out).toMatchObject({ kind: 'written', byCause: { incomplete: 2, untranslated: 1, tags: 1 } });
   });
 
+  it('counts a menu term that stays the same as written, not as missing', async () => {
+    unreal.mockImplementationOnce(async (opts: { translate: (t: string[], s: string) => Promise<(string | null)[]> }) => {
+      await opts.translate(['Low', 'FPS', 'Volume', 'Hello'], 'en');
+      return { status: 'done', probe: {}, report: {}, translated: 1, total: 4 };
+    });
+    const translate = async () => ({ translations: ['Basso', 'FPS', 'Volume', 'Hello'] });
+    const out = await unrealLanguageTableExecutor.run({ ...base, translate });
+    expect(out).toMatchObject({ kind: 'written', extracted: 4, written: 3, unchanged: 2, byCause: { untranslated: 1 } });
+  });
+
   it('maps not-applicable to nothing and failed to error, with the reason', async () => {
     unreal.mockImplementationOnce(async () => ({ status: 'not-applicable', reason: 'nessuna tabella' }));
     const translate = async () => ({ translations: [] });

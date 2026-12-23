@@ -5,6 +5,7 @@ import { invoke } from '@/lib/tauri-api';
 import { clientLogger } from '@/lib/client-logger';
 import { countMisses, type MissCause } from '@/lib/string-it/run-log';
 import { buildSample } from '@/lib/string-it/sample';
+import { isSameInTarget } from '@/lib/translation/menu-terms';
 import type { MethodExecutor } from './types';
 
 export const UE_ERR_NO_STRINGS = 'UE_NO_STRINGS';
@@ -42,6 +43,8 @@ export const unrealLocresExecutor: MethodExecutor<UnrealLocresReport> = {
       ctx.onProgress({ phase: 'translate', done: 0, total });
       const entries: UeTranslatedEntry[] = [];
       const misses = new Map<number, MissCause>();
+      // Uguali di proposito (FPS, Volume): valgono come scritte.
+      let unchanged = 0;
       let provider = '';
       for (let i = 0; i < total; i += BATCH) {
         const batch = source.slice(i, i + BATCH);
@@ -54,7 +57,8 @@ export const unrealLocresExecutor: MethodExecutor<UnrealLocresReport> = {
         batch.forEach((e, k) => {
           const got = res?.translations[k];
           // Una traduzione identica all'originale NON è una traduzione.
-          if (!got || got === e.value) misses.set(i + k, !got ? 'incomplete' : rejected.has(k) ? 'tags' : 'untranslated');
+          if (got === e.value && !rejected.has(k) && isSameInTarget(e.value, ctx.targetLang)) unchanged++;
+          else if (!got || got === e.value) misses.set(i + k, !got ? 'incomplete' : rejected.has(k) ? 'tags' : 'untranslated');
           entries.push({ namespace: e.namespace, key: e.key, source_hash: e.source_hash, original: e.value, translated: got || e.value });
         });
         ctx.onProgress({ phase: 'translate', done: Math.min(i + BATCH, total), total });
@@ -63,7 +67,7 @@ export const unrealLocresExecutor: MethodExecutor<UnrealLocresReport> = {
       // Una patch identica all'originale si installa benissimo e lascia il gioco
       // com'era, senza un errore: non si crea.
       const written = total - misses.size;
-      if (written === 0) return { kind: 'error', error: new Error(UE_ERR_NO_EFFECT) };
+      if (written === unchanged) return { kind: 'error', error: new Error(UE_ERR_NO_EFFECT) };
 
       ctx.onProgress({ phase: 'writing', done: 0, total });
       const pak = await invoke<{ message?: string; pak_path?: string }>('auto_translate_unreal', {
@@ -75,6 +79,7 @@ export const unrealLocresExecutor: MethodExecutor<UnrealLocresReport> = {
         model: `cloud:${provider || 'sconosciuto'}`,
         report: { entries, pakPath: pak?.pak_path, message: pak?.message },
         sample: buildSample(entries.filter(e => e.translated !== e.original).map(e => ({ source: e.original, target: e.translated }))),
+        ...(unchanged ? { unchanged } : {}),
         ...(byCause ? { byCause } : {}),
       };
     } catch (error) {

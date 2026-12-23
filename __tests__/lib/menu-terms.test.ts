@@ -4,7 +4,7 @@ const ollamaFetchMock = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/ai/ollama-http', () => ({ ollamaFetch: ollamaFetchMock, OLLAMA_BASE_URL: 'http://127.0.0.1:11434' }));
 
 import { setChainPreset, translateWithFallback } from '@/lib/ai/ai-translate-direct';
-import { menuTermTranslations } from '@/lib/translation/menu-terms';
+import { isSameInTarget, menuTermTranslations } from '@/lib/translation/menu-terms';
 
 const it_ = (texts: string[], hint?: string, src: string | undefined = 'en', tgt = 'it') =>
   [...menuTermTranslations(texts, src, tgt, hint)];
@@ -27,6 +27,11 @@ describe('voci di menu comuni', () => {
   it('il glossario dell’utente decide per primo', () => {
     expect(it_(['Options', 'Settings'], 'Options=Preferenze')).toEqual([[1, 'Impostazioni']]);
     expect(it_(['On', 'Off', 'Low'], 'Common=Comune').map(x => x[1])).toEqual(['Attivato', 'Disattivato', 'Basso']);
+  });
+
+  it('riconosce le voci uguali in italiano, e solo quelle', () => {
+    expect(['FPS', ' Volume ', 'Low', 'Paul', 'constructor'].map(x => isSameInTarget(x, 'it'))).toEqual([true, true, false, false, false]);
+    expect(isSameInTarget('FPS', 'fr')).toBe(false);
   });
 
   it('non tocca le altre lingue né nomi ereditati dagli oggetti', () => {

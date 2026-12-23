@@ -5,6 +5,7 @@
 import { runUnityStaticTranslation, type UnityStaticOutcome, type UnityStaticReport } from '@/lib/string-it/unity-static';
 import { runUnrealLanguageTable, type UeLangTableReport } from '@/lib/string-it/unreal-language-table';
 import { countMisses, type MissCause } from '@/lib/string-it/run-log';
+import { isSameInTarget } from '@/lib/translation/menu-terms';
 import type { MethodId } from '@/lib/string-it/plan';
 import { buildSample, type SamplePair } from '@/lib/string-it/sample';
 import type { ExecutorContext, MethodExecutor, MethodOutcome } from './types';
@@ -26,6 +27,8 @@ function staticExecutor<R>(id: MethodId, runner: StaticRunner<R>): MethodExecuto
       // Per ogni testo, perché non è tornato tradotto: il numero va al referto.
       const misses = new Map<number, MissCause>();
       let seen = 0;
+      // Uguali di proposito (FPS, Volume): valgono come scritte.
+      let unchanged = 0;
       // Le coppie tradotte, per il campione del referto (UI-05).
       const pairs: SamplePair[] = [];
       try {
@@ -39,6 +42,7 @@ function staticExecutor<R>(id: MethodId, runner: StaticRunner<R>): MethodExecuto
             texts.forEach((text, i) => {
               const got = res.translations[i]?.trim();
               if (got && got !== text.trim()) { pairs.push({ source: text, target: got }); return; }
+              if (got && !rejected.has(i) && isSameInTarget(text, ctx.targetLang)) { unchanged++; return; }
               misses.set(seen + i, !got ? 'incomplete' : rejected.has(i) ? 'tags' : 'untranslated');
             });
             seen += texts.length;
@@ -50,9 +54,10 @@ function staticExecutor<R>(id: MethodId, runner: StaticRunner<R>): MethodExecuto
         if (outcome.status === 'failed') return { kind: 'error', error: new Error(outcome.reason) };
         const byCause = countMisses(misses.keys(), misses);
         return {
-          kind: 'written', extracted: outcome.total, written: outcome.translated,
+          kind: 'written', extracted: outcome.total, written: outcome.translated + unchanged,
           model: `cloud:${provider || 'sconosciuto'}`, report: outcome.report,
           sample: buildSample(pairs),
+          ...(unchanged ? { unchanged } : {}),
           ...(byCause ? { byCause } : {}),
         };
       } catch (error) {
