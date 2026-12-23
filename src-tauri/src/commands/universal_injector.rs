@@ -626,16 +626,9 @@ fn detect_nscripter(game_dir: &Path) -> Option<EngineDetectionResult> {
         engine: GameEngine::NScripter,
         engine_name: "NScripter".to_string(),
         version: None,
-        can_inject: true,
-        injection_method: "NSA extraction".to_string(),
-        tools_required: vec![
-            InjectionTool {
-                name: "NSADec".to_string(),
-                url: "https://github.com".to_string(),
-                description: "Decripta archivi NSA".to_string(),
-                auto_install: false,
-            },
-        ],
+        can_inject: false,
+        injection_method: "Formato proprietario: non supportato".to_string(),
+        tools_required: vec![],
         translatable_files: vec![
             TranslatableFile {
                 path: "nscript.dat".to_string(),
@@ -645,7 +638,8 @@ fn detect_nscripter(game_dir: &Path) -> Option<EngineDetectionResult> {
         ],
         notes: vec![
             "Engine usato da molte visual novel giapponesi".to_string(),
-            "I testi sono in formato proprietario".to_string(),
+            "I testi sono in un formato proprietario che GameStringer non apre".to_string(),
+            "Puoi tradurre il gioco a schermo con l'OCR".to_string(),
         ],
     })
 }
@@ -799,7 +793,7 @@ define config.language = "italian"
         }
         "NScripter" => {
             steps.push("Lo script è in nscript.dat (formato proprietario)".to_string());
-            steps.push("Usa i tool NScripter (es. NSDec) per decomprimere ed estrarre il testo".to_string());
+            steps.push("GameStringer non lo apre: usa l'OCR a schermo".to_string());
         }
         "Wolf" => {
             steps.push("I dati Wolf RPG (.wolf) sono in formato proprietario".to_string());
@@ -1007,6 +1001,8 @@ mod tests {
         let dir = setup(&[("nscript.dat", b"\x00")]);
         let r = detect(&dir).await;
         assert_eq!(r.engine, GameEngine::NScripter);
+        assert!(!r.can_inject);
+        assert!(r.tools_required.is_empty());
     }
 
     #[tokio::test]
