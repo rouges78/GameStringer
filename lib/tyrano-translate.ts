@@ -156,8 +156,18 @@ export async function runTyranoTranslation(opts: {
     if (t) translations[s.id] = t;
   }
 
-  const todo = all.filter(s => translations[s.id] === undefined);
-  let done = total - todo.length;
+  // Ogni testo una volta sola: le righe gemelle ricevono lo stesso esito, anche
+  // quelle di un testo già tradotto in un giro precedente.
+  const known = new Map(all.filter(s => translations[s.id] !== undefined).map(s => [s.original, translations[s.id]]));
+  const twins = new Map<string, TyranoString[]>();
+  for (const s of all) {
+    if (translations[s.id] !== undefined) continue;
+    const t = known.get(s.original);
+    if (t !== undefined) { translations[s.id] = t; continue; }
+    twins.set(s.original, [...(twins.get(s.original) ?? []), s]);
+  }
+  const todo = Array.from(twins.keys());
+  let done = all.filter(s => translations[s.id] !== undefined).length;
   report({ phase: 'translate', done, total });
 
   // 3) Traduzione a blocchi (checkpoint periodico, resume automatico)
@@ -165,19 +175,17 @@ export async function runTyranoTranslation(opts: {
   const lastMiss = new Map<string, MissCause>(); // perché una riga resta fuori (UI-01)
   for (let i = 0; i < todo.length; i += CHUNK) {
     const slice = todo.slice(i, i + CHUNK);
-    const outs = await translate(slice.map(s => s.original), src);
+    const outs = await translate(slice, src);
     outs.forEach((raw, k) => {
-      const s = slice[k];
       const out = (raw || '').trim();
-      const bad = !out || out.startsWith('[ERRORE]');
-      if (!bad && accept(s.original, out) !== null) {
-        translations[s.id] = out;
-      } else {
-        lastMiss.set(s.id, missCauseOf(s.original, raw));
+      const ok = Boolean(out) && !out.startsWith('[ERRORE]') && accept(slice[k], out) !== null;
+      for (const s of twins.get(slice[k])!) {
+        if (ok) translations[s.id] = out; else lastMiss.set(s.id, missCauseOf(s.original, raw));
       }
     });
-    done += slice.length;
-    sinceSave += slice.length;
+    const rows = slice.reduce((n, t) => n + twins.get(t)!.length, 0);
+    done += rows;
+    sinceSave += rows;
     report({ phase: 'translate', done, total });
     if (sinceSave >= SAVE_EVERY) {
       await set(ckptKey, translations).catch(() => {});

@@ -187,7 +187,17 @@ export async function runDanganronpaTranslation(opts: {
   }
 
   // 3. Traduzione offline a batch, con stop cooperativo.
-  const todo = rows.filter(r => !r.translated);
+  // Ogni testo una volta sola: le righe gemelle ricevono lo stesso esito, anche
+  // quelle di un testo già tradotto in un giro precedente.
+  const known = new Map(rows.filter(r => r.translated).map(r => [r.original, r.translated]));
+  const twins = new Map<string, TranslationRow[]>();
+  for (const r of rows) {
+    if (r.translated) continue;
+    const t = known.get(r.original);
+    if (t) { r.translated = t; translatedNow++; translatedTotal++; continue; }
+    twins.set(r.original, [...(twins.get(r.original) ?? []), r]);
+  }
+  const todo = Array.from(twins.keys());
   let stopped = false;
   let sinceSave = 0;
   // ⛔ FRENO ANTI-BATCH-A-VUOTO (lezione [renpy-cloud-guard], 08/08).
@@ -205,19 +215,21 @@ export async function runDanganronpaTranslation(opts: {
     if (STOPS.has(opts.gamePath)) { stopped = true; break; }
     const slice = todo.slice(i, i + CHUNK);
 
-    const outs = await translateSlice(slice.map(r => r.original));
+    const outs = await translateSlice(slice);
 
     let accettateNelBatch = 0;
     outs.forEach((raw, k) => {
-      const accepted = accept(slice[k].original, (raw || '').trim());
-      if (accepted !== null) {
-        slice[k].translated = accepted;
-        translatedNow++;
-        translatedTotal++;
-        accettateNelBatch++;
-      } else {
-        lastMiss.set(slice[k], missCauseOf(slice[k].original, raw));
+      const accepted = accept(slice[k], (raw || '').trim());
+      for (const r of twins.get(slice[k])!) {
+        if (accepted !== null) {
+          r.translated = accepted;
+          translatedNow++;
+          translatedTotal++;
+        } else {
+          lastMiss.set(r, missCauseOf(r.original, raw));
+        }
       }
+      if (accepted !== null) accettateNelBatch++;
     });
 
     // un batch che non accetta NIENTE è sospetto; tre di fila sono un guasto
@@ -233,7 +245,7 @@ export async function runDanganronpaTranslation(opts: {
     } else {
       batchVuoti = 0;
     }
-    sinceSave += slice.length;
+    sinceSave += slice.reduce((n, t) => n + twins.get(t)!.length, 0);
     report({ phase: 'translate', done: translatedTotal, total });
     if (sinceSave >= SAVE_EVERY) { await saveCheckpoint(); sinceSave = 0; }
   }
