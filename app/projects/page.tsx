@@ -47,6 +47,7 @@ import { projectService } from '@/lib/services/translation-projects';
 import { REDISTRIBUTION_BLOCKED, translationsOnly } from '@/lib/redistribution-guard';
 import { loadTranslatedFiles, deleteTranslatedFiles } from '@/lib/services/translated-files-store';
 import { packFileBytes } from '@/lib/pack-integrity';
+import { writeWithBackup, BackupError } from '@/lib/services/write-with-backup';
 import { importGspack, createGspack, saveGspackToFile } from '@/lib/gspack-manager';
 import { installGspackAsProject } from '@/lib/services/gspack-install';
 import { toast } from 'sonner';
@@ -898,19 +899,6 @@ export default function ProjectsPage() {
       const rel = (f.originalPath || f.path).replace(/\\/g, '/').replace(/^\/+/, '');
       const target = `${dir}/${rel}`;
       const folder = target.slice(0, target.lastIndexOf('/'));
-      // Backup obbligatorio se il file esiste già
-      try {
-        if (await fsp.exists(target)) {
-          // read+write invece di copyFile: la capability non concede
-          // fs:allow-copy-file, e ogni backup falliva saltando il file.
-          await fsp.writeFile(`${target}.bak`, await fsp.readFile(target));
-        }
-      } catch (e: unknown) {
-        // backup fallito → non sovrascrivere MAI il file originale
-        clientLogger.warn(`[Apply] backup fallito per ${rel}, file saltato:`, String(e));
-        skipped++;
-        continue;
-      }
       try {
         // NB: il vecchio `catch { /* già esiste */ }` sul mkdir assumeva che
         // l'unico errore possibile fosse EEXIST — su Program Files senza
@@ -921,9 +909,15 @@ export default function ProjectsPage() {
         await fsp.mkdir(folder, { recursive: true }).catch((e: unknown) => {
           clientLogger.warn(`[Apply] mkdir fallita per ${folder}:`, String(e));
         });
-        await fsp.writeFile(target, packFileBytes(f));
+        await writeWithBackup(fsp, target, packFileBytes(f));
         written++;
       } catch (e: unknown) {
+        if (e instanceof BackupError) {
+          // backup fallito → il file originale non è stato toccato
+          clientLogger.warn(`[Apply] backup fallito per ${rel}, file saltato:`, String(e));
+          skipped++;
+          continue;
+        }
         clientLogger.error(`[Apply] scrittura fallita per ${rel}:`, String(e));
         failed.push(rel);
       }
