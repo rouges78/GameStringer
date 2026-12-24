@@ -1,7 +1,7 @@
 -- ════════════════════════════════════════════════════════════════════════════
 -- Ritirare una patch deve ritirarla davvero — 2026-12-24
 --
--- ⚠️ MIGRATION PROPOSTA — NON APPLICATA. Va eseguita da Davide dopo revisione.
+-- ✅ APPLICATA in produzione il 2026-12-24 (versione online 20261224124004).
 --
 -- 1. AUTO-RITIRO. pack_reports_autoflag (20260713) porta il pack a 'pending' alla
 --    terza segnalazione, ma trg_enforce_pack_status (20260809) guarda auth.uid():
@@ -13,6 +13,9 @@
 --    i profili distinti, e reporter_id lo decide il database.
 --    E contano solo quelle arrivate dopo l'ultimo cambio di status: senza, un pack
 --    ripristinato da un moderatore sparirebbe di nuovo alla prima segnalazione.
+--    E solo da account con almeno 7 giorni: tre account creati apposta non devono
+--    poter togliere una patch altrui. L'età viene da auth.users, che l'utente non
+--    può modificare. Quelle dei più nuovi restano agli atti per il moderatore.
 --    moderated_at lo decide il database, così l'autore non può azzerare il conto.
 -- 3. FILE. Il bucket era pubblico: chi aveva l'URL scaricava anche una patch
 --    ritirata. Ora è privato e la lettura segue lo status del pack. L'app usa
@@ -94,10 +97,13 @@ declare
   distinct_reporters int;
 begin
   -- count(distinct) ignora i null: le segnalazioni anonime restano agli atti ma non ritirano.
-  select count(distinct reporter_id) into distinct_reporters
-  from public.pack_reports
-  where pack_id = new.pack_id
-    and created_at > coalesce(
+  select count(distinct r.reporter_id) into distinct_reporters
+  from public.pack_reports r
+  join auth.users u on u.id = r.reporter_id
+  where r.pack_id = new.pack_id
+    and u.created_at <= now() - interval '7 days'
+    and not coalesce(u.is_anonymous, false)
+    and r.created_at > coalesce(
       (select p.moderated_at from public.translation_packs p where p.id = new.pack_id), '-infinity');
 
   if distinct_reporters >= 3 then

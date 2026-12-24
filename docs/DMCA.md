@@ -70,7 +70,7 @@ non esiste è peggio di un documento assente, perché ci si conta sopra:
 | Takedown di prova | ✅ eseguito il 10/08/2026 (vedi runbook) |
 | **Email `dmca@`** | ⚠️ inoltro creato, consegna da verificare |
 | «Segnala» nel Patch Hub e nel forum | ✅ nel codice, da pubblicare con la prossima versione |
-| **Ritiro automatico** alla terza segnalazione e **file non scaricabili** dopo il ritiro | ⛔ regole pronte in `supabase/migrations/20261224090000_pack_takedown_effective.sql`, **non applicate** in produzione |
+| **Ritiro automatico** alla terza segnalazione e **file non scaricabili** dopo il ritiro | ✅ in produzione dal 24/12/2026 (`supabase/migrations/20261224090000_pack_takedown_effective.sql`); contano solo account di almeno 7 giorni |
 | **Registro pubblico** dei takedown | ⛔ non esiste, quindi non è più promesso |
 
 _Questo documento descrive un processo operativo e non costituisce consulenza
