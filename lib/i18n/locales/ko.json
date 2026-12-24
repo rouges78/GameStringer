@@ -6191,6 +6191,17 @@
     "launchedWithTranslator": "번역기를 활성화한 상태로 게임을 실행했습니다.",
     "anticheatBlocked": "이 게임은 안티치트로 보호됩니다. 계정이 위험해지지 않도록 GameStringer는 아무것도 주입하지 않습니다. 프로세스를 건드리지 않는 파일 번역이나 OCR 오버레이를 사용하세요."
   },
+  "reportDialog": {
+    "title": "신고",
+    "hint": "문제를 설명해 주세요: 게임 원문, 허용되지 않는 파일, 불쾌한 내용 등",
+    "placeholder": "신고 사유 (10자 이상)",
+    "rights": "권리자이신가요? {email}로 연락해 주세요. 프로필은 필요 없습니다.",
+    "send": "신고 보내기",
+    "sent": "신고를 보냈습니다.",
+    "loginRequired": "패치를 신고하려면 Community Hub에 로그인하거나 {email}로 연락해 주세요.",
+    "throttled": "방금 신고를 보냈습니다. 몇 초 후에 다시 시도해 주세요.",
+    "failed": "신고를 보내지 못했습니다. 잠시 후 다시 시도하거나 {email}로 연락해 주세요."
+  },
   "forumThread": {
     "views": "조회",
     "downloadPack": "팩 다운로드",

@@ -6191,6 +6191,17 @@
     "launchedWithTranslator": "Gra uruchomiona z aktywnym tłumaczem.",
     "anticheatBlocked": "Ta gra jest chroniona przez anti-cheat: GameStringer niczego nie wstrzykuje, żeby nie narażać Twojego konta. Użyj tłumaczenia plików albo nakładki OCR, które nie ingerują w proces."
   },
+  "reportDialog": {
+    "title": "Zgłoś",
+    "hint": "Opisz problem: oryginalny tekst gry, niedozwolone pliki, obraźliwe treści…",
+    "placeholder": "Powód zgłoszenia (co najmniej 10 znaków)",
+    "rights": "Masz prawa do gry? Napisz na {email}: profil nie jest potrzebny.",
+    "send": "Wyślij zgłoszenie",
+    "sent": "Zgłoszenie wysłane.",
+    "loginRequired": "Zaloguj się do Community Hub, aby zgłosić łatkę, lub napisz na {email}.",
+    "throttled": "Zgłoszenie zostało właśnie wysłane. Odczekaj kilka sekund i spróbuj ponownie.",
+    "failed": "Nie wysłano zgłoszenia. Spróbuj ponownie za chwilę lub napisz na {email}."
+  },
   "forumThread": {
     "views": "wyświetleń",
     "downloadPack": "Pobierz pakiet",

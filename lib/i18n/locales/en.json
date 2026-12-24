@@ -6191,6 +6191,17 @@
     "launchedWithTranslator": "Game launched with the translator active.",
     "anticheatBlocked": "This game is protected by anti-cheat: GameStringer will not inject anything, to avoid putting your account at risk. Use file translation or the OCR overlay, which leave the process untouched."
   },
+  "reportDialog": {
+    "title": "Report",
+    "hint": "Tell us what is wrong: original game text, files that are not allowed, offensive content…",
+    "placeholder": "Reason for the report (at least 10 characters)",
+    "rights": "Are you the rights holder? Write to {email}: no profile needed.",
+    "send": "Send report",
+    "sent": "Report sent.",
+    "loginRequired": "Sign in to the Community Hub to report a patch, or write to {email}.",
+    "throttled": "You just sent a report. Wait a few seconds and try again.",
+    "failed": "Report not sent. Try again shortly or write to {email}."
+  },
   "forumThread": {
     "views": "views",
     "downloadPack": "Download pack",

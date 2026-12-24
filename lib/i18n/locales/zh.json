@@ -6191,6 +6191,17 @@
     "launchedWithTranslator": "已启动游戏并启用翻译器。",
     "anticheatBlocked": "这款游戏受反作弊保护：为了不让你的账号面临风险，GameStringer 不会注入任何内容。请使用不触碰进程的文件翻译或 OCR 叠加层。"
   },
+  "reportDialog": {
+    "title": "举报",
+    "hint": "请说明问题：游戏原文、不允许的文件、冒犯性内容……",
+    "placeholder": "举报原因（至少 10 个字符）",
+    "rights": "您是权利人吗？请写信至 {email}，无需个人资料。",
+    "send": "发送举报",
+    "sent": "举报已发送。",
+    "loginRequired": "请登录 Community Hub 后举报补丁，或写信至 {email}。",
+    "throttled": "您刚刚发送了举报。请等待几秒钟后重试。",
+    "failed": "举报未发送。请稍后重试，或写信至 {email}。"
+  },
   "forumThread": {
     "views": "次浏览",
     "downloadPack": "下载资源包",

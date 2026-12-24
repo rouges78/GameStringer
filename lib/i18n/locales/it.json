@@ -6191,6 +6191,17 @@
     "launchedWithTranslator": "Gioco avviato con il traduttore attivo.",
     "anticheatBlocked": "Gioco protetto da anti-cheat: GameStringer non inietta nulla, per non mettere a rischio il tuo account. Usa la traduzione dei file oppure l'overlay OCR, che non toccano il processo."
   },
+  "reportDialog": {
+    "title": "Segnala",
+    "hint": "Spiega cosa non va: testo originale del gioco, file non permessi, contenuto offensivo…",
+    "placeholder": "Motivo della segnalazione (almeno 10 caratteri)",
+    "rights": "Sei il titolare dei diritti? Scrivi a {email}: non serve un profilo.",
+    "send": "Invia segnalazione",
+    "sent": "Segnalazione inviata.",
+    "loginRequired": "Per segnalare una patch serve l’accesso al Community Hub. In alternativa scrivi a {email}.",
+    "throttled": "Hai appena inviato una segnalazione. Aspetta qualche secondo e riprova.",
+    "failed": "Segnalazione non inviata. Riprova tra poco o scrivi a {email}."
+  },
   "forumThread": {
     "views": "visualizzazioni",
     "downloadPack": "Scarica pack",

@@ -6191,6 +6191,17 @@
     "launchedWithTranslator": "Jeu lancé avec le traducteur actif.",
     "anticheatBlocked": "Ce jeu est protégé par un anti-triche : GameStringer n'injecte rien, afin de ne pas mettre votre compte en danger. Utilisez la traduction de fichiers ou la surcouche OCR, qui ne touchent pas au processus."
   },
+  "reportDialog": {
+    "title": "Signaler",
+    "hint": "Expliquez le problème : texte original du jeu, fichiers non autorisés, contenu offensant…",
+    "placeholder": "Motif du signalement (au moins 10 caractères)",
+    "rights": "Vous êtes titulaire des droits ? Écrivez à {email} : aucun profil requis.",
+    "send": "Envoyer le signalement",
+    "sent": "Signalement envoyé.",
+    "loginRequired": "Connectez-vous au Community Hub pour signaler un patch, ou écrivez à {email}.",
+    "throttled": "Vous venez d’envoyer un signalement. Attendez quelques secondes et réessayez.",
+    "failed": "Signalement non envoyé. Réessayez bientôt ou écrivez à {email}."
+  },
   "forumThread": {
     "views": "vues",
     "downloadPack": "Télécharger le pack",

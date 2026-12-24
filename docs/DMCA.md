@@ -23,9 +23,8 @@ Invia una notifica all'agente designato includendo **tutti** questi elementi
 6. La tua **firma** (fisica o elettronica).
 
 **Agente designato / contatto:** `dmca@gamestringer.ai`
-_(⚠️ **non ancora configurata** — verificato il 10/08/2026. Finché non esiste,
-una notifica inviata a quell'indirizzo non arriva a nessuno e l'SLA di 72 ore
-qui sotto non è misurabile: nel frattempo vale il canale contatti del sito.)_
+_(inoltro creato il 24/12/2026, **consegna da verificare**: serve un messaggio
+di prova da un mittente esterno.)_
 
 **Come si esegue materialmente un takedown:** vedi il runbook
 [`runbooks/dmca-takedown.md`](runbooks/dmca-takedown.md) — comandi verificati
@@ -39,7 +38,6 @@ sullo schema reale del database.
    `moderation_log` (già presente lato server, riuso dell'infrastruttura pack).
 3. **Notifica all'autore** del pack, con la ragione e la possibilità di
    contro-notifica.
-4. Il takedown viene annotato nel **registro pubblico** (vedi sotto).
 
 ## Contro-notifica (counter-notice)
 
@@ -58,13 +56,7 @@ possono essere aggiunti come **trusted flaggers** (corsia rapida) o richiedere
 l'inserimento di un titolo in **whitelist** (es. quando esiste una
 localizzazione ufficiale).
 
-## Registro pubblico dei takedown
-
-Per trasparenza manteniamo un registro pubblico delle rimozioni (data, titolo/ID
-del pack, esito), senza dati personali del segnalante. È alimentato dal
-`moderation_log` del Patch Hub.
-
-## ⚠️ Stato di attuazione (10/08/2026)
+## ⚠️ Stato di attuazione (24/12/2026)
 
 Onestà su cosa è pronto e cosa no — un documento che descrive una capacità che
 non esiste è peggio di un documento assente, perché ci si conta sopra:
@@ -75,9 +67,11 @@ non esiste è peggio di un documento assente, perché ci si conta sopra:
 | Trigger su `translation_packs` | ✅ `publish_guard` + `enforce_pack_status` |
 | Nascondere un pack riportandolo a `pending` | ✅ possibile, reversibile |
 | Runbook operativo coi comandi | ✅ [`runbooks/dmca-takedown.md`](runbooks/dmca-takedown.md) |
-| **Takedown mai eseguito, nemmeno di prova** | ⛔ `moderation_log` ha 0 righe |
-| **Email `dmca@`** | ⛔ non configurata |
-| **Registro pubblico** dei takedown | ⛔ nessuna pagina lo mostra |
+| Takedown di prova | ✅ eseguito il 10/08/2026 (vedi runbook) |
+| **Email `dmca@`** | ⚠️ inoltro creato, consegna da verificare |
+| «Segnala» nel Patch Hub e nel forum | ✅ nel codice, da pubblicare con la prossima versione |
+| **Ritiro automatico** alla terza segnalazione e **file non scaricabili** dopo il ritiro | ⛔ regole pronte in `supabase/migrations/20261224090000_pack_takedown_effective.sql`, **non applicate** in produzione |
+| **Registro pubblico** dei takedown | ⛔ non esiste, quindi non è più promesso |
 
 _Questo documento descrive un processo operativo e non costituisce consulenza
-legale. Ultimo aggiornamento: 2026-08-10._
+legale. Ultimo aggiornamento: 2026-12-24._

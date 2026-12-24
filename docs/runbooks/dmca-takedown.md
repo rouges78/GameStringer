@@ -112,8 +112,9 @@ entro quando.
 
 ## 5. Se serve rimuovere anche il file
 
-Lo status nasconde il pack, ma il file su Storage **resta scaricabile da chi ha
-l'URL**. Se la notifica riguarda il contenuto (non solo la sua pubblicazione),
+Finché `supabase/migrations/20261224090000_pack_takedown_effective.sql` non è applicata, lo status nasconde il
+pack ma il file su Storage **resta scaricabile da chi ha l'URL**. Dopo, un pack
+ritirato non si scarica più (copie già in cache a parte). Se la notifica riguarda il contenuto (non solo la sua pubblicazione),
 va rimosso anche quello — dal pannello Storage di Supabase, bucket dei pack.
 
 ⚠️ Questo passo **non è reversibile**: farlo solo dopo aver valutato la
@@ -152,9 +153,10 @@ documento descrive un'intenzione, non una capacità.
 
 ## Aperti
 
-- `dmca@gamestringer.ai` **non è configurata** (`DMCA.md` dice «da configurare»):
-  finché non esiste, la notifica arriva dove capita e l'SLA di 72 ore non è
-  misurabile da nessuno.
-- Il **registro pubblico** dei takedown è previsto dalla policy ma non c'è una
-  pagina che lo mostri: oggi `moderation_log` è visibile solo a chi interroga il
-  database.
+- `dmca@gamestringer.ai`: inoltro creato il 24/12/2026, consegna da verificare
+  con un messaggio da un mittente esterno.
+- `supabase/migrations/20261224090000_pack_takedown_effective.sql` è **pronta ma non applicata**. Provata il
+  24/12/2026 su un PostgreSQL locale con lo schema minimo: senza, tre segnalazioni
+  lasciano il pack pubblico (e `moderation_log` scrive lo stesso `auto-flag`); con,
+  il pack va in `pending` e il file non si legge più.
+  Dopo un ripristino contano solo le segnalazioni nuove: ne servono altre tre.

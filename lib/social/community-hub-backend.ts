@@ -584,15 +584,6 @@ export async function downloadPackFiles(packId: string): Promise<DownloadedPackF
   return out;
 }
 
-export async function getDownloadUrl(packId: string, fileName: string): Promise<string> {
-  const supabase = await getSupabase();
-  const { data: files } = await supabase.from('pack_files').select('path').eq('pack_id', packId).eq('name', fileName);
-  if (!files || files.length === 0) throw new Error('File non trovato');
-
-  const { data } = supabase.storage.from('translation-packs').getPublicUrl(files[0].path);
-  return data.publicUrl;
-}
-
 // ─── REVIEWS ─────────────────────────────────────────────────────
 
 export async function fetchReviews(packId: string): Promise<PackReview[]> {
@@ -676,21 +667,42 @@ export async function getModerationQueue(): Promise<TranslationPack[]> {
   return (data || []).map(mapPackRow);
 }
 
-export async function reportPack(packId: string, reason: string): Promise<void> {
-  // Throttle client-side: assorbe i "report" ravvicinati (min-interval) prima
-  // che raggiungano la tabella condivisa. Non-breaking: se l'azione è troppo
-  // ravvicinata esce silenziosamente (no-op), senza errori per il chiamante.
-  const throttle = checkThrottle('report', HUB_THROTTLE_MS.report);
-  if (!throttle.allowed) return;
+/** Sentinella tradotta dalla UI (reportDialog.loginRequired). */
+export const REPORT_LOGIN_REQUIRED = 'community-hub:report-login-required';
 
-  const supabase = await getSupabase();
+/** Sentinella tradotta dalla UI (reportDialog.throttled). */
+export const REPORT_THROTTLED = 'community-hub:report-throttled';
+
+/**
+ * Lancia se la segnalazione non è arrivata: chi segnala una violazione deve
+ * saperlo, non leggere «inviata». Serve un profilo, perché il ritiro automatico
+ * conta le persone distinte; chi non ce l'ha scrive all'email dei diritti.
+ */
+export async function reportPack(packId: string, reason: string): Promise<void> {
+  const throttle = checkThrottle('report', HUB_THROTTLE_MS.report);
+  if (!throttle.allowed) throw new Error(REPORT_THROTTLED);
+
   const user = await getCurrentUser();
-  await supabase.from('pack_reports').insert({
+  if (!user) throw new Error(REPORT_LOGIN_REQUIRED);
+  const supabase = await getSupabase();
+  const { error } = await supabase.from('pack_reports').insert({
     pack_id: packId,
-    reporter_id: user?.id,
+    reporter_id: user.id,
     reason,
   });
+  if (error) throw new Error(`Segnalazione non inviata: ${error.message}`);
   markThrottledAction('report');
+}
+
+/** Le discussioni non hanno una tabella di segnalazioni: vanno in `feedback`. */
+export async function reportThread(threadId: string, reason: string): Promise<void> {
+  const supabase = await getSupabase();
+  const { error } = await supabase.from('feedback').insert({
+    category: 'other',
+    message: `[SEGNALAZIONE FORUM ${threadId}] ${reason}`,
+    context: { source: 'forum-report', threadId },
+  });
+  if (error) throw new Error(`Segnalazione non inviata: ${error.message}`);
 }
 
 // ─── FOLLOWERS ────────────────────────────────────────────────────

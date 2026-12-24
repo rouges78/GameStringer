@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Upload,
   UploadCloud,
+  Flag,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -30,6 +31,7 @@ import { useTranslation } from '@/lib/i18n';
 import { useProfiles } from '@/hooks/use-profiles';
 import { communityHubService, type TranslationPack } from '@/lib/social/community-hub-service';
 import { PackCard, STATUS_CLS, STATUS_KEY } from '@/components/community/pack-card';
+import { ReportDialog } from '@/components/community/report-dialog';
 import { projectService } from '@/lib/services/translation-projects';
 import { useDefaultTargetLang } from '@/lib/translation/use-default-target-lang';
 
@@ -54,6 +56,7 @@ function PackDetail({ packId, onBack }: { packId: string; onBack: () => void }) 
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [installed, setInstalled] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -179,6 +182,10 @@ function PackDetail({ packId, onBack }: { packId: string; onBack: () => void }) 
             {t('patchHubPage.download')}
           </Button>
         )}
+        <Button variant="ghost" size="sm" onClick={() => setReportOpen(true)} className="ml-auto text-noir-400">
+          <Flag className="h-3.5 w-3.5 mr-1.5" /> {t('forumThread.report')}
+        </Button>
+        <ReportDialog target={{ kind: 'pack', id: pack.id }} open={reportOpen} onOpenChange={setReportOpen} />
       </div>
 
       {pack.description && (

@@ -51,6 +51,7 @@ import { clientLogger } from '@/lib/client-logger';
 import { formatDistanceToNow, format } from 'date-fns';
 import { it, enUS } from 'date-fns/locale';
 import { toast } from 'sonner';
+import { ReportDialog } from '@/components/community/report-dialog';
 
 // ─── THREAD VIEW ─────────────────────────────────────────────────────────────
 
@@ -91,6 +92,7 @@ export function ThreadView({ threadId, userId, authUserId, userName, userAvatar,
   const [savingEdit, setSavingEdit] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
 
   // `thread.author_id` è l'uid Supabase: confrontarlo con `userId` (profilo
   // locale) dava sempre falso. Decide sia i pulsanti che il permesso di
@@ -474,7 +476,7 @@ export function ThreadView({ threadId, userId, authUserId, userName, userAvatar,
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent>
-              <DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setReportOpen(true)}>
                 <Flag className="h-4 w-4 mr-2" /> {t('forumThread.report')}
               </DropdownMenuItem>
               {isAuthor && (
@@ -490,6 +492,7 @@ export function ThreadView({ threadId, userId, authUserId, userName, userAvatar,
               )}
             </DropdownMenuContent>
           </DropdownMenu>
+          <ReportDialog target={{ kind: 'thread', id: threadId }} open={reportOpen} onOpenChange={setReportOpen} />
         </div>
       </div>
       
