@@ -6471,6 +6471,25 @@
     "more": "Mais {n} na biblioteca",
     "attractCaption": "Exemplo: String it em ação"
   },
+  "stringItTrace": {
+    "button": "Testar o método no jogo",
+    "hint": "Verifica na tela se o método escreve os textos certos, antes de traduzir.",
+    "confirm": "O GameStringer escreve códigos no lugar dos textos, inicia o jogo e lê a tela. Abra os menus e depois feche o jogo: os arquivos originais voltam sozinhos. Não feche o GameStringer enquanto isso; se acontecer, restaure os arquivos originais nesta página. Continuar?",
+    "seen": "{n} textos vistos no jogo: o método {method} escreve os textos certos.",
+    "notSeen": "Nenhum código visto: o método {method} talvez não escreva os textos que o jogo mostra. Se o jogo tiver um menu Idioma, tente de novo com o idioma traduzido.",
+    "notClean": "O jogo já contém algo do GameStringer: restaure primeiro os arquivos originais. Nada foi alterado.",
+    "gameOpen": "Já há um jogo aberto: feche-o e tente de novo. Nada foi alterado.",
+    "noWindow": "A janela do jogo não apareceu em 3 minutos.",
+    "nothing": "O método não encontrou textos neste jogo.",
+    "failed": "O teste não foi concluído.",
+    "restoreFailed": "Arquivos originais não restaurados: feche o jogo e restaure-os nesta página.",
+    "phase": {
+      "writing": "Escrevendo códigos no jogo…",
+      "waiting": "Iniciando o jogo…",
+      "reading": "Abra os menus do jogo e depois feche-o. Textos vistos: {n}",
+      "restoring": "Restaurando os arquivos originais…"
+    }
+  },
   "stringItPreflight": {
     "translatorFailed": "Teste com {tried} linhas: o tradutor não respondeu. Nenhum arquivo do jogo foi alterado.",
     "unchanged": "Teste com {tried} linhas: o tradutor devolveu o texto inalterado ({accepted} traduzidas). Talvez o idioma de origem esteja errado. Nenhum arquivo do jogo foi alterado.",

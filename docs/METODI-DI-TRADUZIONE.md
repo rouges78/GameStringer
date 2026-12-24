@@ -4862,3 +4862,22 @@ solo da qui: mai `fs::write` sul file vivo, mai `fs::copy` per il backup.
 
 Agganciati: GameMaker, Hendrix, glifi GameMaker, Visionaire, percorso generico,
 RPG Maker e il ripristino di String it. Non ancora: gli altri patcher.
+
+## Tracciante: prima corsa vera su DREAD FLATS (25/12/2026)
+
+Il metodo `unreal-language-table` si vede a schermo: 5 codici letti nel menu
+(Play, Continue, Options…). La scrittura aggiunge tre file
+`project_A_GameStringer_it_P.{pak,ucas,utoc}`; il ripristino li toglie e la
+cartella torna identica agli hash presi prima.
+
+Due errori trovati dal gioco vero, non dai test finti:
+
+- **La classe della finestra non dice che è il gioco.** `UnrealWindow` è anche
+  Unreal Editor: con l'editor aperto la prova rifiutava di partire. Si conta solo
+  una finestra il cui programma sta nella cartella del gioco.
+- **Una finestra sparita non vuol dire gioco chiuso.** Ridotta a icona ha area
+  client 0×0 ed esce da `list_capture_windows`; il giro passava al ripristino con
+  il gioco aperto e il `.ucas` restava (os error 32). «Aperto» ora si chiede ai
+  processi (`is_game_running`).
+
+Per la diagnosi: `node scripts/bench-snapshot.js diff <cartella> <foto> --hash`.

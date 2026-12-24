@@ -6471,6 +6471,25 @@
     "more": "Altri {n} nella libreria",
     "attractCaption": "Esempio: String it al lavoro"
   },
+  "stringItTrace": {
+    "button": "Prova il metodo nel gioco",
+    "hint": "Controlla a schermo se il metodo scrive i testi giusti, prima di tradurre.",
+    "confirm": "Al posto dei testi GameStringer scrive dei codici, avvia il gioco e legge lo schermo. Apri i menu, poi chiudi il gioco: i file originali tornano al loro posto da soli. Non chiudere GameStringer nel frattempo; se succede, usa «Ripristina file originali». Procedere?",
+    "seen": "{n} testi visti nel gioco: il metodo {method} scrive i testi giusti.",
+    "notSeen": "Nessun codice visto: il metodo {method} forse non scrive i testi che il gioco mostra. Se il gioco ha un menu Lingua, riprova scegliendo la lingua tradotta.",
+    "notClean": "Nel gioco c'è già qualcosa di GameStringer: ripristina prima i file originali. Niente è stato toccato.",
+    "gameOpen": "C'è già un gioco aperto: chiudilo e riprova. Niente è stato toccato.",
+    "noWindow": "La finestra del gioco non è comparsa entro 3 minuti.",
+    "nothing": "Il metodo non ha trovato testi in questo gioco.",
+    "failed": "La prova non è riuscita.",
+    "restoreFailed": "File originali non rimessi: chiudi il gioco e usa «Ripristina file originali».",
+    "phase": {
+      "writing": "Scrivo i codici nel gioco…",
+      "waiting": "Avvio il gioco…",
+      "reading": "Apri i menu del gioco, poi chiudilo. Testi visti: {n}",
+      "restoring": "Rimetto i file originali…"
+    }
+  },
   "stringItPreflight": {
     "translatorFailed": "Prova su {tried} righe: il traduttore non ha risposto. Nessun file del gioco è stato toccato.",
     "unchanged": "Prova su {tried} righe: il traduttore ha restituito il testo com'era ({accepted} tradotte). Forse la lingua di partenza è sbagliata. Nessun file del gioco è stato toccato.",

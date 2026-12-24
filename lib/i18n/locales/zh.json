@@ -6471,6 +6471,25 @@
     "more": "游戏库中还有 {n} 个",
     "attractCaption": "示例：String it 工作中"
   },
+  "stringItTrace": {
+    "button": "在游戏中测试方法",
+    "hint": "翻译之前，在屏幕上检查该方法写入的文本是否正确。",
+    "confirm": "GameStringer 会用代码替换文本，启动游戏并读取屏幕。请打开菜单，然后关闭游戏：原始文件会自动还原。期间请勿关闭 GameStringer；如果已关闭，请在此页面还原原始文件。是否继续？",
+    "seen": "在游戏中看到 {n} 条文本：{method} 方法写入的文本正确。",
+    "notSeen": "未看到任何代码：{method} 方法写入的可能不是游戏显示的文本。如果游戏有语言菜单，请选择翻译后的语言再试。",
+    "notClean": "游戏中已有 GameStringer 的内容：请先还原原始文件。未做任何更改。",
+    "gameOpen": "已有游戏打开：请关闭后重试。未做任何更改。",
+    "noWindow": "游戏窗口在 3 分钟内未出现。",
+    "nothing": "该方法在此游戏中未找到文本。",
+    "failed": "测试未成功。",
+    "restoreFailed": "原始文件未还原：请关闭游戏并在此页面还原。",
+    "phase": {
+      "writing": "正在向游戏写入代码…",
+      "waiting": "正在启动游戏…",
+      "reading": "请打开游戏菜单，然后关闭游戏。已看到文本：{n}",
+      "restoring": "正在还原原始文件…"
+    }
+  },
   "stringItPreflight": {
     "translatorFailed": "用 {tried} 行测试：翻译器没有响应。没有改动任何游戏文件。",
     "unchanged": "用 {tried} 行测试：翻译器原样返回了文本（已翻译 {accepted} 行）。源语言可能不对。没有改动任何游戏文件。",

@@ -41,8 +41,9 @@ import { outcomeReason } from '@/lib/string-it/executors/types';
 import { pageRouteFor, engineMatches } from '@/lib/string-it/route';
 import type { DisplayHint } from '@/lib/string-it/display-hint';
 import type { SamplePair } from '@/lib/string-it/sample';
-import { appendEntry, linkAction, loadLatestRunResult, loadRunResult, recordingToast, saveRunResult, summarizePlan, type RunCounts, type RunResult } from '@/lib/string-it/run-log';
+import { appendEntry, linkAction, loadLatestRunResult, loadRunResult, recordingToast, saveRunResult, summarizePlan, type RunCounts, type RunLogEntry, type RunResult } from '@/lib/string-it/run-log';
 import { StringItResultPanel } from '@/components/game-detail/string-it-result-panel';
+import { StringItTrace } from '@/components/game-detail/string-it-trace';
 import { snapshotGameFolder } from '@/lib/string-it/restore';
 import { projectService } from '@/lib/services/translation-projects';
 import { gamePathKey } from '@/lib/game-path';
@@ -338,6 +339,13 @@ export default function GameDetailPage() {
   const [pendingStringIt, setPendingStringIt] = useState(false);
   // Esito dell'ultima corsa di String it (pannello persistente sotto il bottone).
   const [lastRun, setLastRun] = useState<RunResult | null>(null);
+  const addRunEntry = (entry: RunLogEntry) => setLastRun(prev => {
+    const next = appendEntry(prev ?? { startedAt: Date.now(), entries: [] }, entry);
+    if (gameId) saveRunResult(gameId, next);
+    return next;
+  });
+  // Il Tracciante scrive nel gioco: finché gira, String it e Ripristina aspettano.
+  const [tracing, setTracing] = useState(false);
   useEffect(() => {
     setLastRun(gameId ? loadRunResult(gameId) : null);
     if (!gameId) return;
@@ -4307,7 +4315,7 @@ export default function GameDetailPage() {
           )}
           <button className={`flex-1 h-9 flex items-center justify-center gap-1.5 rounded-l-lg bg-gradient-to-r from-rouge-600 to-rouge-500 text-white font-bold text-2xs uppercase tracking-wider shadow-lg shadow-rouge-500/30${highlightStringIt ? ' first-game-pulse ring-2 ring-rouge-300/70' : ''}`}
             onClick={() => { setHighlightStringIt(false); handleStringIt(); }}
-            disabled={stringItRun.busy}
+            disabled={stringItRun.busy || tracing}
           >
             {stringItRun.busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" fill="currentColor" />} {stringItRun.busy ? (stringItRun.progress || '...') : 'String it!'}
           </button>
@@ -4630,7 +4638,7 @@ export default function GameDetailPage() {
             {/* ── Bottone STRING IT! (HERO — azione principale) ── */}
             <button ref={stringItBtnRef} className={`glass-red h-12 flex-1 flex items-center justify-center gap-2 rounded-l-lg text-white font-extrabold text-xs uppercase tracking-widest transition-colors border-r-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rouge-300 disabled:opacity-70${highlightStringIt ? ' first-game-pulse ring-2 ring-rouge-300/70' : ''}`}
               onClick={() => { setHighlightStringIt(false); handleStringIt(); }}
-              disabled={stringItRun.busy}
+              disabled={stringItRun.busy || tracing}
               title={t('common.avviaLaTraduzioneCompletaDelGioco')}
             >
               {stringItRun.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" fill="currentColor" />} {stringItRun.busy ? (stringItRun.progress ? t('gameDetail.translatingProgress').replace('{progress}', stringItRun.progress) : t('gameDetails.translating')) : t('common.stringIt')}
@@ -4700,42 +4708,42 @@ export default function GameDetailPage() {
           <ChainPresetPicker
             value={chainPreset}
             onChange={changeChainPreset}
-            disabled={stringItRun.busy}
+            disabled={stringItRun.busy || tracing}
             stringhe={translationStrategy?.stringCount}
           />
           {isDanganronpa && (
             <BackendPicker
               value={dr1Backend}
               onChange={changeDr1Backend}
-              disabled={stringItRun.busy}
+              disabled={stringItRun.busy || tracing}
             />
           )}
           {translationStrategy?.method === 'visionaire' && (
             <BackendPicker
               value={visBackendChoice}
               onChange={changeVisBackend}
-              disabled={stringItRun.busy}
+              disabled={stringItRun.busy || tracing}
             />
           )}
           {translationStrategy?.method === 'tyranoscript' && (
             <BackendPicker
               value={tyBackendChoice}
               onChange={changeTyBackend}
-              disabled={stringItRun.busy}
+              disabled={stringItRun.busy || tracing}
             />
           )}
           {translationStrategy?.method === 'hendrix' && (
             <BackendPicker
               value={hxBackendChoice}
               onChange={changeHxBackend}
-              disabled={stringItRun.busy}
+              disabled={stringItRun.busy || tracing}
             />
           )}
           {translationStrategy?.method === 'rpgmaker' && (
             <BackendPicker
               value={rpgBackendChoice}
               onChange={changeRpgBackend}
-              disabled={stringItRun.busy}
+              disabled={stringItRun.busy || tracing}
             />
           )}
           {translationStrategy?.method === 'renpy' && (
@@ -4743,7 +4751,7 @@ export default function GameDetailPage() {
               <BackendPicker
                 value={renpyBackend}
                 onChange={changeRenpyBackend}
-                disabled={stringItRun.busy}
+                disabled={stringItRun.busy || tracing}
               />
               <label
                 className="mt-1 flex items-center gap-1.5 text-micro font-bold uppercase tracking-wider text-noir-500 hover:text-noir-300 transition-colors cursor-pointer"
@@ -4753,7 +4761,7 @@ export default function GameDetailPage() {
                   type="checkbox"
                   className="h-3 w-3 accent-rouge-500"
                   checked={renpyTestBatch}
-                  disabled={stringItRun.busy}
+                  disabled={stringItRun.busy || tracing}
                   onChange={(e) => setRenpyTestBatch(e.target.checked)}
                 />
                 {t('translationBackend.testBatch').replace('{n}', String(RENPY_TEST_BATCH_SIZE))}
@@ -4782,12 +4790,18 @@ export default function GameDetailPage() {
             lastRun={lastRun}
             gamePath={game.installPath}
             gameKey={gameId}
+            busy={stringItRun.busy || tracing}
+            onEntry={addRunEntry}
+          />
+          <StringItTrace
+            plan={translationPlan}
+            gamePath={game.installPath}
+            gameKey={gameId}
+            appId={game.platform === 'Steam' ? game.appid : undefined}
+            targetLang={(targetLang || language || 'it').toLowerCase()}
             busy={stringItRun.busy}
-            onEntry={(entry) => setLastRun(prev => {
-              const next = appendEntry(prev ?? { startedAt: Date.now(), entries: [] }, entry);
-              if (gameId) saveRunResult(gameId, next);
-              return next;
-            })}
+            onActive={active => { autoTranslateRunningRef.current = active; setTracing(active); }}
+            onEntry={addRunEntry}
           />
         </div>
         <div className="flex flex-wrap gap-2">

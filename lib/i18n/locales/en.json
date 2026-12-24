@@ -6471,6 +6471,25 @@
     "more": "{n} more in the library",
     "attractCaption": "Example: String it at work"
   },
+  "stringItTrace": {
+    "button": "Test the method in the game",
+    "hint": "Checks on screen that the method writes the right text, before translating.",
+    "confirm": "GameStringer writes codes in place of the text, starts the game and reads the screen. Open the menus, then close the game: the original files are put back automatically. Do not close GameStringer meanwhile; if that happens, use “Restore original files”. Continue?",
+    "seen": "{n} texts seen in the game: the {method} method writes the right text.",
+    "notSeen": "No codes seen: the {method} method may not write the text the game shows. If the game has a Language menu, try again with the translated language selected.",
+    "notClean": "The game already contains something from GameStringer: restore the original files first. Nothing was touched.",
+    "gameOpen": "A game is already open: close it and try again. Nothing was touched.",
+    "noWindow": "The game window did not appear within 3 minutes.",
+    "nothing": "The method found no text in this game.",
+    "failed": "The test did not succeed.",
+    "restoreFailed": "Original files not put back: close the game and use “Restore original files”.",
+    "phase": {
+      "writing": "Writing codes into the game…",
+      "waiting": "Starting the game…",
+      "reading": "Open the game menus, then close it. Texts seen: {n}",
+      "restoring": "Putting the original files back…"
+    }
+  },
   "stringItPreflight": {
     "translatorFailed": "Test on {tried} lines: the translator did not answer. No game file was touched.",
     "unchanged": "Test on {tried} lines: the translator returned the text unchanged ({accepted} translated). The source language may be wrong. No game file was touched.",

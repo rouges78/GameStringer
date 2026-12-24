@@ -6471,6 +6471,25 @@
     "more": "{n} weitere in der Bibliothek",
     "attractCaption": "Beispiel: String it bei der Arbeit"
   },
+  "stringItTrace": {
+    "button": "Methode im Spiel testen",
+    "hint": "Prüft auf dem Bildschirm, ob die Methode die richtigen Texte schreibt, bevor übersetzt wird.",
+    "confirm": "GameStringer schreibt Codes anstelle der Texte, startet das Spiel und liest den Bildschirm. Öffne die Menüs und schließe dann das Spiel: Die Originaldateien werden automatisch zurückgesetzt. Schließe GameStringer währenddessen nicht; falls doch, stelle die Originaldateien auf dieser Seite wieder her. Fortfahren?",
+    "seen": "{n} Texte im Spiel gesehen: Die Methode {method} schreibt die richtigen Texte.",
+    "notSeen": "Keine Codes gesehen: Die Methode {method} schreibt vielleicht nicht die angezeigten Texte. Hat das Spiel ein Sprachmenü, versuche es mit der übersetzten Sprache erneut.",
+    "notClean": "Das Spiel enthält bereits etwas von GameStringer: Stelle zuerst die Originaldateien wieder her. Nichts wurde verändert.",
+    "gameOpen": "Ein Spiel ist bereits geöffnet: Schließe es und versuche es erneut. Nichts wurde verändert.",
+    "noWindow": "Das Spielfenster ist nicht innerhalb von 3 Minuten erschienen.",
+    "nothing": "Die Methode hat in diesem Spiel keinen Text gefunden.",
+    "failed": "Der Test ist fehlgeschlagen.",
+    "restoreFailed": "Originaldateien nicht zurückgesetzt: Schließe das Spiel und stelle sie auf dieser Seite wieder her.",
+    "phase": {
+      "writing": "Codes werden ins Spiel geschrieben…",
+      "waiting": "Spiel wird gestartet…",
+      "reading": "Öffne die Menüs des Spiels und schließe es dann. Gesehene Texte: {n}",
+      "restoring": "Originaldateien werden zurückgesetzt…"
+    }
+  },
   "stringItPreflight": {
     "translatorFailed": "Test mit {tried} Zeilen: Der Übersetzer hat nicht geantwortet. Keine Spieldatei wurde verändert.",
     "unchanged": "Test mit {tried} Zeilen: Der Übersetzer gab den Text unverändert zurück ({accepted} übersetzt). Vielleicht ist die Ausgangssprache falsch. Keine Spieldatei wurde verändert.",

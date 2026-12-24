@@ -18,6 +18,61 @@ pub struct WindowInfo {
     pub hwnd: isize,
     pub title: String,
     pub class_name: String,
+    /// Percorso del programma che possiede la finestra; None se Windows non lo dice.
+    pub exe: Option<String>,
+}
+
+#[cfg(target_os = "windows")]
+fn window_exe(hwnd: *mut std::ffi::c_void) -> Option<String> {
+    let mut pid = 0;
+    unsafe { winapi::um::winuser::GetWindowThreadProcessId(hwnd.cast(), &mut pid) };
+    process_exe(pid)
+}
+
+#[cfg(target_os = "windows")]
+fn process_exe(pid: u32) -> Option<String> {
+    use winapi::um::handleapi::CloseHandle;
+    use winapi::um::processthreadsapi::OpenProcess;
+    use winapi::um::winbase::QueryFullProcessImageNameW;
+    use winapi::um::winnt::PROCESS_QUERY_LIMITED_INFORMATION;
+
+    let mut buf = [0u16; 1024];
+    let mut len = buf.len() as u32;
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return None;
+        }
+        let ok = QueryFullProcessImageNameW(process, 0, buf.as_mut_ptr(), &mut len);
+        CloseHandle(process);
+        (ok != 0).then(|| String::from_utf16_lossy(&buf[..len as usize]))
+    }
+}
+
+/// Vero se `exe` sta dentro `dir` (percorsi Windows, maiuscole indifferenti).
+fn exe_inside(exe: &str, dir: &str) -> bool {
+    let norm = |p: &str| p.replace('/', "\\").to_lowercase();
+    let dir = norm(dir);
+    let dir = dir.trim_end_matches('\\');
+    !dir.is_empty() && norm(exe).starts_with(&format!("{dir}\\"))
+}
+
+/// Vero se gira un programma preso da `dir`, con o senza finestra visibile.
+#[cfg(target_os = "windows")]
+pub fn running_inside(dir: &str) -> bool {
+    use winapi::um::psapi::EnumProcesses;
+    let mut pids = vec![0u32; 4096];
+    let mut bytes = 0;
+    if unsafe { EnumProcesses(pids.as_mut_ptr(), (pids.len() * 4) as u32, &mut bytes) } == 0 {
+        return false;
+    }
+    pids.truncate(bytes as usize / 4);
+    pids.into_iter().filter_map(process_exe).any(|exe| exe_inside(&exe, dir))
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn running_inside(_dir: &str) -> bool {
+    false
 }
 
 /// Quanto Windows ingrandisce il contenuto di una finestra sullo schermo.
@@ -135,6 +190,7 @@ pub fn list_windows() -> Vec<WindowInfo> {
                 hwnd: hwnd as isize,
                 title,
                 class_name,
+                exe: window_exe(hwnd),
             });
             
             1
@@ -635,5 +691,24 @@ mod test_client_vuoto {
     fn non_esce_dal_buffer_se_il_client_sborda() {
         let b = frame(10, 10, None);
         assert!(client_vuoto(&b, 10, 8, 8, 8, 8)); // niente panico
+    }
+}
+
+#[cfg(test)]
+mod running_tests {
+    use super::*;
+
+    #[test]
+    fn il_programma_deve_stare_dentro_la_cartella() {
+        assert!(exe_inside(r"E:\Games\Flats\bin\a.exe", "e:/games/flats/"));
+        assert!(!exe_inside(r"E:\Games\Flats 2\a.exe", r"E:\Games\Flats"));
+        assert!(!exe_inside(r"E:\a.exe", ""));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn trova_il_processo_del_test() {
+        let me = std::env::current_exe().unwrap();
+        assert!(running_inside(me.parent().unwrap().to_str().unwrap()));
     }
 }

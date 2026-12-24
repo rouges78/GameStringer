@@ -792,6 +792,8 @@ fn main() {
             ocr_translator::get_detected_texts,
             ocr_translator::is_ocr_running,
             ocr_translator::list_capture_windows,
+            ocr_translator::is_game_running,
+            ocr_translator::read_window_text,
             ocr_translator::toggle_ocr_overlay,
             ocr_translator::position_overlay_on_window,
             ocr_translator::capture_screen_region,

@@ -6471,6 +6471,25 @@
     "more": "{n} de plus dans la bibliothèque",
     "attractCaption": "Exemple : String it à l’œuvre"
   },
+  "stringItTrace": {
+    "button": "Tester la méthode dans le jeu",
+    "hint": "Vérifie à l'écran que la méthode écrit les bons textes, avant de traduire.",
+    "confirm": "GameStringer écrit des codes à la place des textes, lance le jeu et lit l'écran. Ouvrez les menus, puis fermez le jeu : les fichiers d'origine sont remis automatiquement. Ne fermez pas GameStringer entre-temps ; si cela arrive, restaurez les fichiers d'origine depuis cette page. Continuer ?",
+    "seen": "{n} textes vus dans le jeu : la méthode {method} écrit les bons textes.",
+    "notSeen": "Aucun code vu : la méthode {method} n'écrit peut-être pas les textes affichés. Si le jeu a un menu Langue, réessayez avec la langue traduite.",
+    "notClean": "Le jeu contient déjà des fichiers de GameStringer : restaurez d'abord les fichiers d'origine. Rien n'a été touché.",
+    "gameOpen": "Un jeu est déjà ouvert : fermez-le et réessayez. Rien n'a été touché.",
+    "noWindow": "La fenêtre du jeu n'est pas apparue en 3 minutes.",
+    "nothing": "La méthode n'a trouvé aucun texte dans ce jeu.",
+    "failed": "Le test n'a pas abouti.",
+    "restoreFailed": "Fichiers d'origine non remis : fermez le jeu et restaurez-les depuis cette page.",
+    "phase": {
+      "writing": "Écriture des codes dans le jeu…",
+      "waiting": "Lancement du jeu…",
+      "reading": "Ouvrez les menus du jeu, puis fermez-le. Textes vus : {n}",
+      "restoring": "Remise des fichiers d'origine…"
+    }
+  },
   "stringItPreflight": {
     "translatorFailed": "Test sur {tried} lignes : le traducteur n'a pas répondu. Aucun fichier du jeu n'a été modifié.",
     "unchanged": "Test sur {tried} lignes : le traducteur a renvoyé le texte inchangé ({accepted} traduites). La langue source est peut-être erronée. Aucun fichier du jeu n'a été modifié.",

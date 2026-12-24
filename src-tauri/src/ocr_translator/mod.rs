@@ -184,6 +184,25 @@ pub async fn list_capture_windows() -> Result<Vec<screen_capture::WindowInfo>, S
     Ok(screen_capture::list_windows())
 }
 
+/// Se il gioco in `game_path` è in esecuzione, per il Tracciante: una finestra
+/// ridotta a icona sparisce dall'elenco ma il gioco tiene ancora i suoi file.
+#[command]
+pub async fn is_game_running(game_path: String) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || screen_capture::running_inside(&game_path))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Le righe di testo di una finestra precisa, per il Tracciante (SG-01).
+#[command]
+pub async fn read_window_text(hwnd: isize, language: String) -> Result<Vec<String>, String> {
+    let img = tauri::async_runtime::spawn_blocking(move || screen_capture::capture_window(hwnd))
+        .await
+        .map_err(|e| e.to_string())??;
+    let found = ocr_recognize(img.data, img.width, img.height, language).await?;
+    Ok(found.into_iter().map(|t| t.text).collect())
+}
+
 /// Mostra la finestra overlay OCR sopra l'area che l'OCR legge.
 ///
 /// Le coordinate dei testi sono relative all'area catturata: la regione, se
