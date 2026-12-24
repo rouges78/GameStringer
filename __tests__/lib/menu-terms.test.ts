@@ -19,6 +19,11 @@ describe('voci di menu comuni', () => {
     expect(it_(['Back', 'Display', 'Medium'])).toEqual([[0, 'Indietro'], [1, 'Schermo'], [2, 'Medio']]);
   });
 
+  it('«No» accanto a «Yes» in un menu resta «No»', () => {
+    expect(it_(['Yes', 'No', 'Quit']).map(x => x[1])).toEqual(['Sì', 'No', 'Esci']);
+    expect(it_(['No', 'I know nothing.'])).toEqual([]);
+  });
+
   it('tiene maiuscole e spazi della voce', () => {
     expect(it_([' MAIN MENU '])).toEqual([[0, ' MENU PRINCIPALE ']]);
     expect(it_(['fullscreen'])).toEqual([[0, 'schermo intero']]);

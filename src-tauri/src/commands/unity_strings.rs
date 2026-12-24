@@ -65,6 +65,10 @@ pub fn find_strings(body: &[u8]) -> Vec<FoundString> {
     let mut offset = 0;
     while offset + 4 <= body.len() {
         match string_at(body, offset) {
+            // Un elenco con un solo testo: `1, 124, "<color…"`. Letto dal primo
+            // numero sembra la stringa di un carattere `|` (124), e il testo vero
+            // si saltava («You have unlocked a Mystery…», Blake Manor).
+            Some((text, _)) if text.len() < 4 && string_at(body, offset + 4).is_some() => offset += 4,
             Some((text, span)) => {
                 found.push(FoundString { offset, span, text: text.to_string() });
                 offset += span;
@@ -169,6 +173,19 @@ mod tests {
     fn finds_the_strings_of_an_object_in_order() {
         let body = object(&["Play", "Settings", "Žaisti", "設定"]);
         assert_eq!(texts(&body), ["Play", "Settings", "Žaisti", "設定"]);
+    }
+
+    #[test]
+    fn a_single_item_list_does_not_hide_its_text() {
+        // Lunghezze che lette come byte sono un carattere: 32 (spazio) … 126 (~).
+        for len in [31, 32, 65, 124, 126, 127, 0x4142] {
+            let text = "x".repeat(len);
+            let mut body = 1u32.to_le_bytes().to_vec();
+            body.extend(unity_string(&text));
+            assert!(texts(&body).contains(&text), "{len}");
+        }
+        // Le stringhe corte vere restano, anche una dopo l'altra.
+        assert_eq!(texts(&object(&["|", "a", "No", "Yes", "Play"])), ["|", "a", "No", "Yes", "Play"]);
     }
 
     #[test]

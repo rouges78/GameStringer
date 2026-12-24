@@ -102,9 +102,9 @@ describe('ritraduzione AI dei testi catturati da XUnity', () => {
   it('scarta la traduzione che perde o cambia un tag', async () => {
     const d = deps({
       readCaptured: async () => [
-        { original: '<b>Quit</b> game?', translated: '', line_number: 1 },
+        { original: '<b>Quit</b> game?', translated: '<b>Uscire</b> gioco?', line_number: 1 },
         { original: '<sprite index=7 tint=1> Defaults', translated: '', line_number: 2 },
-        { original: 'Actions in the <color=#b17e0f>Mindmap</color>.', translated: '', line_number: 3 },
+        { original: 'Actions in the <color=#b17e0f>Mindmap</color>.', translated: 'Azioni nella <color=#b17e0f>mappa</color>.', line_number: 3 },
       ],
     });
     const out = await runXUnityAiTranslation({
@@ -119,6 +119,25 @@ describe('ritraduzione AI dei testi catturati da XUnity', () => {
     });
     expect(d.write).not.toHaveBeenCalled();
     expect(out.status).toBe('failed');
+  });
+
+  it('se i colori interni si perdono, meglio la frase in italiano senza che in inglese', async () => {
+    // Blake Manor, 24/12/2026: restava «You have unlocked a Mystery…».
+    const line = '<color=#CFCFCF>You have unlocked a <color=#D3991E>Mystery</color>. You should <color=#D3991E>Investigate</color> it.</color>';
+    const d = deps({ readCaptured: async () => [], scriptTexts: async () => [line] });
+    const translate = vi.fn(async (texts: string[]) => texts.map(t => (t.includes('<')
+      ? '<color=#CFCFCF>Hai sbloccato un Mistero <color=#D3991E></color>.</color>'
+      : 'Hai sbloccato un Mistero. Dovresti indagare.')));
+    await runXUnityAiTranslation({ ...base, translate, deps: d });
+    expect(translate).toHaveBeenLastCalledWith(['You have unlocked a Mystery. You should Investigate it.'], expect.any(String), true);
+    const written = '<color=#CFCFCF>Hai sbloccato un Mistero. Dovresti indagare.</color>';
+    expect(d.write.mock.calls[0][3]).toEqual([{ original: line, translated: written, line_number: 0 }]);
+
+    // Al clic dopo è già fatta.
+    translate.mockClear();
+    const again = deps({ readCaptured: async () => [], scriptTexts: async () => [line], readOwn: async () => [{ original: line, translated: written, line_number: 1 }] });
+    await runXUnityAiTranslation({ ...base, translate, deps: again });
+    expect(translate).not.toHaveBeenCalled();
   });
 
   it('chiede di nuovo le traduzioni che rompono tag o parentesi, e scarta quelle ancora rotte', async () => {
@@ -141,7 +160,7 @@ describe('ritraduzione AI dei testi catturati da XUnity', () => {
 
     expect(translate.mock.calls.slice(1).map(c => c[0])).toEqual([[press], [ask]]);
     expect(translate.mock.calls[1][1]).toBe(translate.mock.calls[0][1]);
-    expect(d.write.mock.calls[0][3]).toEqual([
+    expect(d.write.mock.calls.at(-1)![3]).toEqual([
       { original: press, translated: '<color=#D3991E>Premi <color=#FFFFFF>{InteractionA}</color> per procedere.</color>', line_number: 0 },
       { original: 'Credits', translated: 'Crediti', line_number: 0 },
     ]);
@@ -168,6 +187,44 @@ describe('ritraduzione AI dei testi catturati da XUnity', () => {
       { original: 'VSync', translated: 'VSync', line_number: 0 },
       { original: 'Options', translated: 'Opzioni (AI)', line_number: 0 },
     ]);
+  });
+
+  it('rimpicciolisce le etichette che non entrano, solo dove il gioco usa TextMeshPro', async () => {
+    const T: Record<string, string> = {
+      'Text Scroll Speed': 'Velocità scorrimento testo', 'Dialogue Text Size': 'Dimensione testo dialoghi',
+      'Cursor Size': 'Dimensione cursore', 'Adjusts the speed of all text.': 'Regola la velocità di scorrimento di tutto il testo.',
+      'Old Rusty Key': 'Vecchia chiave arrugginita', Resume: 'Riprendi', No: 'Nessuno', '<b>Bar</b>': '<b>Barra</b>',
+    };
+    const lines = (extra: string[]) => [...Object.keys(T), ...extra].map((original, i) => ({ original, translated: '', line_number: i }));
+    const run = async (extra: string[]) => {
+      const d = deps({ readCaptured: async () => lines(extra) });
+      const translate = vi.fn(async (texts: string[]) => texts.map(t => T[t] ?? null));
+      await runXUnityAiTranslation({ ...base, lang: 'it', translate, deps: d });
+      return new Map(((d.write.mock.calls.at(-1) as unknown[])[3] as XUnityEntry[]).map(e => [e.original, e.translated]));
+    };
+    const tmp = await run(['<sprite index=6 tint=1>']);
+    expect(tmp.get('Text Scroll Speed')).toBe('<size=76%>Velocità scorrimento testo</size>');
+    expect(tmp.get('Dialogue Text Size')).toBe('<size=80%>Dimensione testo dialoghi</size>');
+    expect(tmp.get('Cursor Size')).toBe('Dimensione cursore');
+    expect(tmp.get('Old Rusty Key')).toBe('Vecchia chiave arrugginita'); // un oggetto, non una riga delle opzioni
+    expect(tmp.get('Adjusts the speed of all text.')).toBe('Regola la velocità di scorrimento di tutto il testo.');
+    expect(tmp.get('<b>Bar</b>')).toBe('<size=60%><b>Bar</b></size>');
+    expect(tmp.get('No')).toBe('No');
+
+    // Già nostra e non più catturata: si adatta lo stesso, e la seconda volta resta com'è.
+    let mine: XUnityEntry[] = [
+      { original: 'Camera FOV', translated: 'Campo visivo della telecamera', line_number: 1 },
+      { original: '<sprite index=6 tint=1>', translated: '<sprite index=6 tint=1>', line_number: 2 },
+    ];
+    for (let click = 0; click < 2; click++) {
+      const d = deps({ readCaptured: async () => [{ original: 'Resume', translated: '', line_number: 1 }], readOwn: async () => mine });
+      await runXUnityAiTranslation({ ...base, lang: 'it', translate: async texts => texts.map(t => T[t] ?? null), deps: d });
+      mine = (d.write.mock.calls.at(-1) as unknown[])[3] as XUnityEntry[];
+      expect(mine.find(e => e.original === 'Camera FOV')?.translated).toBe('<size=68%>Campo visivo della telecamera</size>');
+    }
+
+    const plain = await run([]);
+    expect([...plain.values()].join()).not.toContain('<size');
   });
 
   it('accorcia le etichette che superano il loro spazio, non le frasi', async () => {
@@ -356,6 +413,20 @@ describe('ritraduzione AI dei testi catturati da XUnity', () => {
       expect((d.write.mock.calls[0] as unknown[])[3]).toHaveLength(200);
       expect((d.write.mock.calls[1] as unknown[])[3]).toHaveLength(250);
     });
+  });
+
+  it('salva e fa avanzare la barra anche mentre recupera le righe coi tag rotti', async () => {
+    const many = Array.from({ length: 30 }, (_, i) => `Take the <b>key</b> number ${i}`);
+    const d = deps({ readCaptured: async () => [], scriptTexts: async () => many });
+    const progress: number[][] = [];
+    const translate = async (texts: string[]) => texts.map(t => (t.includes('<') ? 'Prendi <b></b> la chiave' : `Prendi: ${t}`));
+    const out = await runXUnityAiTranslation({ ...base, translate, deps: d, onProgress: (a, b) => progress.push([a, b]) });
+
+    expect(out).toMatchObject({ status: 'done', changed: 30, failed: 0 });
+    // Il secondo gruppo di recupero trova già salvato il primo.
+    const sizes = (d.write.mock.calls as unknown[][]).map(c => (c[3] as unknown[]).length);
+    expect(sizes).toEqual([20, 30]);
+    expect(progress.at(-1)).toEqual([90, 90]);
   });
 
   describe('traduttori fermi', () => {

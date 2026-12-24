@@ -12,6 +12,7 @@
  * iniettate, così la regola si prova senza Tauri né AI.
  */
 import { invoke } from '@/lib/tauri-api';
+import { isSameInTarget } from '@/lib/translation/menu-terms';
 import { countMisses, missCauseOf, type MissCause } from '@/lib/string-it/run-log';
 
 export interface XUnityEntry {
@@ -108,7 +109,7 @@ export async function runXUnityAiTranslation(options: XUnityAiOptions): Promise<
   // l'originale, e vanno bene così.
   const done = (t: string) => {
     const mine = own.get(t);
-    return mine !== undefined && (sameMarkup(t, mine) || sameMarkup(mergeSplitTags(t), mine));
+    return mine !== undefined && (sameMarkup(t, mine) || acceptable(t, mine));
   };
   const fromScript = script.filter(t => t.trim() !== '' && !seen.has(t) && !done(t));
   const all = [...capturedTexts, ...fromScript];
@@ -123,8 +124,11 @@ export async function runXUnityAiTranslation(options: XUnityAiOptions): Promise<
   // così (`v1.1.209.610r`, Audio, VSync, Sprint) o già in italiano: `<b>Inv</b>`
   // e `<b>Fre</b>` sono Invio e Freccia, i nomi dei tasti che Windows dà nella
   // lingua della tastiera. L'AI li rendeva «Gioca», «Libro», «Francesi».
+  // Dove Google ha già una riga coi comandi giusti, una nostra senza colori non serve.
+  const googleGood = new Set(captured.filter(e => e.translated.trim() && sameMarkup(e.original, e.translated)).map(e => e.original));
   const googleKept = new Set(captured.filter(e => e.translated.trim() === e.original.trim()).map(e => e.original));
-  const keep = (t: string) => !hasWords(t) || googleKept.has(t);
+  const isKey = (t: string) => /^it/i.test(lang) && KEY_NAME_IT.test(t);
+  const keep = (t: string) => !hasWords(t) || googleKept.has(t) || isKey(t) || isSameInTarget(t, lang);
   const unchanged = all.filter(keep);
   const texts = all.filter(t => !keep(t));
   // `texts` tiene l'ordine di `all`: prima le catture, poi i testi dei file.
@@ -151,7 +155,8 @@ export async function runXUnityAiTranslation(options: XUnityAiOptions): Promise<
     const entries: XUnityEntry[] = unchanged.map(original => ({ original, translated: original, line_number: 0 }));
     texts.forEach((original, i) => {
       const translated = results[i]?.trim();
-      if (translated && translated !== original.trim() && translated !== sources[i].trim() && sameMarkup(sources[i], translated)) {
+      if (translated && translated !== original.trim() && translated !== sources[i].trim()
+        && (googleGood.has(original) ? sameMarkup(sources[i], translated) : acceptable(sources[i], translated))) {
         entries.push({ original, translated, line_number: 0 });
       }
     });
@@ -206,14 +211,50 @@ export async function runXUnityAiTranslation(options: XUnityAiOptions): Promise<
 
   // Una traduzione che rompe tag o parentesi si chiede una seconda volta: su
   // Blake Manor «Press {InteractionA}» usciva giusto due volte su quattro.
-  for (let i = 0; i < texts.length; i++) {
+  const save = async () => {
+    const entries = fresh();
+    // Senza nemmeno una traduzione il gioco non si tocca.
+    if (entries.length > 0) await deps.write(gamePath, lang, gameName, merged(entries)).catch(() => undefined);
+  };
+  const retryTodo = texts.map((_, i) => i).filter(i => {
     const t = results[i]?.trim();
-    if (!t || t === sources[i].trim() || sameMarkup(sources[i], t)) continue;
+    return !!t && t !== sources[i].trim() && !sameMarkup(sources[i], t);
+  });
+  for (const [n, i] of retryTodo.entries()) {
+    // Una richiesta per testo: su un gioco grande dura, e non deve andare persa.
+    if (n % CHUNK === 0) await save();
     try {
-      [results[i]] = await translate([sources[i]], contexts[i], i >= capturedCount);
+      const [again] = await translate([sources[i]], contexts[i], i >= capturedCount);
+      if (again && acceptable(sources[i], again.trim())) results[i] = again;
     } catch {
       // resta la prima, che il controllo sotto scarta
     }
+    onProgress?.(texts.length + n + 1, texts.length + retryTodo.length);
+  }
+
+  // Ancora rotta: si traduce senza i colori e i corsivi interni. Meglio una
+  // frase in italiano senza enfasi che in inglese: «You have unlocked a
+  // <color>Mystery</color>…» di Blake Manor restava inglese per un colore perso.
+  const plainTodo = stopped ? [] : texts.map((_, i) => i).filter(i => {
+    const t = results[i]?.trim();
+    return !googleGood.has(texts[i]) && splitPlain(sources[i]).dropped
+      && !(t && t !== sources[i].trim() && acceptable(sources[i], t));
+  });
+  for (let start = 0; start < plainTodo.length; start += CHUNK) {
+    await save();
+    const group = plainTodo.slice(start, start + CHUNK);
+    const parts = group.map(i => splitPlain(sources[i]));
+    try {
+      const got = await translate(parts.map(p => p.body), neighborsContext(parts.map(p => p.body)), true);
+      group.forEach((i, n) => {
+        const t = got[n]?.trim();
+        if (t && t !== parts[n].body.trim()) results[i] = parts[n].before + t + parts[n].after;
+      });
+    } catch {
+      break; // restano da fare al clic dopo
+    }
+    const before = texts.length + retryTodo.length;
+    onProgress?.(before + start + group.length, before + plainTodo.length);
   }
 
   // Una traduzione uguale all'originale non è una traduzione: scriverla
@@ -225,9 +266,16 @@ export async function runXUnityAiTranslation(options: XUnityAiOptions): Promise<
   }
 
   await shortenLongLabels(entries, translate);
+  // Solo TextMeshPro capisce le percentuali: altrove il tag si leggerebbe a
+  // schermo. `<sprite>` esiste solo lì, quindi un gioco che lo usa va bene.
+  // Anche sulle righe già nostre: XUnity non ricattura ciò che abbiamo tradotto.
+  const rows = merged(entries);
+  if (rows.some(e => /<sprite\b/i.test(e.original))) {
+    for (const e of rows) e.translated = fitLabel(e.original, e.translated, isKey(e.original));
+  }
 
   try {
-    const path = await deps.write(gamePath, lang, gameName, merged(entries));
+    const path = await deps.write(gamePath, lang, gameName, rows);
     // Perché non è entrato ciò che manca: l'ultima risposta di ogni testo.
     const accepted = new Set(entries.map(e => e.original));
     const lastMiss = new Map<number, MissCause>();
@@ -279,6 +327,30 @@ async function shortenLongLabels(entries: XUnityEntry[], translate: XUnityAiOpti
       e.translated = s;
     }
   }
+}
+
+/** Nomi dei tasti Invio e Barra come Unity li dà su Windows in italiano, tagliati a tre lettere. */
+const KEY_NAME_IT = /^<b>(?:Inv|Bar)<\/b>$/;
+/**
+ * Parole delle righe d'impostazione. Nei file del gioco le etichette delle
+ * opzioni stanno insieme a oggetti e stanze («Old Rusty Key»), che di spazio ne
+ * hanno: su Blake Manor 588 traduzioni superano la misura, solo queste vanno toccate.
+ */
+const SETTING = /^[\w\s/-]*\b(?:speed|fov|field of view|sensitivity|size|volume|mode|axis|resolution|quality|brightness|contrast|subtitles?|vibration|shake|distance|scale|rate)$/i;
+/** Caratteri che stanno di sicuro in una riga delle Opzioni di Blake Manor a grandezza piena. */
+const ROW_CHARS = 22;
+
+/**
+ * Rimpicciolisce ciò che non entra, senza togliere parole. Misurato in gioco
+ * (Blake Manor, 24/12/2026): «Velocità scorrimento testo» e altre tre righe
+ * andavano a capo e si accavallavano, a 68-80% entrano; «Inv» si spezzava in
+ * «In / v», al 60% no.
+ */
+function fitLabel(original: string, translated: string, key: boolean): string {
+  if (key) return `<size=60%>${translated}</size>`;
+  const n = visible(translated).length;
+  if (!isLabel(original) || !SETTING.test(original.trim()) || n <= ROW_CHARS || n < visible(original).length * 1.3 || /<size\b/i.test(translated)) return translated;
+  return `<size=${Math.max(60, Math.floor((20 / n) * 100))}%>${translated}</size>`;
 }
 
 function visible(text: string): string {
@@ -351,6 +423,41 @@ export function mergeSplitTags(text: string): string {
     open.push(...closed.slice(0, same), ...reopens.slice(same));
   }
   return out.join('');
+}
+
+/** Tag che danno solo un aspetto: senza, il testo si legge lo stesso. */
+const STYLE_TAG = /<\/?(?:b|i|u|s|color|size)(?:[=\s][^<>]*)?>/gi;
+
+/**
+ * Separa i tag di stile che avvolgono tutto il testo (si rimettono da soli) da
+ * quelli interni, che il modello può perdere e qui si tolgono (`dropped`).
+ */
+function splitPlain(source: string): { before: string; body: string; after: string; dropped: boolean } {
+  let before = '';
+  let body = source;
+  let after = '';
+  for (;;) {
+    const m = /^(\s*<(b|i|u|s|color|size)(?:[=\s][^<>]*)?>)([\s\S]*)(<\/\2>\s*)$/i.exec(body);
+    if (!m) break;
+    // `<i>a</i> e <i>b</i>`: il primo e l'ultimo non sono la stessa coppia.
+    let depth = 0;
+    const paired = (m[3].match(new RegExp(`</?${m[2]}(?:[=\\s][^<>]*)?>`, 'gi')) ?? [])
+      .every(tag => (depth += tag[1] === '/' ? -1 : 1) >= 0);
+    if (!paired) break;
+    before += m[1];
+    after = m[4] + after;
+    body = m[3];
+  }
+  const plain = body.replace(STYLE_TAG, '');
+  return { before, body: plain, after, dropped: plain !== body };
+}
+
+/** I tag ci sono tutti, oppure mancano solo quelli di stile interni. */
+function acceptable(source: string, translated: string): boolean {
+  const merged = mergeSplitTags(source);
+  if (sameMarkup(merged, translated)) return true;
+  const { before, body, after, dropped } = splitPlain(merged);
+  return dropped && sameMarkup(before + body + after, translated);
 }
 
 /** Coppie di tag senza niente dentro: `<color=#b17e0f></color>`. */

@@ -1074,6 +1074,20 @@ riga `x=x` come le altre (nessun controllo di identità in
 `TextTranslationCache.LoadTranslationsInStream`) e vince il primo file caricato,
 quindi copre quella di Google. In gioco le icone (mouse, ESC, TAB) sono tornate.
 
+**Dal 24/12/2026 si ferma prima.** Quella copertura arrivava solo al clic dopo
+aver giocato: alla prima partita il tasto «Continue» mostrava ancora
+`<indice sprite=69 tinta=1>`. Ora l'installazione scrive
+`{lang}/Text/gamestringer_tags.txt`, con una regola XUnity (`r:"…"=$0`) che
+lascia uguali i testi senza lettere fuori da tag e segnaposto. Letto nel
+sorgente di XUnity: le regole valgono solo nei file che non cominciano con `_`.
+Provata col motore .NET sulle 21.103 righe di Blake Manor: ne prende 7, tutte di
+soli comandi. **Trappola:** la regola da sola non bastava, visto in gioco. Le
+righe già rovinate sono esatte e vincono sulla regola, e XUnity non le pulisce
+all'avvio (`PruneMainTranslationFile` esiste, ma non parte da sola). Ora le
+ripara `write_tag_guard`, rimettendo l'originale. ✅ Visto in gioco il 24/12/2026: «Continua» con la sua icona.
+Un testo misto come `Press {Submit}` resta affidato al
+secondo clic: Google può ancora tradurre il segnaposto.
+
 **Trappola: `write_translation_file` scartava le righe uguali all'originale.**
 Annullava proprio il rimedio sopra (primo giro: 121 righe scritte, i 13 tag
 persi). Ora Rust scrive tutto ciò che riceve; «Migliora con AI», che contava
@@ -1198,6 +1212,23 @@ schede tornerebbero ad accavallarsi. Una soglia a rapporto non conosce lo
 spazio vero: «Velocità di disegno del sigillo» (1,6×) esce dalla riga, mentre
 nei Controlli c'è posto per testi più lunghi. Per ora resta così.
 
+**Dal 24/12/2026: rimpicciolire invece di accorciare. ✅ Visto in gioco.** TextMeshPro
+accetta `<size=76%>…</size>` anche in una traduzione XUnity il cui originale non ha
+tag. Su Blake Manor «Velocità scorrimento testo» (76%), «Campo visivo della
+telecamera» (68%), «Sensibilità della telecamera» (71%) e «Dimensione testo
+dialoghi» (80%) andavano a capo e ora stanno su una riga, con tutte le parole. Il
+nome del tasto Invio, che Unity taglia a «Inv», si spezzava in «In / v»: al 60%
+entra. `fitLabel` lo fa per le righe d'impostazione (riconosciute da parole come
+speed, size, sensitivity) oltre 22 caratteri e cresciute di almeno il 30%. Non
+basta guardare i testi catturati: XUnity non ricattura ciò che è già nel nostro
+file, e il primo giro aveva perso proprio quelle quattro righe. **Solo se il gioco usa `<sprite>`**, cioè TextMeshPro: il testo UI
+vecchio di Unity mostrerebbe il tag. Le etichette che si vedono in una fessura più
+stretta («GIORNO») non hanno ancora una regola.
+
+**Il crash alla chiusura di Blake Manor non viene dalle traduzioni.** `mono_domain_free`
+in `mono-2.0-bdwgc.dll`, dopo lo spegnimento degli input: succede uscendo, almeno
+dal 27/11/2026. Se sia del gioco o di BepInEx non è stato verificato.
+
 **Ancora aperto, visto a schermo.**
 
 - Alcune righe delle impostazioni vanno ancora a capo («Sensibilità della
@@ -1220,6 +1251,30 @@ inglese: `BepInEx/LogOutput.log` mostra decine di `Failed:` e «A batch
 operation failed», e XUnity scarta un testo dopo tre errori («Dequeued:
 'Quit'»). È anche il motivo per cui «Quit» non è mai arrivato nel file. Con
 Google così, ciò che non è nel nostro file resta inglese.
+
+**Dal 24/12/2026: i testi falliti si leggono dal registro.** Dopo cinque errori di
+fila XUnity spegne Google fino al riavvio («5 or more consecutive errors
+occurred. Shutting down translator endpoint»), e da lì tutto ciò che non è nel
+nostro file resta inglese. Bastavano «Quit», «Close» e «Mantovani». Ora
+`read_captured_translations` prende anche i `Failed: '…'` di `LogOutput.log`:
+una volta nel nostro file, Google non li riceve più.
+
+**Meglio in italiano senza un colore che in inglese.** «You have unlocked a
+<color>Mystery</color>…» sta in `resources.assets`, ma restava in inglese perché
+il modello perdeva i colori interni (156 testi scartati così nella corsa del
+24/12). Se anche la seconda risposta rompe i tag, si traduce il testo senza i tag
+di stile interni; quelli che avvolgono tutta la frase si rimettono da soli.
+Segnaposto e `<sprite>` restano obbligatori. **Da rivedere in gioco.**
+
+**La causa vera di «You have unlocked a Mystery…» era il lettore.** I tag persi
+erano un'ipotesi sbagliata per questa frase: `find_strings` non la trovava. In un
+elenco con un solo testo Unity scrive `1`, poi la lunghezza, poi il testo; se la
+lunghezza sta fra 32 e 126, letta dal numero prima sembra la stringa di un
+carattere (124 = `|`) e il testo vero veniva saltato. Ora una stringa di 1-3 byte
+cede il posto se subito dopo ne comincia una valida. Su Blake Manor: 1.084 testi in
+più (obiettivi, indizi, pensieri), nessuno perso. Vale per ogni gioco Unity.
+**Lezione:** prima di spiegare perché un testo è stato scartato, controllare con
+`real_game_script_strings` che sia stato letto.
 
 #### Pre-traduzione dai file del gioco (29/11/2026)
 

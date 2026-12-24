@@ -63,6 +63,8 @@ const IN_MENU: Record<string, string> = {
   'high': 'Alto',
   'very high': 'Molto alto',
   'ultra': 'Ultra',
+  'yes': 'Sì',
+  'no': 'No', // da solo il modello lo rendeva «Nessuno» («Esci dal gioco?», Blake Manor)
   'on': 'Attivato',
   'off': 'Disattivato',
   'back': 'Indietro',
