@@ -20,7 +20,7 @@ import { translateWithoutEdgeCodes } from '@/lib/string-it/edge-codes';
 import { get, set, del } from 'idb-keyval';
 import { gamePathKey } from '@/lib/game-path';
 import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
-import { countMisses, missCauseOf, type MissCause } from '@/lib/string-it/run-log';
+import { chainAnswers, countMisses, missCauseOf, type MissCause } from '@/lib/string-it/run-log';
 import { ollamaArgs } from '@/lib/ai/ollama-endpoint';
 
 export type TyranoBackend = 'ollama' | 'cloud';
@@ -78,7 +78,7 @@ async function translateChunk(
       { texts, targetLanguage: tgt, sourceLanguage: src }, 20
     );
     if (res.provider) onProvider?.(res.provider);
-    return res.translations;
+    return chainAnswers(res);
   }
   const res = await invoke<{ translated: string }[]>('offline_translate_batch', {
     texts, sourceLang: src, targetLang: tgt, model, ...ollamaArgs(),

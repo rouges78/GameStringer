@@ -18,7 +18,7 @@ import { clientLogger } from '@/lib/client-logger';
 import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
 import { getTranslationBackend, type TranslationBackend } from '@/lib/translation-backend';
 import { ollamaArgs } from '@/lib/ai/ollama-endpoint';
-import type { MissCause } from '@/lib/string-it/run-log';
+import { chainAnswers, type MissCause } from '@/lib/string-it/run-log';
 import {
   loadVoiceProfiles,
   getVoiceProfile,
@@ -536,7 +536,7 @@ export async function runRenpyTranslation(opts: {
         glossaryHint,
       }, 20);
       if (res.provider) cloudProvider = res.provider;
-      outs = res.translations;
+      outs = chainAnswers(res);
     } else {
       const res = await invoke<{ translated: string }[]>('offline_translate_batch_context', {
         texts: bodies, contexts, glossary, sourceLang: src, targetLang: tgt, model, ...ollamaArgs(),

@@ -8,7 +8,7 @@ import { buildSample, pairsFromMap, type SamplePair } from '@/lib/string-it/samp
 import { autoFixPlaceholders } from '@/lib/ai/placeholder-guard';
 import { ollamaArgs } from '@/lib/ai/ollama-endpoint';
 import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
-import { countMisses, missCauseOf, type MissCause } from '@/lib/string-it/run-log';
+import { chainAnswers, countMisses, missCauseOf, type MissCause } from '@/lib/string-it/run-log';
 import { getTranslationBackend, type TranslationBackend } from '@/lib/translation-backend';
 import { clientLogger } from '@/lib/client-logger';
 import { runPreflight } from '@/lib/string-it/preflight';
@@ -164,7 +164,7 @@ export async function runHendrixTranslation(opts: {
         ].join('\n'),
       }, CHUNK);
       if (res.provider) cloudProvider = res.provider;
-      return res.translations;
+      return chainAnswers(res);
     }
     const res = await invoke<{ translated: string }[]>('offline_translate_batch', {
       texts, sourceLang: 'en', targetLang: tgt, model, ...ollamaArgs(),

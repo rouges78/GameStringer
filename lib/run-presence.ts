@@ -7,10 +7,10 @@ let running = 0;
 
 // In coda: il rilascio non deve mai superare la richiesta.
 let queue: Promise<unknown> = Promise.resolve();
-function send(active: boolean, percent?: number): void {
+function send(active: boolean, percent?: number, failed = false): void {
   queue = queue.then(async () => {
     const { invoke } = await import('@tauri-apps/api/core');
-    await invoke('run_presence', { active, percent: percent ?? null });
+    await invoke('run_presence', { active, percent: percent ?? null, ...(failed ? { failed } : {}) });
   }).catch(() => { /* la corsa non dipende da questo */ });
 }
 
@@ -22,6 +22,13 @@ export async function withRunPresence<T>(run: () => Promise<T>): Promise<T> {
   } finally {
     if (--running === 0) send(false);
   }
+}
+
+/** Barra rossa finché l'utente non torna alla finestra; niente se la sta già guardando. */
+export function showRunFailed(): void {
+  if (running > 0 || document.hasFocus()) return;
+  send(false, undefined, true);
+  window.addEventListener('focus', () => { if (running === 0) send(false); }, { once: true });
 }
 
 /** `progress` è il testo del pulsante, «fatte/totali»; il resto si ignora. */

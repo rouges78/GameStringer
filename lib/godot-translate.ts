@@ -12,7 +12,7 @@ import { ollamaArgs } from '@/lib/ai/ollama-endpoint';
 import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
 import { getGlobalTranslationBackend, type TranslationBackend } from '@/lib/translation-backend';
 import { acceptOfflineTranslation, withOriginalEdges } from '@/lib/hendrix-translate';
-import type { MissCause } from '@/lib/string-it/run-log';
+import { chainAnswers, type MissCause } from '@/lib/string-it/run-log';
 import { clientLogger } from '@/lib/client-logger';
 
 export interface GodotProgress {
@@ -119,7 +119,7 @@ export async function runGodotTranslation(opts: {
         texts, targetLanguage: tgt, sourceLanguage: 'en', gameId: opts.gameId, context,
       }, CHUNK);
       if (res.provider) cloudProvider = res.provider;
-      return res.translations;
+      return chainAnswers(res);
     }
     const res = await invoke<{ translated: string }[]>('offline_translate_batch', {
       texts, sourceLang: 'en', targetLang: tgt, model, ...ollamaArgs(),

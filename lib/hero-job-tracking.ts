@@ -262,10 +262,6 @@ export function startHeroTracking(progress: ProgressState, meta: HeroTrackMeta):
       // Se l'opt-in non è stato proposto, lo slot è libero: invita al feedback
       // (una sola volta). Mai i due toast insieme.
       if (!optInShown) maybeInviteFeedbackAfterRun();
-      try {
-        const tray = await import('@/lib/notifications/tray-notifications');
-        await tray.notifyTranslationCompleted(meta.gameName || 'Gioco', translated);
-      } catch { /* ignore */ }
     },
     stopped: async (translated: number, total: number) => {
       progress.completeOperation(opId, { translated, total, stopped: true });
@@ -287,10 +283,6 @@ export function startHeroTracking(progress: ProgressState, meta: HeroTrackMeta):
         errorCategory: classifyCompatError(err),
       });
       void reportCrash({ error: err, area: 'pipeline', engine: meta.engineId, gameKey: compatGame.key });
-      try {
-        const tray = await import('@/lib/notifications/tray-notifications');
-        await tray.notifyTranslationFailed(meta.gameName || 'Gioco', String(err));
-      } catch { /* ignore */ }
     },
     setStage: (stage) => { compatStage = stage; },
   };

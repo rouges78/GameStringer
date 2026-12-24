@@ -62,7 +62,9 @@ import { rpgmakerExecutor } from '@/lib/string-it/executors/rpgmaker';
 import { unrealLocresExecutor, UE_ERR_NO_EFFECT } from '@/lib/string-it/executors/unreal-locres';
 import { startHeroTracking } from '@/lib/hero-job-tracking';
 import { methodsToTry, runMethodLoop, type StepResult } from '@/lib/string-it/method-loop';
-import { withRunPresence, reportRunProgress } from '@/lib/run-presence';
+import { withRunPresence, reportRunProgress, showRunFailed } from '@/lib/run-presence';
+import { runEndNotice } from '@/lib/string-it/run-end';
+import { sendTrayNotification } from '@/lib/notifications/tray-notifications';
 import { loadDescription, saveDescription, pauseDescriptions, descriptionsPaused } from '@/lib/description-cache';
 import {
   reportCompatStep, newCompatRunId, compatGameKey, setPendingBootCheck,
@@ -2317,6 +2319,23 @@ export default function GameDetailPage() {
     return 'next';
   };
   useEffect(() => { reportRunProgress(stringItRun.progress); }, [stringItRun.progress]);
+  // Fine corsa (IN-08): notifica di Windows con i conteggi, barra rossa se è fallita.
+  // Mezzo secondo di attesa perché alcuni conteggi arrivano nel render dopo la fine.
+  const lastRunRef = useRef(lastRun);
+  lastRunRef.current = lastRun;
+  const wasBusyRef = useRef(false);
+  useEffect(() => {
+    const ended = wasBusyRef.current && !stringItRun.busy;
+    wasBusyRef.current = stringItRun.busy;
+    if (!ended) return;
+    setTimeout(() => {
+      const notice = runEndNotice(lastRunRef.current, game?.name || game?.title || 'GameStringer', t);
+      if (!notice) return;
+      if (notice.failed) showRunFailed();
+      void sendTrayNotification({ type: notice.failed ? 'translation_failed' : 'translation_completed', title: notice.title, body: notice.body });
+    }, 500);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stringItRun.busy]);
   const startAutoTranslate = async () => {
     if (!game?.installPath) {
       runToast.error(t('common.percorsoDiInstallazioneNonDisponibile'));

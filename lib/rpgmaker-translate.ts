@@ -22,7 +22,7 @@ import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
 import { getTranslationBackend, type TranslationBackend } from '@/lib/translation-backend';
 import { clientLogger } from '@/lib/client-logger';
 import { runPreflight } from '@/lib/string-it/preflight';
-import { countMisses, type MissCause } from '@/lib/string-it/run-log';
+import { chainAnswers, countMisses, type MissCause } from '@/lib/string-it/run-log';
 import { buildSample, type SamplePair } from '@/lib/string-it/sample';
 
 export const RPGMAKER_ERR_NO_STRINGS = 'Nessuna stringa traducibile trovata nei file MV/MZ.';
@@ -144,7 +144,7 @@ export async function runRpgmakerTranslation(opts: {
         ].join('\n'),
       }, CHUNK);
       if (res.provider) cloudProvider = res.provider;
-      return res.translations;
+      return chainAnswers(res);
     }
     const res = await invoke<{ translated: string }[]>('offline_translate_batch_context', {
       texts: slice, contexts: slice.map(() => null), glossary, sourceLang: src, targetLang: tgt, model, ...ollamaArgs(),

@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const invoke = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock('@tauri-apps/api/core', () => ({ invoke }));
 
-import { withRunPresence, reportRunProgress } from '@/lib/run-presence';
+import { withRunPresence, reportRunProgress, showRunFailed } from '@/lib/run-presence';
 
 const flush = () => new Promise(r => setTimeout(r, 50));
 
@@ -27,5 +27,20 @@ describe('run presence', () => {
     await first;
     await flush();
     expect(invoke).toHaveBeenLastCalledWith('run_presence', { active: false, percent: null });
+  });
+
+  it('dopo un errore la barra è rossa finché non si torna alla finestra', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    showRunFailed();
+    await flush();
+    expect(invoke).toHaveBeenLastCalledWith('run_presence', { active: false, percent: null, failed: true });
+    window.dispatchEvent(new Event('focus'));
+    await flush();
+    expect(invoke).toHaveBeenLastCalledWith('run_presence', { active: false, percent: null });
+    invoke.mockClear();
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    showRunFailed();
+    await flush();
+    expect(invoke).not.toHaveBeenCalled();
   });
 });

@@ -42,6 +42,15 @@ export function missCauseOf(original: string, raw: string | null | undefined): M
 }
 
 /**
+ * Le risposte della catena AI. Una riga scaduta torna col testo di partenza:
+ * qui diventa vuota, così conta come «senza risposta» e non come «non tradotta».
+ */
+export function chainAnswers(res: { translations: string[]; unansweredIndexes?: number[] }): string[] {
+  const silent = new Set(res.unansweredIndexes ?? []);
+  return res.translations.map((t, i) => (silent.has(i) ? '' : t));
+}
+
+/**
  * Somma per causa le righe rimaste senza traduzione: ognuna con l'ultima causa
  * vista, quelle mai tentate (Stop, freno, lotto di prova) come `incomplete`.
  * `undefined` se non ne manca nessuna.

@@ -18,7 +18,7 @@ import { get, set, del, keys } from 'idb-keyval';
 import { gamePathKey } from '@/lib/game-path';
 import { isLikelyName } from '@/lib/godot-translate';
 import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
-import { countMisses, missCauseOf, type MissCause } from '@/lib/string-it/run-log';
+import { chainAnswers, countMisses, missCauseOf, type MissCause } from '@/lib/string-it/run-log';
 import { projectService } from '@/lib/services/translation-projects';
 import { ollamaArgs } from '@/lib/ai/ollama-endpoint';
 
@@ -138,7 +138,7 @@ async function translateChunk(
       { texts, targetLanguage: tgt, sourceLanguage: 'en' }, 20
     );
     if (res.provider) onProvider?.(res.provider);
-    return res.translations;
+    return chainAnswers(res);
   }
   const res = await invoke<{ translated: string }[]>('offline_translate_batch', {
     texts, sourceLang: 'en', targetLang: tgt, model, ...ollamaArgs(),
