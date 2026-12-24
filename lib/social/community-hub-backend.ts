@@ -434,7 +434,11 @@ export async function publishPack(pack: Partial<TranslationPack>, files: File[])
       }
       const fileSha256 = await sha256Hex(await file.arrayBuffer());
       const storagePath = `packs/${packData.id}/${safeName}`;
-      const { error: uploadError } = await supabase.storage.from('translation-packs').upload(storagePath, file);
+      const { error: uploadError } = await supabase.storage.from('translation-packs').upload(storagePath, file, {
+        // Il CDN serve la copia senza rileggere le regole: con l'ora predefinita un pack
+        // ritirato restava scaricabile per un'ora da chi ne conosce l'indirizzo.
+        cacheControl: '60',
+      });
       if (uploadError) {
         throw await rollbackPack(`upload fallito per ${safeName} (${uploadError.message || String(uploadError)})`);
       }
@@ -1218,7 +1222,8 @@ function mapPackRow(row: Record<string, any>): TranslationPack {
     rating: row.rating || 0,
     ratingCount: row.rating_count || 0,
     downloads: row.downloads || 0,
-    size: row.size || 0,
+    // Nessuno scrive translation_packs.size: vale la somma dei file.
+    size: row.size || (row.pack_files || []).reduce((n: number, f: { size?: number }) => n + (f.size || 0), 0),
     tags: row.tags || [],
     createdAt: row.created_at,
     updatedAt: row.updated_at,

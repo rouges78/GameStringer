@@ -322,6 +322,8 @@ function PublishDialog({ open, onOpenChange, onPublished }: {
       const msg = e instanceof Error ? e.message : '';
       if (msg === 'community-hub:online-login-required') {
         toast.error(t('patchHubPage.publishOnlineLoginRequired'));
+      } else if (msg === 'community-hub:backend-unreachable') {
+        toast.error(t('patchHubPage.publishBackendUnreachable'));
       } else if (msg === 'community-hub:redistribution-blocked') {
         toast.error(t('patchHubPage.publishRedistributionBlocked'));
       } else {

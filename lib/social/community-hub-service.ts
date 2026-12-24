@@ -71,7 +71,7 @@ export interface TranslationPack {
   updatedAt: string;
   changelog: PackChangelog[];
   files: PackFile[];
-  status: 'draft' | 'published' | 'verified' | 'featured';
+  status: 'draft' | 'pending' | 'rejected' | 'published' | 'verified' | 'featured';
   compatibility: string[];
   patchFormat?: 'ips' | 'bps' | 'xdelta' | 'none';
   patchInstructions?: string;
@@ -743,12 +743,17 @@ class CommunityHubService {
       // lasciando il pack come bozza locale così l'utente non perde il lavoro.
       // Assicura la sessione (bridge profilo-locale → utente Supabase) così
       // getCurrentUser() risolve e l'INSERT usa author_id = auth.uid().
+      // force: è un'azione voluta, quindi si ritenta anche nella pausa dopo un guasto.
+      let unreachable = false;
       try {
-        const { autoSyncGSToSupabase } = await import('./auth-bridge');
-        await autoSyncGSToSupabase();
+        const { autoSyncGSToSupabase, isCommunityBackendDown } = await import('./auth-bridge');
+        const uid = await autoSyncGSToSupabase({ force: true });
+        unreachable = !!uid || isCommunityBackendDown();
       } catch { /* bridge non disponibile → getCurrentUser resterà null sotto */ }
       const user = await backend.getCurrentUser();
       if (!user) {
+        // Accesso riuscito ma profilo illeggibile, o server muto: "accedi" sarebbe falso.
+        if (unreachable) throw new Error('community-hub:backend-unreachable');
         // Sentinella tradotta dalla UI (vedi patchHubPage.publishOnlineLoginRequired).
         throw new Error('community-hub:online-login-required');
       }
@@ -756,7 +761,7 @@ class CommunityHubService {
       const remote = await backend.publishPack(localPack, files);
       // Riconcilia il record locale con quello remoto (in moderazione lato server).
       localPack.remoteId = remote.id;
-      localPack.status = 'published';
+      localPack.status = remote.status;
       localPack.updatedAt = new Date().toISOString();
       this.saveLocalData();
       // Avvia la finestra di throttle e invalida le liste cachate: il nuovo

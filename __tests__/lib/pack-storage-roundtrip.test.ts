@@ -11,7 +11,7 @@ const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke }));
 vi.mock('@/lib/tauri-api', () => ({ isTauri: () => true, invoke }));
 
-import { getSupabase, downloadPackFiles } from '@/lib/social/community-hub-backend';
+import { getSupabase, downloadPackFiles, fetchPackById } from '@/lib/social/community-hub-backend';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const b64 = (b: Uint8Array) => Buffer.from(b).toString('base64');
@@ -76,6 +76,11 @@ describe('scaricamento da Storage', () => {
     serve(enc('{"ciao":"altro"}'), sha);
     await expect(downloadPackFiles('1')).rejects.toThrow('integrità');
   });
+});
+
+it('la dimensione del pack è la somma dei file quando la riga non la dice', async () => {
+  invoke.mockResolvedValue(json({ id: '1', status: 'pending', size: null, pack_files: [{ size: 31 }, { size: 1024 }] }));
+  expect((await fetchPackById('1'))?.size).toBe(1055);
 });
 
 it('unwrapMultipart ignora ciò che non è un involucro', () => {

@@ -12,12 +12,16 @@ import type { TranslationPack } from '@/lib/social/community-hub-service';
 // Solo le classi colore; le etichette di stato arrivano da i18n (patchHubPage.status*).
 export const STATUS_CLS: Record<TranslationPack['status'], string> = {
   draft: 'bg-noir-700/40 text-noir-400',
+  pending: 'bg-noir-700/40 text-noir-300',
+  rejected: 'bg-red-500/15 text-red-300',
   published: 'bg-amber-500/15 text-amber-300',
   verified: 'bg-emerald-500/15 text-emerald-300',
   featured: 'bg-orange-500/15 text-orange-300',
 };
 export const STATUS_KEY: Record<TranslationPack['status'], string> = {
   draft: 'statusDraft',
+  pending: 'statusPending',
+  rejected: 'statusRejected',
   published: 'statusPublished',
   verified: 'statusVerified',
   featured: 'statusFeatured',

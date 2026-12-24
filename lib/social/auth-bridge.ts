@@ -224,6 +224,9 @@ function backendInCooldown(): boolean {
     return until > Date.now();
   } catch { return false; }
 }
+/** true se l'ultimo tentativo è fallito perché il server non rispondeva. */
+export const isCommunityBackendDown = backendInCooldown;
+
 function tripBreaker(): void {
   try { localStorage.setItem(CB_KEY, String(Date.now() + CB_COOLDOWN_MS)); } catch {}
 }
