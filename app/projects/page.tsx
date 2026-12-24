@@ -46,6 +46,7 @@ import { qualityScoringService, type TranslationProject } from '@/lib/quality/qu
 import { projectService } from '@/lib/services/translation-projects';
 import { REDISTRIBUTION_BLOCKED, translationsOnly } from '@/lib/redistribution-guard';
 import { loadTranslatedFiles, deleteTranslatedFiles } from '@/lib/services/translated-files-store';
+import { packFileBytes } from '@/lib/pack-integrity';
 import { importGspack, createGspack, saveGspackToFile } from '@/lib/gspack-manager';
 import { installGspackAsProject } from '@/lib/services/gspack-install';
 import { toast } from 'sonner';
@@ -692,7 +693,7 @@ export default function ProjectsPage() {
    */
   const collectProjectContent = async (
     p: UnifiedProject
-  ): Promise<Array<{ path: string; content: string }>> => {
+  ): Promise<Array<{ path: string; content: string; encoding?: 'base64' }>> => {
     const disk = await invoke<{
       gameId: string; sourceLanguage: string; targetLanguage: string;
       entries: Array<{ key: string; source: string; target: string }>;
@@ -710,7 +711,7 @@ export default function ProjectsPage() {
     }
 
     const stored = await loadTranslatedFiles(p.gameId, p.targetLanguage);
-    if (stored?.length) return stored.map(f => ({ path: f.path, content: f.content }));
+    if (stored?.length) return stored.map(f => ({ path: f.path, content: f.content, encoding: f.encoding }));
 
     // I progetti «qualità» contengono anche i testi originali: si esportano in
     // locale (handleExport), non si pubblicano.
@@ -739,7 +740,7 @@ export default function ProjectsPage() {
     if (p.source !== 'active') return;
     try {
       const files = (await collectProjectContent(p)).map(
-        f => ({ path: f.path, content: f.content, format: 'json' })
+        f => ({ path: f.path, content: f.content, encoding: f.encoding, format: 'json' })
       );
 
       if (files.length === 0) {
@@ -807,7 +808,7 @@ export default function ProjectsPage() {
       return;
     }
     const files: File[] = collected.map(
-      f => new File([f.content], f.path, { type: 'application/json' })
+      f => new File([packFileBytes(f)], f.path, { type: f.encoding ? 'application/octet-stream' : 'application/json' })
     );
     const tid = toast.loading(t('projectsPage.publishing'));
     try {
@@ -920,7 +921,7 @@ export default function ProjectsPage() {
         await fsp.mkdir(folder, { recursive: true }).catch((e: unknown) => {
           clientLogger.warn(`[Apply] mkdir fallita per ${folder}:`, String(e));
         });
-        await fsp.writeTextFile(target, f.content);
+        await fsp.writeFile(target, packFileBytes(f));
         written++;
       } catch (e: unknown) {
         clientLogger.error(`[Apply] scrittura fallita per ${rel}:`, String(e));

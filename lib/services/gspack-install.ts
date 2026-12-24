@@ -54,7 +54,7 @@ export async function installGspackAsProject(
     await saveTranslatedFiles(
       gameId,
       manifest.translation.targetLanguage,
-      files.map(f => ({ path: f.path, originalPath: f.originalPath, content: f.content, format: f.format })),
+      files.map(f => ({ path: f.path, originalPath: f.originalPath, content: f.content, encoding: f.encoding, format: f.format })),
     );
   } catch (e) {
     clientLogger.warn(`[gspack] registrazione progetto non riuscita: ${String(e)}`);

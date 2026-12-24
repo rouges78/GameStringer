@@ -20,7 +20,8 @@ const PACKS_STORAGE_KEY = 'gspack_installed';
 // ═══════════════════════════════════════════════════════════════════
 
 export interface GspackManifest {
-  version: '1.0';
+  /** '1.1' solo se il pack ha file in base64: le app che non li conoscono lo rifiutano. */
+  version: '1.0' | '1.1';
   packId: string;
   name: string;
   description: string;
@@ -100,6 +101,8 @@ export interface GspackFile {
   path: string;
   originalPath: string;
   content: string;
+  /** Presente solo se il file non è testo: `content` è in base64 (vedi packFileBytes). */
+  encoding?: 'base64';
   format: string;
   stringCount: number;
   translatedCount: number;
@@ -149,6 +152,7 @@ export interface ExportOptions {
   files: Array<{
     path: string;
     content: string;
+    encoding?: 'base64';
     format: string;
   }>;
   glossary?: GspackGlossaryEntry[];
@@ -222,11 +226,12 @@ export async function createGspack(options: ExportOptions): Promise<{ data: stri
 
   // Processa file
   const files: GspackFile[] = options.files.map(f => {
-    const stats = countStrings(f.content, f.format);
+    const stats = f.encoding ? { total: 0, translated: 0 } : countStrings(f.content.replace(/^\uFEFF/, ''), f.format);
     return {
       path: f.path.replace(/\\/g, '/').split('/').pop() || f.path,
       originalPath: f.path,
       content: f.content,
+      ...(f.encoding && { encoding: f.encoding }),
       format: f.format,
       stringCount: stats.total,
       translatedCount: stats.translated,
@@ -237,7 +242,7 @@ export async function createGspack(options: ExportOptions): Promise<{ data: stri
   const translatedStrings = files.reduce((s, f) => s + f.translatedCount, 0);
 
   const manifest: GspackManifest = {
-    version: '1.0',
+    version: files.some(f => f.encoding) ? '1.1' : '1.0',
     packId,
     name: options.packName,
     description: options.description,
@@ -338,7 +343,7 @@ export async function importGspack(rawContent: string): Promise<ImportResult> {
     const data: GspackData = JSON.parse(jsonStr);
 
     // Validazione manifest
-    if (!data.manifest || data.manifest.version !== '1.0') {
+    if (!data.manifest || !['1.0', '1.1'].includes(data.manifest.version)) {
       return { success: false, error: 'Formato pack non riconosciuto o versione non supportata', warnings };
     }
 

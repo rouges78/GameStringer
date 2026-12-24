@@ -20,16 +20,11 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 import type { TranslationPack, CommunityAuthor, PackReview, PackSearchFilters, HubStats, PackFile } from './community-hub-service';
 import { checkRedistribution, REDISTRIBUTION_BLOCKED } from '@/lib/redistribution-guard';
+import { toBase64 } from '@/lib/pack-integrity';
 import type { GspackData } from '@/lib/gspack-manager';
 import { clientLogger } from '@/lib/client-logger';
 import { isTauri } from '@/lib/tauri-api';
 import { checkThrottle, markThrottledAction, HUB_THROTTLE_MS } from './hub-cache';
-
-function toBase64(bytes: Uint8Array): string {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
 
 // Instrada le fetch di supabase-js attraverso un comando Rust (supabase_proxy_fetch)
 // per evitare il blocco CORS del webview Tauri verso Supabase. Fuori da Tauri
@@ -545,11 +540,13 @@ export interface DownloadedPackFile {
   name: string;
   path: string;
   content: string;
+  /** Presente solo se il file non è testo: `content` è in base64. */
+  encoding?: 'base64';
   sha256?: string | null;
 }
 
 /**
- * Scarica TUTTI i file di un pack da Supabase Storage come testo.
+ * Scarica TUTTI i file di un pack da Supabase Storage, senza perdere byte.
  * A differenza di downloadPack() (solo il primo file come Blob), serve a
  * ricostruire l'intero pacchetto per salvarlo localmente (.gspack) e applicarlo.
  * Incrementa il contatore download una sola volta per l'intero pack.
@@ -561,7 +558,7 @@ export interface DownloadedPackFile {
  */
 export async function downloadPackFiles(packId: string): Promise<DownloadedPackFile[]> {
   const supabase = await getSupabase();
-  const { sha256Hex, sanitizePackFileName, unwrapMultipart } = await import('@/lib/pack-integrity');
+  const { sha256Hex, sanitizePackFileName, unwrapMultipart, encodePackContent } = await import('@/lib/pack-integrity');
 
   const { data: files, error: filesErr } = await supabase
     .from('pack_files')
@@ -599,7 +596,7 @@ export async function downloadPackFiles(packId: string): Promise<DownloadedPackF
     out.push({
       name: safeName,
       path: f.path,
-      content: new TextDecoder('utf-8').decode(buffer),
+      ...encodePackContent(buffer),
       sha256: f.sha256 ?? null,
     });
   }

@@ -18,6 +18,8 @@ export interface StoredTranslatedFile {
   /** Percorso RELATIVO nell'installazione del gioco (per "Applica al gioco"). */
   originalPath?: string;
   content: string;
+  /** Presente solo se il file non è testo: `content` è in base64 (vedi packFileBytes). */
+  encoding?: 'base64';
   format: string;
 }
 

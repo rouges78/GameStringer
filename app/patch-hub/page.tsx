@@ -82,6 +82,10 @@ function PackDetail({ packId, onBack }: { packId: string; onBack: () => void }) 
       await communityHubService.downloadPack(pack.id, '');
       setInstalled(true);
       toast.success(t('patchHubPage.downloadedToast'));
+      // Rilegge il pack: il contatore dei download è appena cambiato sul server.
+      communityHubService.getPackDetails(pack.id)
+        .then((p) => p && setPack((cur) => (cur?.id === p.id ? p : cur)))
+        .catch(() => { /* resta il valore già a schermo */ });
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : t('patchHubPage.downloadFailed'));
     } finally {

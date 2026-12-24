@@ -570,6 +570,7 @@ class CommunityHubService {
         files: files.map((f) => ({
           path: f.name,
           content: f.content,
+          encoding: f.encoding,
           format: (f.name.split('.').pop() || 'txt').toLowerCase(),
         })),
       });

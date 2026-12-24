@@ -85,3 +85,29 @@ export function sanitizePackFileName(p: string): string | null {
   if (/^[a-zA-Z]:$/.test(cleaned)) return null;
   return cleaned.slice(0, 200);
 }
+
+export function toBase64(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/**
+ * Contenuto di un file di pack in forma di stringa. Il testo UTF-8 resta leggibile
+ * (BOM compreso); tutto il resto va in base64, perché decodificarlo come testo
+ * sostituirebbe i byte non validi e rovinerebbe il file.
+ */
+export function encodePackContent(bytes: Uint8Array): { content: string; encoding?: 'base64' } {
+  try {
+    return { content: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes) };
+  } catch {
+    return { content: toBase64(bytes), encoding: 'base64' };
+  }
+}
+
+/** I byte originali di un file di pack: l'inverso di encodePackContent. */
+export function packFileBytes(file: { content: string; encoding?: 'base64' }): Uint8Array {
+  return file.encoding === 'base64'
+    ? Uint8Array.from(atob(file.content), c => c.charCodeAt(0))
+    : new Uint8Array(new TextEncoder().encode(file.content));
+}

@@ -5,7 +5,8 @@
  */
 import { Blob as NodeBlob, File as NodeFile } from 'node:buffer';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { sha256Hex, unwrapMultipart } from '@/lib/pack-integrity';
+import { sha256Hex, unwrapMultipart, packFileBytes } from '@/lib/pack-integrity';
+import { createGspack, importGspack } from '@/lib/gspack-manager';
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke }));
@@ -75,6 +76,26 @@ describe('scaricamento da Storage', () => {
     await expect(downloadPackFiles('1')).rejects.toThrow('integrità');
     serve(enc('{"ciao":"altro"}'), sha);
     await expect(downloadPackFiles('1')).rejects.toThrow('integrità');
+  });
+});
+
+describe('dal download al file da applicare al gioco', () => {
+  it.each([
+    ['testo', enc('{"ciao":"è 🎮"}'), '1.0'],
+    ['testo con BOM', new Uint8Array([0xef, 0xbb, 0xbf, ...enc('{"a":"b"}')]), '1.0'],
+    ['ogni byte possibile', Uint8Array.from({ length: 1024 }, (_, i) => i % 256), '1.1'],
+  ])('%s: nessun byte perso', async (_n, bytes, version) => {
+    serve(bytes, await sha256Hex(bytes));
+    const files = (await downloadPackFiles('1')).map(f => ({ path: f.name, content: f.content, encoding: f.encoding, format: 'json' }));
+    const { data } = await createGspack({
+      gameName: 'g', platform: 'pc', sourceLanguage: 'en', targetLanguage: 'it', authorName: 'a', packName: 'p',
+      description: '', quality: 'final', includeGlossary: false, includeNotes: false, files,
+    });
+    const pack = await importGspack(data);
+    expect(pack.error).toBeUndefined();
+    expect(pack.manifest!.version).toBe(version);
+    expect(pack.files![0].stringCount).toBe(version === '1.0' ? 1 : 0);
+    expect(Array.from(packFileBytes(pack.files![0]))).toEqual(Array.from(bytes));
   });
 });
 
