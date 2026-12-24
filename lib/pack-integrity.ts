@@ -37,6 +37,23 @@ export async function aggregatePackSha256(files: Array<{ name: string; sha256: s
   return sha256Hex(canonical);
 }
 
+/**
+ * Il file dentro un body multipart/form-data salvato per intero, o null se i byte
+ * non hanno quella forma. Non garantisce nulla: chi chiama verifica l'impronta.
+ */
+export function unwrapMultipart(bytes: Uint8Array): Uint8Array | null {
+  // latin1: un carattere per byte, così gli indici della stringa valgono sui byte.
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  const boundary = /^--[^\r\n]+/.exec(text)?.[0];
+  if (!boundary) return null;
+  const header = /\r\nContent-Disposition: form-data;[^\r\n]*filename=/i.exec(text);
+  if (!header) return null;
+  const start = text.indexOf('\r\n\r\n', header.index);
+  const end = text.lastIndexOf(`\r\n${boundary}--`);
+  return start < 0 || end < start + 4 ? null : bytes.slice(start + 4, end);
+}
+
 // ── Path safety ────────────────────────────────────────────
 
 /**

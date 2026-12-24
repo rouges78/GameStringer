@@ -87,8 +87,8 @@ pub async fn fetch_url_content(url: String) -> Result<String, String> {
 // HTTP da Rust non c'è alcun vincolo CORS. Il frontend sostituisce `global.fetch`
 // del client supabase-js con una funzione che chiama questo comando.
 //
-// NB: pensato per traffico JSON (auth + REST). Il body è gestito come testo
-// (UTF-8): non adatto a download binari da Supabase Storage.
+// JSON (auth + REST) viaggia come testo; i file di Storage in base64 (`body_base64`),
+// nei due versi: come testo un binario si rovinerebbe e l'impronta non tornerebbe.
 
 #[derive(Deserialize)]
 pub struct SupabaseProxyRequest {
@@ -96,6 +96,8 @@ pub struct SupabaseProxyRequest {
     pub method: String,
     pub headers: HashMap<String, String>,
     pub body: Option<String>,
+    #[serde(default)]
+    pub body_base64: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -104,6 +106,21 @@ pub struct SupabaseProxyResponse {
     pub status_text: String,
     pub headers: HashMap<String, String>,
     pub body: String,
+    /// Presente solo quando i byte non sopravvivrebbero al passaggio come testo.
+    pub body_base64: Option<String>,
+}
+
+/// Testo se i byte tornano identici dal lato JS, altrimenti base64. Il BOM iniziale
+/// conta come non-testo: verrebbe perso, e con lui l'impronta del file.
+fn proxy_body(bytes: Vec<u8>) -> (String, Option<String>) {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        return (String::new(), Some(STANDARD.encode(bytes)));
+    }
+    match String::from_utf8(bytes) {
+        Ok(text) => (text, None),
+        Err(e) => (String::new(), Some(STANDARD.encode(e.into_bytes()))),
+    }
 }
 
 #[tauri::command]
@@ -126,7 +143,10 @@ pub async fn supabase_proxy_fetch(
     for (k, v) in &req.headers {
         rb = rb.header(k.as_str(), v.as_str());
     }
-    if let Some(b) = req.body {
+    if let Some(b) = req.body_base64 {
+        use base64::{engine::general_purpose::STANDARD, Engine as _};
+        rb = rb.body(STANDARD.decode(b).map_err(|e| format!("Body base64: {}", e))?);
+    } else if let Some(b) = req.body {
         rb = rb.body(b);
     }
 
@@ -152,16 +172,18 @@ pub async fn supabase_proxy_fetch(
         }
     }
 
-    let body = resp
-        .text()
+    let bytes = resp
+        .bytes()
         .await
         .map_err(|e| format!("Lettura body proxy: {}", e))?;
+    let (body, body_base64) = proxy_body(bytes.to_vec());
 
     Ok(SupabaseProxyResponse {
         status: status.as_u16(),
         status_text,
         headers,
         body,
+        body_base64,
     })
 }
 
@@ -223,4 +245,24 @@ pub async fn http_post_json(
         ok: status.is_success(),
         body: text,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+
+    #[test]
+    fn json_stays_text() {
+        assert_eq!(proxy_body("{\"è\":1}".into()), ("{\"è\":1}".to_string(), None));
+    }
+
+    #[test]
+    fn binary_and_bom_keep_every_byte() {
+        for bytes in [vec![0x50, 0x4B, 0x00, 0xFF, 0xFE], vec![0xEF, 0xBB, 0xBF, b'a']] {
+            let (text, b64) = proxy_body(bytes.clone());
+            assert!(text.is_empty());
+            assert_eq!(STANDARD.decode(b64.unwrap()).unwrap(), bytes);
+        }
+    }
 }

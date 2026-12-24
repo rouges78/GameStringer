@@ -25,10 +25,16 @@ import { clientLogger } from '@/lib/client-logger';
 import { isTauri } from '@/lib/tauri-api';
 import { checkThrottle, markThrottledAction, HUB_THROTTLE_MS } from './hub-cache';
 
+function toBase64(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
 // Instrada le fetch di supabase-js attraverso un comando Rust (supabase_proxy_fetch)
 // per evitare il blocco CORS del webview Tauri verso Supabase. Fuori da Tauri
-// (browser puro / SSR) ricade sul fetch nativo. Pensato per traffico JSON (auth + REST):
-// il body è gestito come testo, quindi non adatto a download binari da Storage.
+// (browser puro / SSR) ricade sul fetch nativo. JSON viaggia come testo,
+// i file di Storage in base64: come testo un binario si rovinerebbe.
 async function tauriProxyFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   if (!isTauri()) return fetch(input, init);
 
@@ -48,20 +54,31 @@ async function tauriProxyFetch(input: RequestInfo | URL, init?: RequestInit): Pr
   collect(init?.headers);
 
   let body: string | null = null;
+  let bodyBase64: string | null = null;
   if (init?.body != null) {
-    body = typeof init.body === 'string' ? init.body : await new Response(init.body as BodyInit).text();
+    if (typeof init.body === 'string') {
+      body = init.body;
+    } else {
+      const raw = new Response(init.body as BodyInit);
+      // Il fetch nativo aggiunge da sé il content-type col boundary del multipart. Senza,
+      // Storage salvava l'involucro dentro il file e l'impronta non tornava più.
+      const type = raw.headers.get('content-type');
+      if (type && !Object.keys(headers).some(k => k.toLowerCase() === 'content-type')) headers['content-type'] = type;
+      bodyBase64 = toBase64(new Uint8Array(await raw.arrayBuffer()));
+    }
   } else if (reqObj && reqObj.body != null) {
     body = await reqObj.clone().text();
   }
 
   try {
     const { invoke } = await import('@tauri-apps/api/core');
-    const res = await invoke<{ status: number; status_text: string; headers: Record<string, string>; body: string }>(
+    const res = await invoke<{ status: number; status_text: string; headers: Record<string, string>; body: string; body_base64?: string | null }>(
       'supabase_proxy_fetch',
-      { req: { url, method, headers, body } }
+      { req: { url, method, headers, body, body_base64: bodyBase64 } }
     );
     const nullBody = res.status === 204 || res.status === 205 || res.status === 304;
-    return new Response(nullBody ? null : res.body, {
+    const payload = res.body_base64 ? Uint8Array.from(atob(res.body_base64), c => c.charCodeAt(0)) : res.body;
+    return new Response(nullBody ? null : payload, {
       status: res.status,
       statusText: res.status_text,
       headers: res.headers,
@@ -540,7 +557,7 @@ export interface DownloadedPackFile {
  */
 export async function downloadPackFiles(packId: string): Promise<DownloadedPackFile[]> {
   const supabase = await getSupabase();
-  const { sha256Hex, sanitizePackFileName } = await import('@/lib/pack-integrity');
+  const { sha256Hex, sanitizePackFileName, unwrapMultipart } = await import('@/lib/pack-integrity');
 
   const { data: files, error: filesErr } = await supabase
     .from('pack_files')
@@ -561,10 +578,14 @@ export async function downloadPackFiles(packId: string): Promise<DownloadedPackF
       clientLogger.warn(`Download fallito per ${safeName}: ${error?.message || 'no data'}`);
       continue;
     }
-    const buffer = await data.arrayBuffer();
-    if (f.sha256) {
-      const actual = await sha256Hex(buffer);
-      if (actual !== f.sha256) {
+    let buffer: Uint8Array = new Uint8Array(await data.arrayBuffer());
+    if (f.sha256 && (await sha256Hex(buffer)) !== f.sha256) {
+      // Pack caricati prima del 24/12/2026: il file è dentro l'involucro multipart.
+      // Si accetta solo se il contenuto ha esattamente l'impronta pubblicata.
+      const inner = unwrapMultipart(buffer);
+      if (inner && (await sha256Hex(inner)) === f.sha256) {
+        buffer = inner;
+      } else {
         // Contenuto diverso da quello pubblicato: NON installare nulla.
         throw new Error(
           `Verifica integrità fallita per "${safeName}": il contenuto non corrisponde a quello pubblicato. Download annullato.`
