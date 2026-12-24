@@ -707,6 +707,12 @@ class CommunityHubService {
       patchInstructions: data.patchInstructions
     };
 
+    // Riprovare dopo una pubblicazione fallita sostituisce la bozza di prima.
+    this.localPacks = this.localPacks.filter(p => !(
+      /^pack_\d/.test(p.id) && p.status === 'draft' && !p.remoteId
+      && p.author.id === pack.author.id && p.gameId === pack.gameId
+      && p.targetLanguage === pack.targetLanguage && p.name === pack.name
+    ));
     this.localPacks.push(pack);
     this.saveLocalData();
     

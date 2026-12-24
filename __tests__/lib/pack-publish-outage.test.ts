@@ -14,8 +14,8 @@ import { communityHubService } from '@/lib/social/community-hub-service';
 import { STATUS_CLS, STATUS_KEY } from '@/components/community/pack-card';
 import it_ from '@/lib/i18n/locales/it.json';
 
-const draft = () => communityHubService.createPack({
-  name: 'n', gameId: 'g', gameName: 'g', sourceLanguage: 'en', targetLanguage: 'it', description: '', tags: [], files: [],
+const draft = (name = 'n') => communityHubService.createPack({
+  name, gameId: 'g', gameName: 'g', sourceLanguage: 'en', targetLanguage: 'it', description: '', tags: [], files: [],
   author: { id: 'a', username: 'a', reputation: 0, totalContributions: 0, verifiedTranslator: false },
 });
 
@@ -39,6 +39,22 @@ describe('publishPack', () => {
     await communityHubService.publishPack(pack.id);
     expect(pack.status).toBe('pending');
   });
+});
+
+it('riprovare sostituisce la bozza, senza toccare le altre né i pack pubblicati', async () => {
+  m.sync.mockResolvedValue('uid'); m.user.mockResolvedValue({ id: 'uid' });
+  m.publish.mockResolvedValue({ id: 'r', status: 'published' });
+  const published = await draft('x');
+  await communityHubService.publishPack(published.id);
+  const other = await draft('altro');
+  const first = await draft('x');
+  // Stesso nome e stesso autore, ma importata da file: può essere l'unica copia.
+  const imported = await communityHubService.importPack({ text: async () => JSON.stringify(first) } as File);
+  const retry = await draft('x');
+
+  const ids = (JSON.parse(localStorage.getItem('gamestringer_community_hub') ?? 'null') ?? []).map((p: { id: string }) => p.id);
+  expect(ids).toEqual(expect.arrayContaining([published.id, other.id, imported.id, retry.id]));
+  expect(ids).not.toContain(first.id);
 });
 
 // Gli stati ammessi dal CHECK di translation_packs.
