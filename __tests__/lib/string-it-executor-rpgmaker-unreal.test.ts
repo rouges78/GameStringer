@@ -91,6 +91,18 @@ describe('unrealLocresExecutor', () => {
     expect(outcomeReason(none)).toBe(UE_ERR_NO_EFFECT);
   });
 
+  it('simboli, numeri e lettere singole non vanno al modello e restano uguali', async () => {
+    const write = vi.fn((_: Record<string, unknown>) => ({}));
+    const raw = ['/', '10', '100+', 'T', 'Hello', '門'];
+    cmds.map = { extract_iostore_localization: () => ({ entries: raw.map(entry) }), auto_translate_unreal: write };
+    const translate = vi.fn(async (texts: string[]) => ({ translations: texts.map(x => `${x} it`) }));
+    const out = await unrealLocresExecutor.run({ ...ctx, translate });
+    expect(translate.mock.calls.map(c => c[0])).toEqual([['Hello', '門']]);
+    expect(out).toMatchObject({ kind: 'written', extracted: 6, written: 6, unchanged: 4 });
+    expect((write.mock.calls[0][0].translations as { translated: string }[]).map(e => e.translated))
+      .toEqual(['/', '10', '100+', 'T', 'Hello it', '門 it']);
+  });
+
   it('nessuna riga cambiata: la patch non si crea', async () => {
     cmds.map = { extract_iostore_localization: () => ({ entries: values.map(entry) }) };
     const out = await unrealLocresExecutor.run({ ...ctx, translate: async () => { throw new Error('credito finito'); } });

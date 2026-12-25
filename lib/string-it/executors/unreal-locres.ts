@@ -4,6 +4,7 @@
 import { invoke } from '@/lib/tauri-api';
 import { clientLogger } from '@/lib/client-logger';
 import { countMisses, type MissCause } from '@/lib/string-it/run-log';
+import { rewrap } from '@/lib/string-it/rewrap';
 import { buildSample } from '@/lib/string-it/sample';
 import { isSameInTarget } from '@/lib/translation/menu-terms';
 import type { MethodExecutor } from './types';
@@ -24,6 +25,15 @@ const extract = (cmd: string, gamePath: string) =>
     return null;
   });
 
+/**
+ * Simboli, numeri e lettere latine sole (`/`, `100+`, `W`) non hanno niente da
+ * tradurre: al modello si prestano a risposte inventate, che finiscono nel gioco.
+ */
+function hasText(value: string): boolean {
+  const letters = value.match(/\p{L}/gu);
+  return !!letters && !(letters.length === 1 && /\p{Script=Latin}/u.test(letters[0]));
+}
+
 export const unrealLocresExecutor: MethodExecutor<UnrealLocresReport> = {
   id: 'unreal-locres',
   async run(ctx) {
@@ -41,13 +51,15 @@ export const unrealLocresExecutor: MethodExecutor<UnrealLocresReport> = {
       if (total === 0) return { kind: 'nothing', reason: UE_ERR_NO_STRINGS };
 
       ctx.onProgress({ phase: 'translate', done: 0, total });
-      const entries: UeTranslatedEntry[] = [];
+      const entries: UeTranslatedEntry[] = source.map(e => ({ namespace: e.namespace, key: e.key, source_hash: e.source_hash, original: e.value, translated: e.value }));
+      const todo = source.map((_, i) => i).filter(i => hasText(source[i].value));
       const misses = new Map<number, MissCause>();
-      // Uguali di proposito (FPS, Volume): valgono come scritte.
-      let unchanged = 0;
+      // Uguali di proposito (FPS, Volume, simboli): valgono come scritte.
+      let unchanged = total - todo.length;
       let provider = '';
-      for (let i = 0; i < total; i += BATCH) {
-        const batch = source.slice(i, i + BATCH);
+      for (let i = 0; i < todo.length; i += BATCH) {
+        const indexes = todo.slice(i, i + BATCH);
+        const batch = indexes.map(n => source[n]);
         const res = await translate(batch.map(e => e.value), 'en').catch((e: unknown) => {
           clientLogger.error(`[UE AI] batch ${i}: ${String(e)}`);
           return null;
@@ -58,10 +70,10 @@ export const unrealLocresExecutor: MethodExecutor<UnrealLocresReport> = {
           const got = res?.translations[k];
           // Una traduzione identica all'originale NON è una traduzione.
           if (got === e.value && !rejected.has(k) && isSameInTarget(e.value, ctx.targetLang)) unchanged++;
-          else if (!got || got === e.value) misses.set(i + k, !got ? 'incomplete' : rejected.has(k) ? 'tags' : 'untranslated');
-          entries.push({ namespace: e.namespace, key: e.key, source_hash: e.source_hash, original: e.value, translated: got || e.value });
+          else if (!got || got === e.value) misses.set(indexes[k], !got ? 'incomplete' : rejected.has(k) ? 'tags' : 'untranslated');
+          entries[indexes[k]].translated = got && got !== e.value ? rewrap(e.value, got) : e.value;
         });
-        ctx.onProgress({ phase: 'translate', done: Math.min(i + BATCH, total), total });
+        ctx.onProgress({ phase: 'translate', done: total - todo.length + Math.min(i + BATCH, todo.length), total });
       }
 
       // Una patch identica all'originale si installa benissimo e lascia il gioco

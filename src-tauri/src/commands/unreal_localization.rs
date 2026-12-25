@@ -1051,9 +1051,35 @@ pub fn find_all_paks_dirs(game_path: &Path) -> Vec<PathBuf> {
     paks_dirs
 }
 
-/// La prima directory `Paks` utile. Comodità storica sopra `find_all_paks_dirs`.
+/// La directory `Paks` del GIOCO, dove scrivere la patch. Quelle sotto `Engine`
+/// sono di programmi del motore (`CrashReportClient`) e il gioco non le monta:
+/// su Heritage la prima in ordine alfabetico era quella, e la patch si
+/// installava senza errori e senza effetto (25/12/2026).
 pub fn find_paks_dir(game_path: &Path) -> Option<PathBuf> {
-    find_all_paks_dirs(game_path).into_iter().next()
+    find_all_paks_dirs(game_path).into_iter().find(|dir| {
+        !dir.strip_prefix(game_path)
+            .unwrap_or(dir)
+            .components()
+            .any(|c| c.as_os_str().eq_ignore_ascii_case("Engine"))
+    })
+}
+
+/// I file delle nostre patch Unreal, in TUTTE le directory `Paks`: prima del
+/// 25/12/2026 potevano finire anche in quella di `CrashReportClient`.
+/// Il LEGGIMI va via con la patch: lasciarlo orfano farebbe credere che ci sia
+/// ancora una traduzione installata.
+pub(crate) fn installed_patch_files(game_path: &Path) -> Vec<PathBuf> {
+    find_all_paks_dirs(game_path)
+        .iter()
+        .filter_map(|dir| fs::read_dir(dir).ok())
+        .flat_map(|entries| entries.flatten().map(|e| e.path()))
+        .filter(|p| {
+            let name = p.file_name().unwrap_or_default().to_string_lossy();
+            name.contains("GameStringer")
+                && (name.ends_with("_P.pak") || name.ends_with("_P.utoc")
+                    || name.ends_with("_P.ucas") || name == "GameStringer_LEGGIMI.txt")
+        })
+        .collect()
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -1773,16 +1799,11 @@ pub async fn auto_translate_unreal(
     }
 
     // 1. Rimuovi vecchi pak GS per questo gioco/lingua
-    if let Some(paks_dir) = find_paks_dir(game_dir) {
-        if let Ok(entries) = fs::read_dir(&paks_dir) {
-            for entry in entries.flatten() {
-                let p = entry.path();
-                let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
-                if name.contains("GameStringer") && name.contains(&target_language) && name.ends_with("_P.pak") {
-                    let _ = fs::remove_file(&p);
-                    log::info!("🗑️ Rimosso vecchio pak: {}", name);
-                }
-            }
+    for p in installed_patch_files(game_dir) {
+        let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
+        if name.contains(&target_language) && name.ends_with("_P.pak") {
+            let _ = fs::remove_file(&p);
+            log::info!("🗑️ Rimosso vecchio pak: {}", name);
         }
     }
 
@@ -1796,29 +1817,15 @@ pub async fn auto_translate_unreal(
 #[tauri::command]
 pub async fn remove_unreal_translation(game_path: String) -> Result<String, String> {
     let game_dir = Path::new(&game_path);
-    let paks_dir = find_paks_dir(game_dir)
-        .ok_or("Directory Content/Paks non trovata")?;
-    
+    if find_all_paks_dirs(game_dir).is_empty() {
+        return Err("Directory Content/Paks non trovata".into());
+    }
+
     let mut removed = 0;
     let mut failed: Vec<String> = Vec::new();
     
     // Raccogli i file da rimuovere
-    let mut targets: Vec<std::path::PathBuf> = Vec::new();
-    if let Ok(entries) = fs::read_dir(&paks_dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if let Some(name) = path.file_name() {
-                let name_str = name.to_string_lossy();
-                // Il LEGGIMI va via con la patch: lasciarlo orfano farebbe
-                // credere che ci sia ancora una traduzione installata.
-                if name_str.contains("GameStringer") &&
-                   (name_str.ends_with("_P.pak") || name_str.ends_with("_P.utoc")
-                    || name_str.ends_with("_P.ucas") || name_str == "GameStringer_LEGGIMI.txt") {
-                    targets.push(path);
-                }
-            }
-        }
-    }
+    let targets = installed_patch_files(game_dir);
     
     // Rimuovi con retry (3 tentativi, 500ms tra uno e l'altro)
     for path in &targets {
@@ -2268,6 +2275,39 @@ mod tests {
         touch(tmp.path(), "MyGame/Content/Paks/MyGame.pak");
         let found = find_paks_dir(tmp.path()).unwrap();
         assert!(found.ends_with("Paks"));
+    }
+
+    /// Heritage (25/12/2026): il gioco ha anche il pak di CrashReportClient, e
+    /// `Engine` viene prima di `HorrorGame`: la patch finiva dove il gioco non legge.
+    #[test]
+    fn find_paks_dir_skips_the_crash_reporter() {
+        let tmp = TempDir::new().unwrap();
+        touch(tmp.path(), "Engine/Programs/CrashReportClient/Content/Paks/CrashReportClient.pak");
+        assert_eq!(find_paks_dir(tmp.path()), None);
+        touch(tmp.path(), "HorrorGame/Content/Paks/HorrorGame-Windows.pak");
+        assert_eq!(find_paks_dir(tmp.path()), Some(tmp.path().join("HorrorGame/Content/Paks")));
+    }
+
+    /// Le patch già finite nella cartella sbagliata si devono poter togliere.
+    #[test]
+    fn remove_unreal_translation_cleans_every_paks_dir() {
+        let tmp = TempDir::new().unwrap();
+        let engine = "Engine/Programs/CrashReportClient/Content/Paks";
+        for f in [
+            format!("{engine}/CrashReportClient.pak"),
+            format!("{engine}/HorrorGame_GameStringer_it_P.pak"),
+            format!("{engine}/GameStringer_LEGGIMI.txt"),
+            "HorrorGame/Content/Paks/HorrorGame-Windows.pak".to_string(),
+            "HorrorGame/Content/Paks/HorrorGame_GameStringer_it_P.pak".to_string(),
+        ] {
+            touch(tmp.path(), &f);
+        }
+        tauri::async_runtime::block_on(remove_unreal_translation(tmp.path().to_string_lossy().to_string())).unwrap();
+        let left: BTreeSet<String> = find_all_paks_dirs(tmp.path())
+            .iter()
+            .flat_map(|d| fs::read_dir(d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()))
+            .collect();
+        assert_eq!(left, BTreeSet::from(["CrashReportClient.pak".to_string(), "HorrorGame-Windows.pak".to_string()]));
     }
 
     #[test]

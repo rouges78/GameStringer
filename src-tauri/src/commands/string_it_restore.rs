@@ -586,19 +586,12 @@ fn xunity_owned(game_dir: &Path) -> Option<Vec<PathBuf>> {
 }
 
 /// unreal_localization.rs:1396 / unreal_iostore.rs:2519 — `*_GameStringer_*_P.pak|utoc|ucas`
-/// e `GameStringer_LEGGIMI.txt` nella cartella Paks; li toglie
-/// `remove_unreal_translation` (1795) con la stessa regola.
+/// e `GameStringer_LEGGIMI.txt` nelle cartelle Paks; li toglie
+/// `remove_unreal_translation` con lo stesso elenco.
 fn scan_unreal(game_dir: &Path, scan: &mut Scan) {
-    let Some(paks) = super::unreal_localization::find_paks_dir(game_dir) else { return };
-    let mut names: Vec<String> = fs::read_dir(&paks)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| file_name(&e.path()))
-        .filter(|n| {
-            n.contains("GameStringer")
-                && (n.ends_with("_P.pak") || n.ends_with("_P.utoc") || n.ends_with("_P.ucas") || n == "GameStringer_LEGGIMI.txt")
-        })
+    let mut names: Vec<String> = super::unreal_localization::installed_patch_files(game_dir)
+        .iter()
+        .map(|p| file_name(p))
         .collect();
     if names.is_empty() {
         return;
@@ -1086,6 +1079,25 @@ mod tests {
 
     fn methods(p: &RestoreProbe) -> Vec<String> {
         p.restorable.iter().map(|r| r.method.clone()).collect()
+    }
+
+    /// Heritage (25/12/2026): una patch finita sotto `Engine` va vista e tolta.
+    #[test]
+    fn string_it_restore_finds_unreal_patches_in_the_crash_reporter() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = tmp.path().join("Heritage");
+        let data = tmp.path().join("appdata");
+        let wrong = game.join("Engine/Programs/CrashReportClient/Content/Paks");
+        write(&wrong.join("CrashReportClient.pak"), b"orig");
+        write(&wrong.join("HorrorGame_GameStringer_it_P.pak"), b"patch");
+        write(&game.join("HorrorGame/Content/Paks/HorrorGame-Windows.pak"), b"orig");
+
+        assert_eq!(methods(&probe(&game, Some(&data))), vec![M_UNREAL.to_string()]);
+        let report = restore_all(&game, Some(&data));
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert!(!wrong.join("HorrorGame_GameStringer_it_P.pak").exists());
+        assert!(wrong.join("CrashReportClient.pak").exists());
+        assert!(methods(&probe(&game, Some(&data))).is_empty());
     }
 
     #[test]

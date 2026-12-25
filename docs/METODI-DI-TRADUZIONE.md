@@ -4881,3 +4881,41 @@ Due errori trovati dal gioco vero, non dai test finti:
   processi (`is_game_running`).
 
 Per la diagnosi: `node scripts/bench-snapshot.js diff <cartella> <foto> --hash`.
+
+### Heritage: la patch finiva nella cartella `Paks` di CrashReportClient (25/12/2026)
+
+Il Tracciante non ha visto nessun codice con `unreal-locres`, pur avendo scritto
+senza errori. Il gioco ha due cartelle `Paks`:
+
+- `HorrorGame/Content/Paks`, quella vera;
+- `Engine/Programs/CrashReportClient/Content/Paks`, del segnalatore di crash.
+
+`find_paks_dir` prendeva la prima in ordine alfabetico, cioè `Engine`. Errore
+doppio: lì non ci sono `.utoc`, quindi il gioco non risultava IoStore e si
+scriveva il `_P.pak` da solo, senza la coppia. La corsa del 19/12 su Heritage
+(101 stringhe su 110 «scritte») è passata dallo stesso codice: quei testi con
+ogni probabilità non si sono mai visti in gioco.
+
+Ora `find_paks_dir` scarta ciò che sta sotto `Engine` e, se non resta altro, non
+restituisce niente. Per togliere le patch si guardano invece TUTTE le cartelle
+`Paks` (`installed_patch_files`): quelle già finite nel posto sbagliato si
+devono poter ripristinare.
+
+**Misura.** Stessa prova dopo la correzione, 25/12/2026: tripletta scritta in
+`HorrorGame/Content/Paks` e 3 codici letti nel menu (New Game, Options, Quit
+Game). Prima della correzione: zero.
+
+Per sapere quali giochi installati hanno la doppia cartella (Git Bash):
+
+```bash
+# da qualunque cartella: elenca le Paks di CrashReportClient in una libreria Steam
+find /d/SteamLibrary/steamapps/common -maxdepth 7 -type d -path '*CrashReportClient/Content/Paks'
+```
+
+### Visto nel gioco (25/12/2026)
+
+Con la tripletta in `HorrorGame/Content/Paks` e `it` aggiunto al locmeta, menu e opzioni di Heritage sono in italiano senza scegliere nulla nel gioco, il cui menu lingue non ha la bandiera italiana. Dedotto, non provato: la lingua viene presa da quella di Windows.
+Su 110 voci, 8 non si traducono (numeri, `%`, `W`, Lorem ipsum). Attenzione ai simboli soli: per `/` il modello ha risposto «Nessun testo da tradurre fornito.» e la risposta è finita nel gioco.
+Dal 25/12 `unreal-locres` tiene al loro posto i testi senza lettere o di una sola lettera latina, senza mandarli al modello (`hasText` in `lib/string-it/executors/unreal-locres.ts`).
+Schermate dal gioco (25/12): i giornali di Heritage sono immagini e restano in inglese. I sottotitoli non vanno a capo da soli: la riga «Three days after…» va a capo solo dove lo dice il testo, e in italiano la seconda riga (125 caratteri contro 95) esce dallo schermo.
+Rimedio: `unreal-locres` passa ogni traduzione per `rewrap` (`lib/string-it/rewrap.ts`): solo dove l'originale ha a capo, i paragrafi con righe più lunghe del 105% della riga più lunga dell'originale vengono ridistribuiti.
