@@ -45,7 +45,8 @@ import { appendEntry, linkAction, loadLatestRunResult, loadRunResult, recordingT
 import { StringItResultPanel } from '@/components/game-detail/string-it-result-panel';
 import { StringItTrace } from '@/components/game-detail/string-it-trace';
 import { applyTrace, loadTrace } from '@/lib/string-it/trace-order';
-import { snapshotGameFolder } from '@/lib/string-it/restore';
+import { findParkedCheckpoint, reuseParkedCheckpoint, snapshotGameFolder, type ParkedCheckpoint } from '@/lib/string-it/restore';
+import { ParkedCheckpointDialog } from '@/components/game-detail/parked-checkpoint-dialog';
 import { projectService } from '@/lib/services/translation-projects';
 import { gamePathKey } from '@/lib/game-path';
 import { hendrixExecutor, hendrixLanguageName } from '@/lib/string-it/executors/hendrix';
@@ -372,6 +373,8 @@ export default function GameDetailPage() {
   // superato una volta sola dal suo pulsante «Traduci comunque».
   const [langPresentGateOpen, setLangPresentGateOpen] = useState(false);
   const langPresentAckRef = useRef(false);
+  const [parkedCheckpoint, setParkedCheckpoint] = useState<ParkedCheckpoint | null>(null);
+  const parkedAckRef = useRef(false);
   const isLegalCopyAcked = () => {
     try {
       return localStorage.getItem('gamestringer_legal_copy_ack') === '1';
@@ -2087,8 +2090,23 @@ export default function GameDetailPage() {
         setLangPresentGateOpen(true);
         return;
       }
-      langPresentAckRef.current = false;
     }
+
+    // Righe di una corsa annullata col ripristino: si riusano o no prima di
+    // partire (AR-13). Se la ricerca fallisce si parte come sempre.
+    if (!parkedAckRef.current) {
+      const parked = await findParkedCheckpoint(game.installPath, (targetLang || language || 'it').toLowerCase())
+        .catch((e: unknown) => {
+          clientLogger.warn('[StringIt] ricerca checkpoint non riuscita:', String(e));
+          return null;
+        });
+      if (parked) {
+        setParkedCheckpoint(parked);
+        return;
+      }
+    }
+    langPresentAckRef.current = false;
+    parkedAckRef.current = false;
 
     // Nessun dialogo «Analisi Predittiva» qui: il workflow generico
     // (`execute_complete_workflow`) rifà comunque l'analisi come primo passo,
@@ -4937,6 +4955,31 @@ export default function GameDetailPage() {
             </div>
           </motion.div>
         </div>
+      )}
+
+      {parkedCheckpoint && (
+        <ParkedCheckpointDialog
+          parked={parkedCheckpoint}
+          onReuse={() => {
+            setParkedCheckpoint(null);
+            parkedAckRef.current = true;
+            reuseParkedCheckpoint(game.installPath ?? '', (targetLang || language || 'it').toLowerCase())
+              .then(() => handleStringIt())
+              .catch((e: unknown) => {
+                parkedAckRef.current = false;
+                toast.error(String(e));
+              });
+          }}
+          onFresh={() => {
+            setParkedCheckpoint(null);
+            parkedAckRef.current = true;
+            handleStringIt();
+          }}
+          onCancel={() => {
+            setParkedCheckpoint(null);
+            langPresentAckRef.current = false;
+          }}
+        />
       )}
 
       {/* Gate anti-pirateria: conferma possesso copia legale (una-tantum) */}

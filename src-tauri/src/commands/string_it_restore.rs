@@ -897,6 +897,93 @@ pub(crate) fn game_dir_checked(game_path: &str) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+// ── Checkpoint messi da parte dal ripristino (AR-13) ────────────────────────
+
+/// Traduzioni di una corsa precedente che si possono riusare.
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ParkedCheckpoint {
+    pub rows: usize,
+    /// Secondi dall'epoca del ripristino più recente.
+    pub saved_at: u64,
+}
+
+/// Per ogni checkpoint di questa lingua che nel gioco non c'è più, la copia più
+/// recente in `checkpoints/<gioco>/`: (copia, destinazione, marca, righe).
+/// Danganronpa resta fuori: il suo `translations.json` non dice la lingua.
+fn parked_files(game_dir: &Path, data_root: &Path, lang: &str) -> Vec<(PathBuf, PathBuf, u64, usize)> {
+    if lang.is_empty() || !lang.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Vec::new();
+    }
+    let gname = game_dir.file_name().and_then(|n| n.to_str()).unwrap_or("game");
+    let parked: Vec<PathBuf> = fs::read_dir(data_root.join("checkpoints").join(gname))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    ["gs_renpy_progress_", "gamestringer_godot_", "gamestringer_ckpt_"]
+        .iter()
+        .filter_map(|prefix| {
+            let name = format!("{}{}.json", prefix, lang);
+            let target = game_dir.join(&name);
+            if target.exists() {
+                return None;
+            }
+            let (stamp, from) = parked
+                .iter()
+                .filter_map(|p| {
+                    let (stamp, rest) = file_name(p).split_once('-').map(|(s, r)| (s.parse::<u64>().ok(), r.to_string()))?;
+                    (rest == name).then_some((stamp?, p.clone()))
+                })
+                .max_by_key(|(stamp, _)| *stamp)?;
+            let rows = serde_json::from_slice::<Vec<serde_json::Value>>(&fs::read(&from).ok()?)
+                .ok()?
+                .iter()
+                .filter(|r| r["translated"].as_str().is_some_and(|t| !t.is_empty()))
+                .count();
+            (rows > 0).then_some((from, target, stamp, rows))
+        })
+        .collect()
+}
+
+fn find_parked(game_dir: &Path, data_root: &Path, lang: &str) -> Option<ParkedCheckpoint> {
+    let files = parked_files(game_dir, data_root, lang);
+    Some(ParkedCheckpoint {
+        rows: files.iter().map(|f| f.3).sum(),
+        saved_at: files.iter().map(|f| f.2).max()?,
+    })
+}
+
+/// Rimette i checkpoint nel gioco, dove gli esecutori li leggono. La copia nei
+/// dati dell'app resta.
+fn reuse_parked(game_dir: &Path, data_root: &Path, lang: &str) -> Result<(), String> {
+    for (from, to, _, _) in parked_files(game_dir, data_root, lang) {
+        crate::commands::game_write::copy_verified(&from, &to)
+            .map_err(|e| format!("copia in {}: {}", to.display(), e))?;
+    }
+    Ok(())
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn find_parked_checkpoint(game_path: String, lang: String) -> Result<Option<ParkedCheckpoint>, String> {
+    let dir = game_dir_checked(&game_path)?;
+    tauri::async_runtime::spawn_blocking(move || gs_data_root().and_then(|root| find_parked(&dir, &root, &lang)))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn reuse_parked_checkpoint(game_path: String, lang: String) -> Result<(), String> {
+    let dir = game_dir_checked(&game_path)?;
+    tauri::async_runtime::spawn_blocking(move || match gs_data_root() {
+        Some(root) => reuse_parked(&dir, &root, &lang),
+        None => Err("Cartella dati dell'app non trovata".to_string()),
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Cosa si può annullare in questo gioco, senza modificare nulla.
 #[tauri::command(rename_all = "camelCase")]
 pub async fn string_it_restore_probe(game_path: String) -> Result<RestoreProbe, String> {
@@ -1075,6 +1162,27 @@ mod tests {
     fn set_age(p: &Path, secs_after_epoch: u64) {
         let f = fs::File::options().write(true).open(p).unwrap();
         f.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000 + secs_after_epoch)).unwrap();
+    }
+
+    #[test]
+    fn parked_checkpoint_comes_back_after_restore() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("ScarletHollow");
+        let data = tmp.path().join("appdata");
+        let rows = br#"[{"original":"a","translated":"b"},{"original":"c","translated":""}]"#;
+        write(&root.join("gs_renpy_progress_it.json"), rows);
+        // Senza altri file il ripristino toglierebbe la cartella rimasta vuota.
+        write(&root.join("game/script.rpa"), b"x");
+        assert_eq!(find_parked(&root, &data, "it"), None, "il checkpoint è ancora nel gioco");
+
+        assert!(restore_all(&root, Some(&data)).errors.is_empty());
+        assert_eq!(find_parked(&root, &data, "it").map(|p| p.rows), Some(1));
+        assert_eq!(find_parked(&root, &data, "fr"), None);
+        assert_eq!(find_parked(&root, &data, "../it"), None);
+
+        reuse_parked(&root, &data, "it").unwrap();
+        assert_eq!(fs::read(root.join("gs_renpy_progress_it.json")).unwrap(), rows);
+        assert_eq!(find_parked(&root, &data, "it"), None);
     }
 
     fn methods(p: &RestoreProbe) -> Vec<String> {

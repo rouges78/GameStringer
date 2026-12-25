@@ -37,6 +37,21 @@ export interface StringItRestoreReport {
   errors: RestoreMethodError[];
 }
 
+/** Traduzioni di una corsa precedente, messe da parte dal ripristino. */
+export interface ParkedCheckpoint {
+  rows: number;
+  /** Secondi dall'epoca. */
+  savedAt: number;
+}
+
+export function findParkedCheckpoint(gamePath: string, lang: string): Promise<ParkedCheckpoint | null> {
+  return invoke<ParkedCheckpoint | null>('find_parked_checkpoint', { gamePath, lang });
+}
+
+export function reuseParkedCheckpoint(gamePath: string, lang: string): Promise<void> {
+  return invoke<void>('reuse_parked_checkpoint', { gamePath, lang });
+}
+
 export function probeStringItRestore(gamePath: string): Promise<StringItRestoreProbe> {
   return invoke<StringItRestoreProbe>('string_it_restore_probe', { gamePath });
 }

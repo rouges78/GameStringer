@@ -680,6 +680,8 @@ fn main() {
             commands::unity_texts::unity_script_texts,
             commands::string_it_restore::string_it_restore,
             commands::string_it_restore::string_it_restore_probe,
+            commands::string_it_restore::find_parked_checkpoint,
+            commands::string_it_restore::reuse_parked_checkpoint,
             commands::string_it_restore::string_it_steam_state,
             commands::string_it_restore::string_it_steam_validation,
             commands::run_presence::run_presence,
