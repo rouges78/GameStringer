@@ -8,6 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { clientLogger } from '@/lib/client-logger';
 import { parseStoreLanguages, resolveLanguagePresence, type LanguagePresence } from '@/components/game-detail/target-language';
 import { LanguageSourceLeds } from '@/components/game-detail/language-source-leds';
+import { probeStringItRestore } from '@/lib/string-it/restore';
 
 interface FeaturedGameWidgetProps {
   collapsed?: boolean;
@@ -84,6 +85,8 @@ export function FeaturedGameWidget({ collapsed = false }: FeaturedGameWidgetProp
         }
 
         const targetLang = language || 'it';
+        // Copertine già trovate dalla Libreria: l'URL standard di Steam a volte dà 404
+        const covers = await invoke<Record<string, string>>('get_all_cover_cache').catch(() => null);
         const filtered: UserGame[] = [];
         
         // Ordina per: 1) giocati di recente, 2) più ore di gioco, 3) random
@@ -110,7 +113,15 @@ export function FeaturedGameWidget({ collapsed = false }: FeaturedGameWidgetProp
           const gameName = (g.title || g.name) as string;
           if (!gameAppId || gameAppId <= 0) continue;
           
+          const installPath = (g.install_path ?? g.installPath) as string | undefined;
+
           try {
+            // Un gioco con una patch di GameStringer non è più «da tradurre»:
+            // né lo store né i file originali lo sanno.
+            if (installPath) {
+              const patch = await probeStringItRestore(installPath).catch(() => null);
+              if (patch && patch.restorable.length > 0) continue;
+            }
             const details = await invoke<Record<string, unknown>>('fetch_steam_game_details', { appId: gameAppId });
             // Senza lingue dallo store non sappiamo niente: il gioco non si propone.
             const store = parseStoreLanguages(details?.supported_languages);
@@ -120,7 +131,6 @@ export function FeaturedGameWidget({ collapsed = false }: FeaturedGameWidgetProp
             // Lo store dice che manca: i file del gioco installato possono dire
             // il contrario (Lost Host Demo, 14 lingue nei file). Stessa regola
             // della scheda del gioco (UI-04).
-            const installPath = (g.install_path ?? g.installPath) as string | undefined;
             if (installPath) {
               const files = await invoke<string[]>('detect_languages_from_files', { gamePath: installPath }).catch(() => null);
               presence = resolveLanguagePresence(targetLang, { store, files: files && files.length > 0 ? files : null });
@@ -129,7 +139,7 @@ export function FeaturedGameWidget({ collapsed = false }: FeaturedGameWidgetProp
             filtered.push({
               appid: gameAppId,
               name: (details.name as string) || gameName,
-              cover: `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${gameAppId}/header.jpg`,
+              cover: covers?.[String(gameAppId)] || `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${gameAppId}/header.jpg`,
               presence,
             });
             if (filtered.length >= 10) break;
