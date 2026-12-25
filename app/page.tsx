@@ -24,6 +24,7 @@ import { safeInvoke as invoke } from '@/lib/tauri-wrapper';
 import { activityHistory, Activity, activityColors, activityIcons, ActivityType } from '@/lib/activity-history';
 import { useTranslation, translations } from '@/lib/i18n';
 import { storageManager } from '@/lib/storage-manager';
+import { isSoftware } from '@/lib/library-filters';
 import { get } from 'idb-keyval';
 import { clientLogger } from '@/lib/client-logger';
 import { ollamaArgs } from '@/lib/ai/ollama-endpoint';
@@ -161,7 +162,12 @@ export default function Dashboard() {
       }
     })();
     const interval = setInterval(fetchDashboardData, 120000);
-    return () => clearInterval(interval);
+    // Al primo avvio la cache si riempie quando finisce la scansione di MainLayout
+    window.addEventListener('gs-library-updated', fetchDashboardData);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('gs-library-updated', fetchDashboardData);
+    };
   }, []);
 
   const fetchDashboardData = async () => {
@@ -188,14 +194,12 @@ export default function Dashboard() {
       
       let games: unknown[] = [];
       
-      // Prima prova dalla cache sessione della libreria (già popolata, multi-store)
+      // Prima la cache della Libreria in IndexedDB (multi-store, con is_installed).
+      // get_games sotto è solo un ripiego: segna i giochi posseduti come non installati.
       try {
-        const cached = sessionStorage.getItem('gs_library_games');
-        if (cached) {
-          const cachedGames = JSON.parse(cached);
-          if (Array.isArray(cachedGames) && cachedGames.length > 0) {
-            games = cachedGames;
-          }
+        const cachedGames = await get('gs_library_games');
+        if (Array.isArray(cachedGames) && cachedGames.length > 0) {
+          games = cachedGames;
         }
       } catch {}
 
@@ -214,7 +218,19 @@ export default function Dashboard() {
         }
       }
       
-      setInstalledGames((games as HomeGame[]).filter(g => g && (g as { is_installed?: boolean }).is_installed));
+      // Come la Libreria: fuori i programmi (la scansione di avvio usa install_path)
+      games = (games as (HomeGame & { install_path?: string | null })[])
+        .filter(g => g && !isSoftware(g.title, g.install_dir || g.install_path));
+
+      // Copertine già trovate dalla Libreria: l'URL standard di Steam a volte dà 404
+      let covers: Record<string, string> = {};
+      try {
+        covers = (await invoke<Record<string, string>>('get_all_cover_cache')) || {};
+      } catch {}
+
+      setInstalledGames((games as HomeGame[])
+        .filter(g => g.is_installed)
+        .map(g => ({ ...g, header_image: covers[String(g.app_id)] || covers[g.id || ''] || g.header_image })));
       setGamesLoading(false);
 
       // --- Dati reali: Activity History ---
