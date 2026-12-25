@@ -238,3 +238,24 @@ export function applySteamTitles<T extends { id: string; app_id: string; platfor
   return { games: updated > 0 ? next : games, updated };
 }
 
+/** Programmi che gli store elencano insieme ai giochi */
+const SOFTWARE_BLACKLIST = [
+  'twinmotion', 'steamvr', 'unreal editor', 'unity',
+  'blender', 'godot', 'sdk', 'dedicated server', 'tool',
+  'ea desktop', 'ea app', 'origin', 'launcher', 'social club',
+  'rockstar games launcher', 'ubisoft connect', 'uplay',
+  'epic games launcher', 'gog galaxy', 'battle.net',
+  'unity hub', 'unity editor',
+];
+
+/**
+ * True se la voce è un programma e non un gioco. Steam a volte scrive nel manifest
+ * "appid_250820" al posto del nome (SteamVR): in quel caso vale il nome della cartella.
+ */
+export function isSoftware(title: string | null | undefined, installPath?: string | null): boolean {
+  const name = /^appid_\d+$/.test(title || '')
+    ? (installPath || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop()
+    : title;
+  const lower = (name || '').toLowerCase();
+  return SOFTWARE_BLACKLIST.some(sw => lower.includes(sw));
+}

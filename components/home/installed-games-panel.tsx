@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { Gamepad2, Sparkles, ArrowRight } from 'lucide-react';
 
@@ -12,6 +13,17 @@ export interface HomeGame extends GameDetailUrlInput {
 }
 
 const MAX_SHOWN = 12;
+
+function GameCover({ src }: { src?: string | null }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (!src || src === failedSrc) {
+    return <span className="flex h-full items-center justify-center"><Gamepad2 className="h-6 w-6 text-noir-600" aria-hidden="true" /></span>;
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" onError={() => setFailedSrc(src)} />
+  );
+}
 
 /**
  * La home parte dai giochi installati, ognuno con il suo String it: è la
@@ -54,12 +66,7 @@ export function InstalledGamesPanel({ games, loading }: { games: HomeGame[]; loa
               return (
                 <li key={`${game.platform}-${game.id || game.app_id}`} className="flex flex-col rounded-md border border-noir-800 bg-noir-900/60 overflow-hidden">
                   <Link href={url} className="block aspect-[16/9] bg-noir-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rouge-300">
-                    {game.header_image ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={game.header_image} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
-                    ) : (
-                      <span className="flex h-full items-center justify-center"><Gamepad2 className="h-6 w-6 text-noir-600" aria-hidden="true" /></span>
-                    )}
+                    <GameCover src={game.header_image} />
                   </Link>
                   <div className="flex items-center gap-2 p-2">
                     <div className="min-w-0 flex-1">

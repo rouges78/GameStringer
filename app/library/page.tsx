@@ -15,7 +15,7 @@ import { ForceRefreshButton } from '@/components/ui/force-refresh-button';
 import { ensureArray, validateArray } from '@/lib/array-utils';
 import { toast } from 'sonner';
 import { VirtuosoGrid, Virtuoso } from 'react-virtuoso';
-import { loadLibraryFilters, saveLibraryFilters, fuzzyMatch, useDebouncedValue, matchesEngineFilter, buildEngineChips, mergeGameLists, applySteamTitles } from '@/lib/library-filters';
+import { loadLibraryFilters, saveLibraryFilters, fuzzyMatch, useDebouncedValue, matchesEngineFilter, buildEngineChips, mergeGameLists, applySteamTitles, isSoftware } from '@/lib/library-filters';
 import { getManualGames, addManualGame, type ManualGame } from '@/lib/manual-games';
 import { enrichGameTitle } from '@/lib/game-names-db';
 import { Gamepad2, ImageIcon, Search, LayoutGrid, List, SlidersHorizontal, ArrowUpDown, ChevronDown, ChevronUp, RefreshCw, Download, Languages, Sparkles, FolderOpen, Monitor, Wrench, Brain, MoreHorizontal } from 'lucide-react';
@@ -629,20 +629,6 @@ function LibraryListView() {
       const t0 = performance.now();
       clientLogger.debug('🚀 FAST LIBRARY LOADING (parallel)...');
 
-      // Blacklist software (condivisa)
-      const softwareBlacklist = [
-        'twinmotion', 'steamvr', 'unreal editor', 'unity',
-        'blender', 'godot', 'sdk', 'dedicated server', 'tool',
-        'ea desktop', 'ea app', 'origin', 'launcher', 'social club',
-        'rockstar games launcher', 'ubisoft connect', 'uplay',
-        'epic games launcher', 'gog galaxy', 'battle.net',
-        'unity hub', 'unity editor'
-      ];
-      const isSoftware = (name: string) => {
-        const lower = (name || '').toLowerCase();
-        return softwareBlacklist.some(sw => lower.includes(sw));
-      };
-
       // ═══════════════════════════════════════════════════════════
       // FASE 1: Lancia TUTTE le chiamate in parallelo
       // ═══════════════════════════════════════════════════════════
@@ -741,7 +727,7 @@ function LibraryListView() {
 
       // Aggiungi giochi locali Steam (installati/shared)
       for (const [appId, localData] of localScanData) {
-        if (isSoftware(localData.title)) continue;
+        if (isSoftware(localData.title, localData.install_path)) continue;
         finalGamesMap.set(appId, {
           id: localData.is_shared ? `steam_shared_${appId}` : `steam_${appId}`,
           app_id: appId,
@@ -1053,7 +1039,7 @@ function LibraryListView() {
     // Stale-While-Revalidate: mostra cache SUBITO, aggiorna in background
     const checkCacheAndFetch = async () => {
       try {
-        const cachedGames = await get<Game[]>('gs_library_games');
+        const cachedGames = (await get<Game[]>('gs_library_games'))?.filter(g => !isSoftware(g.title, g.install_dir));
         const lastScan = await get<string>('lastSteamScan');
         const cacheAge = lastScan ? Date.now() - new Date(lastScan).getTime() : Infinity;
         clientLogger.debug(`[Cache] games=${cachedGames?.length ?? 0}, lastScan=${lastScan}, age=${Math.round(cacheAge/1000)}s`);

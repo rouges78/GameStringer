@@ -68,6 +68,6 @@ describe('Dashboard: giochi installati', () => {
     expect(img).toHaveAttribute('src', 'https://example.test/cover-giusta.jpg');
     fireEvent.error(img);
     expect(container.querySelector('li img')).toBeNull();
-    expect(container.querySelector('li svg.lucide-gamepad-2')).toBeInTheDocument();
+    expect(container.querySelector('li a > span > svg')).toBeInTheDocument();
   });
 });

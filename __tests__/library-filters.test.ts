@@ -7,6 +7,7 @@ import {
   mergeGameLists,
   isPlaceholderTitle,
   applySteamTitles,
+  isSoftware,
 } from '@/lib/library-filters';
 
 type G = { id: string; app_id: string; platform: string; title: string; is_installed?: boolean };
@@ -181,5 +182,22 @@ describe('applySteamTitles', () => {
     const games: G[] = [steam('100', 'Game 100')];
     expect(applySteamTitles(games, [])).toEqual({ games, updated: 0 });
     expect(applySteamTitles(games, null).games).toBe(games);
+  });
+});
+
+describe('isSoftware', () => {
+  it('riconosce i programmi dal titolo', () => {
+    expect(isSoftware('SteamVR')).toBe(true);
+    expect(isSoftware('Hollow Knight', 'C:/common/Hollow Knight')).toBe(false);
+  });
+
+  it('con il segnaposto di Steam "appid_N" guarda la cartella', () => {
+    expect(isSoftware('appid_250820', 'C:\\Steam\\steamapps\\common\\SteamVR')).toBe(true);
+    expect(isSoftware('appid_1', 'C:\\Steam\\steamapps\\common\\Hollow Knight')).toBe(false);
+    expect(isSoftware('appid_1')).toBe(false);
+  });
+
+  it('con un titolo vero ignora la cartella', () => {
+    expect(isSoftware('Hollow Knight', 'D:/tools/Unity')).toBe(false);
   });
 });
