@@ -6423,6 +6423,7 @@
     "skippedNoText": "已跳过：该方法找不到游戏文本",
     "skippedNoKsScripts": "已跳过：没有 .ks 脚本，不是 TyranoScript 游戏",
     "skippedNoMessagesCsv": "已跳过：缺少 game_messages.csv",
+    "skippedNotSeen": "已在游戏中测试：看不到该方法写入的文本",
     "skippedNoVisFile": "已跳过：缺少游戏的 .vis 文件",
     "nothingNext": "{method}：没有可写入的内容，转到下一个方法"
   },
@@ -6477,6 +6478,7 @@
     "confirm": "GameStringer 会用代码替换文本，启动游戏并读取屏幕。请打开菜单，然后关闭游戏：原始文件会自动还原。期间请勿关闭 GameStringer；如果已关闭，请在此页面还原原始文件。是否继续？",
     "seen": "在游戏中看到 {n} 条文本：{method} 方法写入的文本正确。",
     "notSeen": "未看到任何代码：{method} 方法写入的可能不是游戏显示的文本。如果游戏有语言菜单，请选择翻译后的语言再试。",
+    "ignore": "忽略测试结果，将该方法放回计划",
     "notClean": "游戏中已有 GameStringer 的内容：请先还原原始文件。未做任何更改。",
     "gameOpen": "已有游戏打开：请关闭后重试。未做任何更改。",
     "noWindow": "游戏窗口在 3 分钟内未出现。",

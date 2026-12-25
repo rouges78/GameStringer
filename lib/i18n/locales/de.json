@@ -6423,6 +6423,7 @@
     "skippedNoText": "Übersprungen: Die Methode fände keinen Spieltext",
     "skippedNoKsScripts": "Übersprungen: keine .ks-Skripte, kein TyranoScript-Spiel",
     "skippedNoMessagesCsv": "Übersprungen: game_messages.csv fehlt",
+    "skippedNotSeen": "Im Spiel getestet: Seine Texte erscheinen nicht",
     "skippedNoVisFile": "Übersprungen: die .vis-Datei des Spiels fehlt",
     "nothingNext": "{method}: nichts zu schreiben, weiter mit der nächsten Methode"
   },
@@ -6477,6 +6478,7 @@
     "confirm": "GameStringer schreibt Codes anstelle der Texte, startet das Spiel und liest den Bildschirm. Öffne die Menüs und schließe dann das Spiel: Die Originaldateien werden automatisch zurückgesetzt. Schließe GameStringer währenddessen nicht; falls doch, stelle die Originaldateien auf dieser Seite wieder her. Fortfahren?",
     "seen": "{n} Texte im Spiel gesehen: Die Methode {method} schreibt die richtigen Texte.",
     "notSeen": "Keine Codes gesehen: Die Methode {method} schreibt vielleicht nicht die angezeigten Texte. Hat das Spiel ein Sprachmenü, versuche es mit der übersetzten Sprache erneut.",
+    "ignore": "Testergebnis ignorieren und die Methode wieder in den Plan aufnehmen",
     "notClean": "Das Spiel enthält bereits etwas von GameStringer: Stelle zuerst die Originaldateien wieder her. Nichts wurde verändert.",
     "gameOpen": "Ein Spiel ist bereits geöffnet: Schließe es und versuche es erneut. Nichts wurde verändert.",
     "noWindow": "Das Spielfenster ist nicht innerhalb von 3 Minuten erschienen.",

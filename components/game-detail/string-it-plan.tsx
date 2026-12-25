@@ -4,6 +4,7 @@ import { ShieldAlert } from 'lucide-react';
 
 import { useTranslation } from '@/lib/i18n';
 import type { TranslationPlan } from '@/lib/string-it/plan';
+import { NOT_SEEN } from '@/lib/string-it/trace-order';
 
 const SOURCE_KEY = {
   files: 'stringItPlan.sourceFiles',
@@ -11,7 +12,7 @@ const SOURCE_KEY = {
   none: 'stringItPlan.sourceNone',
 } as const;
 
-/** Perché la sonda del piano ha escluso un metodo (`skip_reason` dal Rust). */
+/** Perché la sonda del piano ha escluso un metodo (`skip_reason` dal Rust), o la prova nel gioco. */
 const SKIP_KEY: Record<string, string> = {
   'no-game-locres': 'stringItPlan.skippedNoGameLocres',
   'no-rpy-sources': 'stringItPlan.skippedNoRpySources',
@@ -19,6 +20,7 @@ const SKIP_KEY: Record<string, string> = {
   'no-ks-scripts': 'stringItPlan.skippedNoKsScripts',
   'no-messages-csv': 'stringItPlan.skippedNoMessagesCsv',
   'no-vis-file': 'stringItPlan.skippedNoVisFile',
+  [NOT_SEEN]: 'stringItPlan.skippedNotSeen',
 };
 
 /** Chiave i18n del motivo per cui la sonda ha escluso un metodo. */

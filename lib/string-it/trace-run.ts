@@ -10,7 +10,7 @@ import type { MethodExecutor } from '@/lib/string-it/executors/types';
 import { outcomeReason } from '@/lib/string-it/executors/types';
 import { unityStaticExecutor, unrealLanguageTableExecutor } from '@/lib/string-it/executors/static-tables';
 import { unrealLocresExecutor } from '@/lib/string-it/executors/unreal-locres';
-import { runnableMethods } from '@/lib/string-it/plan';
+import { NOT_SEEN } from '@/lib/string-it/trace-order';
 import { compareGameFolder, probeStringItRestore, restoreStringIt, snapshotGameFolder, type FolderDiff } from '@/lib/string-it/restore';
 import { createTracer, type TraceHit } from '@/lib/string-it/tracer';
 
@@ -20,10 +20,15 @@ const EXECUTORS: Partial<Record<MethodId, MethodExecutor<unknown>>> = {
   'unreal-locres': unrealLocresExecutor as MethodExecutor<unknown>,
 };
 
-/** I metodi che si possono tracciare, nell'ordine del piano. Mai con un anti-cheat. */
+/**
+ * I metodi che si possono tracciare, nell'ordine del piano: quelli già provati e
+ * non visti sono in fondo, ma si possono riprovare. Mai con un anti-cheat.
+ */
 export function traceableMethods(plan: TranslationPlan | null | undefined): MethodId[] {
   if (!plan || plan.anti_cheat) return [];
-  return runnableMethods(plan).map(m => m.id).filter(id => EXECUTORS[id]);
+  return plan.methods
+    .filter(m => !m.blocked_by && (!m.skip_reason || m.skip_reason === NOT_SEEN) && EXECUTORS[m.id])
+    .map(m => m.id);
 }
 
 export interface GameWindow { hwnd: number; title: string; class_name: string; exe?: string | null }
@@ -58,6 +63,8 @@ export interface TraceResult {
   status: 'read' | 'nothing' | 'no-window' | 'not-clean' | 'game-open' | 'error';
   method?: MethodId;
   hits: TraceHit[];
+  /** Schermate in cui l'OCR ha letto qualcosa: con zero, «nessun codice» non dice niente. */
+  screens?: number;
   reason?: string;
   /** Presente se si è scritto: errore del ripristino, o confronto con la foto. */
   restore?: { error?: string; diff: FolderDiff | null };
@@ -127,19 +134,22 @@ export async function runTrace(opts: {
       // nessun programma del gioco due volte di fila; ridotto a icona la finestra
       // sparisce dall'elenco, ma il gioco è aperto e tiene i file.
       onPhase('reading', 0);
+      let screens = 0;
       for (let gone = 0; gone < 2;) {
         if (await deps.running(gamePath)) {
           gone = 0;
           const now = (await deps.windows()).find(isGameWindow);
           // Una cattura mancata (schermo nero, finestra assente) non ferma il giro.
-          const fresh = tracer.read(now ? await deps.readWindow(now.hwnd).catch(() => []) : []);
+          const lines = now ? await deps.readWindow(now.hwnd).catch(() => []) : [];
+          if (lines.some(l => l.trim())) screens++;
+          const fresh = tracer.read(lines);
           if (fresh.length > 0) { hits.push(...fresh); onPhase('reading', hits.length); }
         } else {
           gone++;
         }
         await deps.sleep(POLL_MS);
       }
-      result = { status: 'read', method: id, hits };
+      result = { status: 'read', method: id, hits, screens };
       break;
     }
   } catch (e: unknown) {

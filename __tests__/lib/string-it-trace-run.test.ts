@@ -51,7 +51,7 @@ beforeEach(() => { Object.assign(game, { written: [], calls: [], dirty: false, s
 describe('runTrace', () => {
   it('scrive, legge anche se la finestra si ricrea, e rimette gli originali dopo la chiusura', async () => {
     const r = await run(deps([false, false, true, true, false, true]));
-    expect(r).toMatchObject({ status: 'read', method: 'unreal-language-table', hits: [{ text: 'Quit' }], restore: { diff: { changed: 0 } } });
+    expect(r).toMatchObject({ status: 'read', method: 'unreal-language-table', screens: 2, hits: [{ text: 'Quit' }], restore: { diff: { changed: 0 } } });
     expect(game.written).toEqual([]);
     expect(game.calls.indexOf('snapshot_game_folder')).toBeLessThan(game.calls.indexOf('unreal_language_table_apply'));
     expect(game.calls.indexOf('launch')).toBeLessThan(game.calls.indexOf('string_it_restore'));
@@ -91,7 +91,7 @@ describe('runTrace', () => {
   });
   it('una cattura fallita non ferma il giro', async () => {
     const r = await run(deps([false, true, true], { readWindow: async () => { throw new Error('nera'); } }));
-    expect(r).toMatchObject({ status: 'read', hits: [] });
+    expect(r).toMatchObject({ status: 'read', hits: [], screens: 0 });
   });
 });
 

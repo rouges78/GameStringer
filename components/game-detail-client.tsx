@@ -44,6 +44,7 @@ import type { SamplePair } from '@/lib/string-it/sample';
 import { appendEntry, linkAction, loadLatestRunResult, loadRunResult, recordingToast, saveRunResult, summarizePlan, type RunCounts, type RunLogEntry, type RunResult } from '@/lib/string-it/run-log';
 import { StringItResultPanel } from '@/components/game-detail/string-it-result-panel';
 import { StringItTrace } from '@/components/game-detail/string-it-trace';
+import { applyTrace, loadTrace } from '@/lib/string-it/trace-order';
 import { snapshotGameFolder } from '@/lib/string-it/restore';
 import { projectService } from '@/lib/services/translation-projects';
 import { gamePathKey } from '@/lib/game-path';
@@ -272,7 +273,11 @@ export default function GameDetailPage() {
   const translationPlanRef = useRef<TranslationPlan | null>(null);
   // Quando è partito l'ultimo String it: i fallimenti AI precedenti non lo riguardano.
   const autoTranslateStartedAtRef = useRef(0);
-  const storePlan = (plan: TranslationPlan | null) => {
+  // Il piano come lo dà Rust: a ogni prova nel gioco si riordina da qui (SG-01).
+  const rawPlanRef = useRef<{ raw: TranslationPlan | null; key: string }>({ raw: null, key: '' });
+  const storePlan = (raw: TranslationPlan | null, key = gameId) => {
+    rawPlanRef.current = { raw, key };
+    const plan = raw && key ? applyTrace(raw, loadTrace(key)) : raw;
     translationPlanRef.current = plan;
     setTranslationPlan(plan);
   };
@@ -4802,6 +4807,7 @@ export default function GameDetailPage() {
             busy={stringItRun.busy}
             onActive={active => { autoTranslateRunningRef.current = active; setTracing(active); }}
             onEntry={addRunEntry}
+            onVerdict={() => storePlan(rawPlanRef.current.raw, rawPlanRef.current.key)}
           />
         </div>
         <div className="flex flex-wrap gap-2">

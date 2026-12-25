@@ -5,13 +5,15 @@ import { Loader2, ScanText } from 'lucide-react';
 import { useTranslation } from '@/lib/i18n';
 import type { RunLogEntry } from '@/lib/string-it/run-log';
 import type { TranslationPlan } from '@/lib/string-it/plan';
+import { clearTrace, NOT_SEEN, saveTrace, traceVerdict } from '@/lib/string-it/trace-order';
 import { runTrace, traceableMethods, type TracePhase } from '@/lib/string-it/trace-run';
 
 /**
  * Tracciante (SG-01): prima di tradurre, si guarda se il metodo del piano
- * scrive proprio il testo che il gioco mostra. L'esito va nel pannello della corsa.
+ * scrive proprio il testo che il gioco mostra. L'esito va nel pannello della
+ * corsa e riordina il piano (`onVerdict`).
  */
-export function StringItTrace({ plan, gamePath, gameKey, appId, targetLang, busy, onActive, onEntry }: {
+export function StringItTrace({ plan, gamePath, gameKey, appId, targetLang, busy, onActive, onEntry, onVerdict }: {
   plan: TranslationPlan | null;
   gamePath?: string;
   gameKey?: string;
@@ -21,6 +23,8 @@ export function StringItTrace({ plan, gamePath, gameKey, appId, targetLang, busy
   busy: boolean;
   onActive: (active: boolean) => void;
   onEntry: (entry: RunLogEntry) => void;
+  /** Gli esiti salvati per questo gioco sono cambiati: il piano va riordinato. */
+  onVerdict: () => void;
 }) {
   const { t } = useTranslation();
   const [phase, setPhase] = useState<{ id: TracePhase; seen: number } | null>(null);
@@ -40,6 +44,8 @@ export function StringItTrace({ plan, gamePath, gameKey, appId, targetLang, busy
         onPhase: (id, seen) => setPhase({ id, seen }),
       });
       const method = r.method ?? '';
+      const verdict = traceVerdict(r);
+      if (r.method && verdict) { saveTrace(gameKey, r.method, verdict); onVerdict(); }
       if (r.status === 'read' && r.hits.length > 0) {
         note('success', t('stringItTrace.seen').replace('{n}', String(r.hits.length)).replace('{method}', method),
           r.hits.slice(0, 8).map(h => h.text.slice(0, 40)).join(' · '));
@@ -80,6 +86,16 @@ export function StringItTrace({ plan, gamePath, gameKey, appId, targetLang, busy
       <p className="mt-1 text-noir-400">
         {phase ? t(`stringItTrace.phase.${phase.id}`).replace('{n}', String(phase.seen)) : t('stringItTrace.hint')}
       </p>
+      {!phase && plan?.methods.some(m => m.skip_reason === NOT_SEEN) && (
+        <button
+          type="button"
+          onClick={() => { clearTrace(gameKey); onVerdict(); }}
+          disabled={busy}
+          className="mt-1 underline text-noir-400 hover:text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rouge-300 rounded"
+        >
+          {t('stringItTrace.ignore')}
+        </button>
+      )}
     </div>
   );
 }

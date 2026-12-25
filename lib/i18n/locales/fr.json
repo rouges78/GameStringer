@@ -6423,6 +6423,7 @@
     "skippedNoText": "Ignoré : la méthode ne trouverait aucun texte du jeu",
     "skippedNoKsScripts": "Ignoré : aucun script .ks, ce n'est pas un jeu TyranoScript",
     "skippedNoMessagesCsv": "Ignoré : game_messages.csv est absent",
+    "skippedNotSeen": "Testé dans le jeu : ses textes n'apparaissent pas",
     "skippedNoVisFile": "Ignoré : le fichier .vis du jeu est absent",
     "nothingNext": "{method} : rien à écrire, passage à la méthode suivante"
   },
@@ -6477,6 +6478,7 @@
     "confirm": "GameStringer écrit des codes à la place des textes, lance le jeu et lit l'écran. Ouvrez les menus, puis fermez le jeu : les fichiers d'origine sont remis automatiquement. Ne fermez pas GameStringer entre-temps ; si cela arrive, restaurez les fichiers d'origine depuis cette page. Continuer ?",
     "seen": "{n} textes vus dans le jeu : la méthode {method} écrit les bons textes.",
     "notSeen": "Aucun code vu : la méthode {method} n'écrit peut-être pas les textes affichés. Si le jeu a un menu Langue, réessayez avec la langue traduite.",
+    "ignore": "Ignorer le résultat du test et remettre la méthode dans le plan",
     "notClean": "Le jeu contient déjà des fichiers de GameStringer : restaurez d'abord les fichiers d'origine. Rien n'a été touché.",
     "gameOpen": "Un jeu est déjà ouvert : fermez-le et réessayez. Rien n'a été touché.",
     "noWindow": "La fenêtre du jeu n'est pas apparue en 3 minutes.",

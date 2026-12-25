@@ -6423,6 +6423,7 @@
     "skippedNoText": "Skipped: the method would find no game text",
     "skippedNoKsScripts": "Skipped: no .ks scripts, not a TyranoScript game",
     "skippedNoMessagesCsv": "Skipped: game_messages.csv is missing",
+    "skippedNotSeen": "Tested in the game: its text does not show up",
     "skippedNoVisFile": "Skipped: the game's .vis file is missing",
     "nothingNext": "{method}: nothing to write, moving on to the next method"
   },
@@ -6477,6 +6478,7 @@
     "confirm": "GameStringer writes codes in place of the text, starts the game and reads the screen. Open the menus, then close the game: the original files are put back automatically. Do not close GameStringer meanwhile; if that happens, use “Restore original files”. Continue?",
     "seen": "{n} texts seen in the game: the {method} method writes the right text.",
     "notSeen": "No codes seen: the {method} method may not write the text the game shows. If the game has a Language menu, try again with the translated language selected.",
+    "ignore": "Ignore the test result and put the method back in the plan",
     "notClean": "The game already contains something from GameStringer: restore the original files first. Nothing was touched.",
     "gameOpen": "A game is already open: close it and try again. Nothing was touched.",
     "noWindow": "The game window did not appear within 3 minutes.",
