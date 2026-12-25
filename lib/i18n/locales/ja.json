@@ -752,6 +752,8 @@
     "legalGateCancel": "キャンセル",
     "legalGateConfirm": "所有していることを確認",
     "langPresentGateTitle": "{lang}はすでにあります",
+    "runStopped": "実行を停止しました。翻訳済みの分は保持されます。",
+    "runEstimate": "約{lines}行・この環境の実測 {rate}行/分 → 約{min}分",
     "parkedTitle": "以前の実行の翻訳",
     "parkedBody": "翻訳済みの行が{rows}行見つかりました（{date}に退避）。再利用すれば翻訳し直す必要はありません。",
     "parkedReuse": "再利用",

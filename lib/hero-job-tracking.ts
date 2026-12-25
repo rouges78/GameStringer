@@ -13,6 +13,7 @@
  * solo gli "effetti" trasversali tramite onProgress/done/fail.
  */
 
+import { saveRate } from '@/lib/string-it/estimate';
 import { projectService } from '@/lib/services/translation-projects';
 import type { ProgressState } from '@/lib/types/progress';
 import { tStatic } from '@/lib/i18n/t-static';
@@ -49,6 +50,11 @@ export interface HeroTrackMeta {
    */
   canCancel?: boolean;
   onCancel?: () => void;
+  /**
+   * Solo il riquadro con «Annulla» (UI-10), per i rami che non contano righe
+   * e raccontano da sé la run: niente progetto, niente report di compatibilità.
+   */
+  cancelOnly?: boolean;
 }
 
 export interface HeroTracker {
@@ -104,6 +110,27 @@ export function startHeroTracking(progress: ProgressState, meta: HeroTrackMeta):
   RUNNING.add(key);
 
   const opId = `${meta.engineId}-${gamePathKey(meta.gamePath)}`;
+  if (meta.cancelOnly) {
+    const close = async (stopped: boolean) => {
+      progress.completeOperation(opId, { stopped });
+      RUNNING.delete(key);
+    };
+    progress.startOperation(opId, {
+      title: meta.opTitle || meta.engineLabel,
+      description: meta.opDesc,
+      isBackground: true,
+      canMinimize: true,
+      canCancel: true,
+      ...(meta.onCancel ? { onCancel: meta.onCancel } : {}),
+    });
+    return {
+      onProgress: () => {},
+      done: () => close(false),
+      stopped: () => close(true),
+      fail: () => close(false),
+      setStage: () => {},
+    };
+  }
   progress.startOperation(opId, {
     title: meta.opTitle || `Translation — ${meta.gameName || meta.engineLabel}`,
     description: meta.opDesc || `${meta.engineLabel} · background`,
@@ -214,8 +241,17 @@ export function startHeroTracking(progress: ProgressState, meta: HeroTrackMeta):
     }).catch(() => {});
   };
 
+  // Velocità di questa corsa per la stima della prossima (UI-07).
+  let first: { done: number; at: number } | null = null;
+  let last: { done: number; at: number } | null = null;
+  const keepRate = () => {
+    if (first && last) saveRate(meta.engineId, last.done - first.done, last.at - first.at);
+  };
+
   return {
     onProgress: (done: number, total: number) => {
+      last = { done, at: Date.now() };
+      first ??= last;
       void ensureProject(total);
       if (compatStage === 'extract' && total > 0) compatStage = 'translate';
       progress.updateProgress(opId, total > 0 ? (done / total) * 100 : 0, `${done}/${total}`);
@@ -223,6 +259,7 @@ export function startHeroTracking(progress: ProgressState, meta: HeroTrackMeta):
       paceAdvisor(done, total);
     },
     done: async (translated: number, total: number) => {
+      keepRate();
       await ensureProject(total);
       progress.completeOperation(opId, { translated, total });
       if (projectId) await projectService.updateProgress(projectId, translated).catch(() => {});
@@ -264,6 +301,7 @@ export function startHeroTracking(progress: ProgressState, meta: HeroTrackMeta):
       if (!optInShown) maybeInviteFeedbackAfterRun();
     },
     stopped: async (translated: number, total: number) => {
+      keepRate();
       progress.completeOperation(opId, { translated, total, stopped: true });
       if (projectId) await projectService.updateProgress(projectId, translated).catch(() => {});
       await releaseGuardAndBadge();

@@ -46,6 +46,9 @@ import { StringItResultPanel } from '@/components/game-detail/string-it-result-p
 import { StringItTrace } from '@/components/game-detail/string-it-trace';
 import { applyTrace, loadTrace } from '@/lib/string-it/trace-order';
 import { findParkedCheckpoint, reuseParkedCheckpoint, snapshotGameFolder, type ParkedCheckpoint } from '@/lib/string-it/restore';
+import { titleSuccessRate } from '@/lib/string-it/run-state';
+import { clearStop, isStopRequested, requestStop } from '@/lib/string-it/stop';
+import { StringItEstimate } from '@/components/game-detail/string-it-estimate';
 import { ParkedCheckpointDialog } from '@/components/game-detail/parked-checkpoint-dialog';
 import { projectService } from '@/lib/services/translation-projects';
 import { gamePathKey } from '@/lib/game-path';
@@ -1284,6 +1287,10 @@ export default function GameDetailPage() {
           setUeAiProgress({ current: p.done, total: p.total });
         },
       });
+      if (isStopRequested(game.installPath)) {
+        toast.info(t('gameDetail.runStopped'));
+        return { ok: false, changed: 0, total: 0, error: t('gameDetail.runStopped') };
+      }
       if (outcome.kind === 'nothing') {
         toast.error(t('gameDetail.errNoLocStrings'));
         return { ok: false, changed: 0, total: 0, error: t('gameDetail.errNoLocStrings') };
@@ -2378,6 +2385,7 @@ export default function GameDetailPage() {
     const installPath: string = game.installPath;
     autoTranslateRunningRef.current = true;
     autoTranslateStartedAtRef.current = Date.now();
+    clearStop(installPath);
     {
       const fresh: RunResult = { startedAt: autoTranslateStartedAtRef.current, entries: [] };
       setLastRun(fresh);
@@ -2499,6 +2507,8 @@ export default function GameDetailPage() {
         gameImage: game.headerImage || game.coverUrl, sourceLang: 'en', targetLang: tgt,
         opTitle: t('heroJob.jobTitle').replace('{name}', game.name || game.title || 'Hendrix'),
         opDesc: t('heroJob.jobDescBg').replace('{engine}', 'Hendrix'),
+        canCancel: true,
+        onCancel: () => requestStop(installPath),
       });
       if (!hTracker) {
         runToast.info(t('heroJob.alreadyRunning'));
@@ -2518,6 +2528,12 @@ export default function GameDetailPage() {
             else if (p.phase === 'enable') runToast.loading(t('gameDetail.loadingHendrixEnable'), { id: toastId });
           },
         });
+        if (isStopRequested(installPath)) {
+          if (outcome.kind === 'written') recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
+          await hTracker.stopped(outcome.kind === 'written' ? outcome.written : 0, outcome.kind === 'written' ? outcome.extracted : 0);
+          runToast.info(t('gameDetail.runStopped'));
+          return 'finished';
+        }
         if (outcome.kind === 'error') throw outcome.error;
         if (outcome.kind === 'nothing') {
           await hTracker.fail(new Error(outcome.reason));
@@ -2612,7 +2628,10 @@ export default function GameDetailPage() {
         const attempted = r.attempted ?? r.total;
         const accepted = r.accepted ?? r.translated;
         runUi.result({
-          successRate: attempted ? Math.round((100 * accepted) / attempted) : 0,
+          successRate: titleSuccessRate(
+            { translated: r.translated, total: r.total, attempted, accepted },
+            renpyTestBatch || r.stopped,
+          ),
           duration: Math.round((Date.now() - t0) / 60000), // MINUTI: il banner scrive "min" (il 03/08 mostrava 11731 "min" che erano secondi)
           deliverables: 1,
           errors: Math.max(0, attempted - accepted),
@@ -2820,6 +2839,8 @@ export default function GameDetailPage() {
         gameImage: game.headerImage || game.coverUrl, sourceLang: 'ja', targetLang: tgt,
         opTitle: t('heroJob.jobTitle').replace('{name}', game.name || game.title || 'TyranoScript'),
         opDesc: t('heroJob.jobDescBg').replace('{engine}', `TyranoScript · ${tyBackend === 'cloud' ? 'Cloud' : 'Ollama'}`),
+        canCancel: true,
+        onCancel: () => requestStop(installPath),
       });
       if (!tyTracker) {
         runToast.info(t('heroJob.alreadyRunning'));
@@ -2847,6 +2868,12 @@ export default function GameDetailPage() {
             else if (p.phase === 'done') tyStep(3, 'done');
           },
         });
+        if (isStopRequested(installPath)) {
+          if (outcome.kind === 'written') recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
+          await tyTracker.stopped(outcome.kind === 'written' ? outcome.written : 0, outcome.kind === 'written' ? outcome.extracted : 0);
+          runToast.info(t('gameDetail.runStopped'));
+          return 'finished';
+        }
         if (outcome.kind === 'error') throw outcome.error;
         if (outcome.kind === 'nothing') {
           const why = outcome.reason.includes(TYRANO_ERR_NO_ASAR) ? t('heroJob.tyranoNoAsar') : t('heroJob.tyranoNoStrings');
@@ -2934,7 +2961,7 @@ export default function GameDetailPage() {
         backend: 'cloud',
         translate: async (texts, source) => {
           const res = await translateWithFallbackBatched(
-            { texts, targetLanguage: tgt, sourceLanguage: source, gameId: game.id || game.appid?.toString() || gameId },
+            { texts, targetLanguage: tgt, sourceLanguage: source, gameId: game.id || game.appid?.toString() || gameId, shouldStop: () => isStopRequested(installPath) },
             20,
             (done, total) => runUi.steps([{
               label: stepLabel, status: 'running',
@@ -2949,6 +2976,10 @@ export default function GameDetailPage() {
           }
         },
       });
+      if (isStopRequested(installPath)) {
+        runToast.info(t('gameDetail.runStopped'));
+        return 'finished';
+      }
       if (outcome.kind === 'written' && outcome.report) {
         const done = t('stringItPlan.unityStaticDone').replace('{language}', outcome.report.select_language);
         const detail = t('stringItPlan.unityStaticDetail')
@@ -3102,7 +3133,7 @@ export default function GameDetailPage() {
         backend: 'cloud',
         translate: async (texts, source) => {
           const res = await translateWithFallbackBatched(
-            { texts, targetLanguage: tgt, sourceLanguage: source, gameId: game.id || game.appid?.toString() || gameId },
+            { texts, targetLanguage: tgt, sourceLanguage: source, gameId: game.id || game.appid?.toString() || gameId, shouldStop: () => isStopRequested(installPath) },
             20,
             (done, total) => runUi.steps([{
               label: stepLabel, status: 'running',
@@ -3117,6 +3148,10 @@ export default function GameDetailPage() {
           }
         },
       });
+      if (isStopRequested(installPath)) {
+        runToast.info(t('gameDetail.runStopped'));
+        return 'finished';
+      }
       if (outcome.kind === 'written' && outcome.report) {
         const done = t('stringItPlan.ueLangTableDone').replace('{language}', outcome.report.select_language);
         const detail = t('stringItPlan.ueLangTableDetail')
@@ -3273,6 +3308,8 @@ export default function GameDetailPage() {
         gameImage: game.headerImage || game.coverUrl, sourceLang: 'en', targetLang: gTgt,
         opTitle: t('heroJob.jobTitle').replace('{name}', game.name || game.title || 'Godot'),
         opDesc: t('heroJob.jobDescBg').replace('{engine}', 'Godot'),
+        canCancel: true,
+        onCancel: () => requestStop(installPath),
       });
       if (!gTracker) {
         runToast.info(t('heroJob.alreadyRunning'));
@@ -3292,6 +3329,12 @@ export default function GameDetailPage() {
             else if (p.phase === 'apply') runToast.loading(t('gameDetail.loadingGodotApply'), { id: gToastId });
           },
         });
+        if (isStopRequested(installPath)) {
+          if (outcome.kind === 'written') recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
+          await gTracker.stopped(outcome.kind === 'written' ? outcome.written : 0, outcome.kind === 'written' ? outcome.extracted : 0);
+          runToast.info(t('gameDetail.runStopped'));
+          return 'finished';
+        }
         if (outcome.kind === 'error') throw outcome.error;
         if (outcome.kind === 'nothing') throw new Error(`en.translation: ${outcome.reason}`);
         await gTracker.done(outcome.written, outcome.extracted);
@@ -3397,6 +3440,8 @@ export default function GameDetailPage() {
             gameImage: game.headerImage || game.coverUrl, sourceLang: 'en', targetLang: tgt,
             opTitle: t('heroJob.jobTitle').replace('{name}', game.name || game.title || 'RPG Maker'),
             opDesc: t('heroJob.jobDescBg').replace('{engine}', 'RPG Maker'),
+            canCancel: true,
+            onCancel: () => requestStop(installPath),
           });
           if (!rmTracker) {
             runToast.info(t('heroJob.alreadyRunning'));
@@ -3423,6 +3468,12 @@ export default function GameDetailPage() {
                 else if (p.phase === 'done') rmStep(4, 'done');
               },
             });
+            if (isStopRequested(installPath)) {
+              if (outcome.kind === 'written') recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
+              await rmTracker.stopped(outcome.kind === 'written' ? outcome.written : 0, outcome.kind === 'written' ? outcome.extracted : 0);
+              runToast.info(t('gameDetail.runStopped'));
+              return 'finished';
+            }
             if (outcome.kind === 'error') throw outcome.error;
             if (outcome.kind === 'nothing') {
               // Il percorso generico non aggiunge niente su un MV/MZ: si va al runtime.
@@ -3802,6 +3853,11 @@ export default function GameDetailPage() {
         });
 
       } catch (error: unknown) {
+        if (isStopRequested(installPath)) {
+          if (unlistenWorkflow) unlistenWorkflow();
+          runToast.info(t('gameDetail.runStopped'));
+          return 'finished';
+        }
         clientLogger.error('[AutoTranslate] Workflow execution failed:', String(error));
         void reportCompatStep({
           runId: compatRunId, game: compatGame, engine: game.engine,
@@ -3825,23 +3881,47 @@ export default function GameDetailPage() {
     let exhausted = false;
     try {
       if (ids.includes('unity-xunity') && unityHasLanguage()) return;
+      // Questi metodi non hanno un riquadro di avanzamento proprio: lo si apre
+      // qui perché «Annulla» ci sia su tutti (UI-10).
+      const cancellable = (run: () => Promise<StepResult>) => async (): Promise<StepResult> => {
+        const name = game.name || game.title || '';
+        const tracker = startHeroTracking(progress, {
+          engineId: 'stringit', engineLabel: name, gamePath: installPath, targetLang,
+          opTitle: t('heroJob.jobTitle').replace('{name}', name), opDesc: name,
+          cancelOnly: true,
+          onCancel: () => {
+            requestStop(installPath);
+            void invoke('cancel_complete_workflow').catch(() => {});
+            toast.info(t('translationBackend.stopping'));
+          },
+        });
+        if (!tracker) {
+          runToast.info(t('heroJob.alreadyRunning'));
+          return 'finished';
+        }
+        try {
+          return await run();
+        } finally {
+          await (isStopRequested(installPath) ? tracker.stopped(0, 0) : tracker.done(0, 0));
+        }
+      };
       exhausted = await runMethodLoop(plan, ids, {
         'danganronpa-wad': runDanganronpa,
         'hendrix-csv': runHendrix,
         'renpy-tl': runRenpy,
         'visionaire-vis': runVisionaire,
         'tyrano-asar': runTyrano,
-        'unity-loc-tables': runUnityTables,
-        'unity-xunity': runXUnity,
-        'unreal-language-table': runUnrealTable,
-        'unreal-locres': runUnrealLocres,
+        'unity-loc-tables': cancellable(runUnityTables),
+        'unity-xunity': cancellable(runXUnity),
+        'unreal-language-table': cancellable(runUnrealTable),
+        'unreal-locres': cancellable(runUnrealLocres),
         'godot-pck': runGodot,
         wolfrpg: runPageTool,
         bethesda: runPageTool,
         cri: runPageTool,
         telltale: runPageTool,
         'rpgmaker-json': runRpgMaker,
-        'generic-workflow': runGenericWorkflow,
+        'generic-workflow': cancellable(runGenericWorkflow),
       }, (id, reason) => { passToNextMethod(id, t(skipReasonKey(reason))); }) === 'exhausted';
     } catch (e: unknown) {
       // Un metodo gestisce da sé i propri errori: qui arriva solo l'imprevisto.
@@ -3850,6 +3930,7 @@ export default function GameDetailPage() {
       runToast.error(t('common.erroreDuranteLaTraduzioneAutomatica'), { description: runErrorText(e).slice(0, 180) });
     } finally {
       runUi.end();
+      clearStop(installPath);
       autoTranslateRunningRef.current = false;
     }
     if (exhausted) void tryRuntimeFallback('failure', { injected: 0 }, 'engine-unsupported');
@@ -4707,6 +4788,9 @@ export default function GameDetailPage() {
             </div>
           )}
           {translationPlan && <StringItPlan plan={translationPlan} />}
+          {translationPlan && !stringItRun.busy && (
+            <StringItEstimate engineId={methodsToTry(translationPlan, currentEngine())[0]?.split('-')[0].replace('tyrano', 'tyranoscript')} lines={lastRun?.counts?.extracted} />
+          )}
           {/* Scelte tecniche (preset di costo, motore locale/online, indice):
               i default vanno bene, quindi stanno dietro "Opzioni avanzate". */}
           <details className="mt-2 group/adv">

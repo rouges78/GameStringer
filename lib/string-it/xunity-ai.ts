@@ -11,6 +11,7 @@
  * passi e le regole su cosa conta come traduzione. Le dipendenze sono
  * iniettate, così la regola si prova senza Tauri né AI.
  */
+import { isStopRequested } from '@/lib/string-it/stop';
 import { invoke } from '@/lib/tauri-api';
 import { isSameInTarget } from '@/lib/translation/menu-terms';
 import { countMisses, missCauseOf, type MissCause } from '@/lib/string-it/run-log';
@@ -171,6 +172,7 @@ export async function runXUnityAiTranslation(options: XUnityAiOptions): Promise<
   };
   // Un gruppo non mescola catture e testi dei file, che si traducono senza critico.
   for (let start = 0, end = 0, chunkNo = 1; start < texts.length; start = end, chunkNo++) {
+    if (isStopRequested(gamePath)) { stopped = true; break; }
     end = Math.min(start + CHUNK, start < capturedCount ? capturedCount : texts.length);
     const chunk = sources.slice(start, end);
     const context = neighborsContext(chunk);
@@ -221,6 +223,7 @@ export async function runXUnityAiTranslation(options: XUnityAiOptions): Promise<
     return !!t && t !== sources[i].trim() && !sameMarkup(sources[i], t);
   });
   for (const [n, i] of retryTodo.entries()) {
+      if (isStopRequested(gamePath)) break;
     // Una richiesta per testo: su un gioco grande dura, e non deve andare persa.
     if (n % CHUNK === 0) await save();
     try {
@@ -241,6 +244,7 @@ export async function runXUnityAiTranslation(options: XUnityAiOptions): Promise<
       && !(t && t !== sources[i].trim() && acceptable(sources[i], t));
   });
   for (let start = 0; start < plainTodo.length; start += CHUNK) {
+      if (isStopRequested(gamePath)) break;
     await save();
     const group = plainTodo.slice(start, start + CHUNK);
     const parts = group.map(i => splitPlain(sources[i]));

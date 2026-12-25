@@ -752,6 +752,8 @@
     "legalGateCancel": "취소",
     "legalGateConfirm": "게임 소유를 확인합니다",
     "langPresentGateTitle": "{lang}: 이미 있음",
+    "runStopped": "실행을 중지했습니다. 번역된 부분은 유지됩니다.",
+    "runEstimate": "약 {lines}줄 · 여기서 측정한 {rate}줄/분 → 약 {min}분",
     "parkedTitle": "이전 실행의 번역",
     "parkedBody": "이미 번역된 {rows}줄을 찾았습니다({date}에 보관). 다시 사용하면 새로 번역하지 않아도 됩니다.",
     "parkedReuse": "다시 사용",

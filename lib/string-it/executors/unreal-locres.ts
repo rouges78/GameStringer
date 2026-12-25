@@ -1,6 +1,7 @@
 // Unreal (`unreal-locres`): estrae i .locres, traduce con la catena della pagina
 // e scrive la patch _P.pak.
 
+import { isStopRequested } from '@/lib/string-it/stop';
 import { invoke } from '@/lib/tauri-api';
 import { clientLogger } from '@/lib/client-logger';
 import { countMisses, type MissCause } from '@/lib/string-it/run-log';
@@ -58,6 +59,7 @@ export const unrealLocresExecutor: MethodExecutor<UnrealLocresReport> = {
       let unchanged = total - todo.length;
       let provider = '';
       for (let i = 0; i < todo.length; i += BATCH) {
+        if (isStopRequested(ctx.gamePath)) break;
         const indexes = todo.slice(i, i + BATCH);
         const batch = indexes.map(n => source[n]);
         const res = await translate(batch.map(e => e.value), 'en').catch((e: unknown) => {
@@ -78,6 +80,8 @@ export const unrealLocresExecutor: MethodExecutor<UnrealLocresReport> = {
 
       // Una patch identica all'originale si installa benissimo e lascia il gioco
       // com'era, senza un errore: non si crea.
+      // Fermata: niente patch a metà.
+      if (isStopRequested(ctx.gamePath)) return { kind: 'nothing', reason: 'fermata dall\'utente' };
       const written = total - misses.size;
       if (written === unchanged) return { kind: 'error', error: new Error(UE_ERR_NO_EFFECT) };
 

@@ -6,6 +6,7 @@
 // lingue da toccare, niente override accanto all'exe (che questi Godot, compilati
 // senza path override, non caricano). Checkpoint/resume come Hendrix.
 
+import { isStopRequested } from '@/lib/string-it/stop';
 import { invoke } from '@/lib/tauri-api';
 import { buildSample, pairsFromMap, type SamplePair } from '@/lib/string-it/sample';
 import { ollamaArgs } from '@/lib/ai/ollama-endpoint';
@@ -141,6 +142,7 @@ export async function runGodotTranslation(opts: {
   let batchVuoti = 0;
   let sinceSave = 0;
   for (let i = 0; i < todo.length; i += CHUNK) {
+    if (isStopRequested(opts.gamePath)) break;
     const slice = todo.slice(i, i + CHUNK);
     const outs = await translateTexts(slice.map(r => r.original), CONTEXT);
     let accettate = 0;
@@ -172,6 +174,7 @@ export async function runGodotTranslation(opts: {
   // perdono (Galley House: 48 righe). Prima coi tag mascherati, poi così com'è.
   if (batchVuoti < MAX_VUOTI) {
     for (const orig of rejected) {
+      if (isStopRequested(opts.gamePath)) break;
       if (translations[orig]) continue;
       const { masked, tags } = maskTags(orig);
       const tries: Array<() => Promise<string | null>> = [];

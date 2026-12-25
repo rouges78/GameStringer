@@ -6735,6 +6735,9 @@ async fn execute_workflow_from_prediction(
             // Process in batches
             let mut batch_num = 0;
             for batch_indices in indices.chunks(batch_size) {
+                if workflow_stopped() {
+                    return Err(WORKFLOW_STOPPED.to_string());
+                }
                 batch_num += 1;
                 let progress_pct = ((translated_count + failed_count) as f64 / indices.len() as f64 * 100.0) as u32;
                 if batch_num % 5 == 0 || batch_num == 1 {
@@ -7099,6 +7102,9 @@ async fn execute_workflow_from_prediction(
 
         // Niente più `.min(500)`: si traduce tutto quello che si è estratto.
         for batch_indices in (0..gm_str_vec.len()).collect::<Vec<_>>().chunks(batch_size) {
+            if workflow_stopped() {
+                return Err(WORKFLOW_STOPPED.to_string());
+            }
             let gm_pct = if gm_str_vec.is_empty() { 0 } else { translated_count as u32 * 100 / gm_str_vec.len() as u32 };
             emit_progress!("gm_translate_batch", 6, format!("🤖 GameMaker: {}/{} stringhe ({}%)...", translated_count, gm_str_vec.len(), gm_pct), 50 + gm_pct * 35 / 100);
             let originals: Vec<&str> = batch_indices.iter().map(|&i| gm_str_vec[i].original.as_str()).collect();
@@ -7211,7 +7217,7 @@ async fn execute_workflow_from_prediction(
         // modello rispetta i segnaposto molto più spesso che in un lotto da dieci.
         if use_ollama && !ollama_failed {
             for m in ollama_model.iter().chain(second_model.iter()) {
-                if gm_retry.is_empty() {
+                if gm_retry.is_empty() || workflow_stopped() {
                     break;
                 }
                 emit_progress!("gm_translate_batch", 6, format!("🔁 GameMaker: ritento {} stringhe con {}...", gm_retry.len(), m), 84);
@@ -7444,6 +7450,9 @@ async fn execute_workflow_from_prediction(
         // Batch da 40 come Visionaire (era 10) e fallback Google in parallelo:
         // il ciclo vive in traduci_lotto, non più copiaincollato qui.
         for batch_indices in (0..max_strings).collect::<Vec<_>>().chunks(40) {
+            if workflow_stopped() {
+                return Err(WORKFLOW_STOPPED.to_string());
+            }
             let rpg_pct = if max_strings == 0 { 0 } else { translated_count as u32 * 100 / max_strings as u32 };
             emit_progress!("rpg_translate_batch", 6, format!("🤖 RPG Maker: {}/{} stringhe ({}%)...", translated_count, max_strings, rpg_pct), 50 + rpg_pct * 35 / 100);
             let originals: Vec<&str> = batch_indices.iter().map(|&i| rpg_strings[i].original.as_str()).collect();
@@ -7605,6 +7614,9 @@ async fn execute_workflow_from_prediction(
         // vive in traduci_lotto ed è lo stesso per tutti i fast path: qui era
         // nato, e restando qui era diventato la copia che gli altri non avevano.
         for batch_indices in (0..vis_strings.len().min(VIS_FAST_CAP)).collect::<Vec<_>>().chunks(40) {
+            if workflow_stopped() {
+                return Err(WORKFLOW_STOPPED.to_string());
+            }
             let vis_pct = if vis_strings.is_empty() { 0 } else { translated_count as u32 * 100 / vis_strings.len().min(VIS_FAST_CAP) as u32 };
             emit_progress!("vis_translate_batch", 6, format!("🤖 Visionaire: {}/{} stringhe ({}%)...", translated_count, vis_strings.len().min(VIS_FAST_CAP), vis_pct), 50 + vis_pct * 35 / 100);
             let originals: Vec<&str> = batch_indices.iter().map(|&i| vis_strings[i].text.as_str()).collect();
@@ -7748,6 +7760,9 @@ async fn execute_workflow_from_prediction(
             // Batch da 40 e fallback Google parallelo: stesso ciclo condiviso
             // degli altri fast path (traduci_lotto).
             for batch_indices in (0..max_entries).collect::<Vec<_>>().chunks(40) {
+                if workflow_stopped() {
+                    return Err(WORKFLOW_STOPPED.to_string());
+                }
                 let ue_pct = if max_entries == 0 { 0 } else { translated_count as u32 * 100 / max_entries as u32 };
                 emit_progress!("ue_translate_batch", 6, format!("🤖 Unreal: {}/{} stringhe ({}%)...", translated_count, max_entries, ue_pct), 50 + ue_pct * 35 / 100);
                 let originals: Vec<&str> = batch_indices.iter().map(|&i| entries[i].value.as_str()).collect();
@@ -8260,6 +8275,9 @@ async fn execute_workflow_from_prediction(
             let mut batch_num = 0;
             // Batch translate
             for batch in strings_to_translate.chunks(batch_size) {
+                if workflow_stopped() {
+                    return Err(WORKFLOW_STOPPED.to_string());
+                }
                 batch_num += 1;
                 let progress_pct = ((translated_count + failed_count) as f64 / total_strings as f64 * 100.0) as u32;
                 if batch_num % 5 == 0 || batch_num == 1 {
@@ -8760,6 +8778,20 @@ async fn execute_workflow_from_prediction(
     })
 }
 
+/// «Annulla» del percorso generico (UI-10): letto prima di ogni lotto. Si esce
+/// prima delle scritture, quindi il gioco resta com'era.
+static WORKFLOW_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+const WORKFLOW_STOPPED: &str = "Fermata dall'utente";
+
+fn workflow_stopped() -> bool {
+    WORKFLOW_STOP.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+#[tauri::command]
+pub fn cancel_complete_workflow() {
+    WORKFLOW_STOP.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 #[tauri::command]
 pub async fn execute_complete_workflow(
     app: tauri::AppHandle,
@@ -8771,6 +8803,7 @@ pub async fn execute_complete_workflow(
     base_url: Option<String>,
 ) -> Result<WorkflowExecutionResult, String> {
     use tauri::Emitter;
+    WORKFLOW_STOP.store(false, std::sync::atomic::Ordering::Relaxed);
     let game_path = PathBuf::from(&install_path);
     if !game_path.exists() {
         return Err(format!("Path non trovato: {}", install_path));

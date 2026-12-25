@@ -14,6 +14,7 @@
 // Niente voci personaggio: in MV/MZ i parlanti non sono strutturati come in Ren'Py
 // (stringhe in eventi/JSON senza speaker affidabile). La leva di coerenza è il glossario.
 
+import { isStopRequested } from '@/lib/string-it/stop';
 import { invoke } from '@/lib/tauri-api';
 import { cleanGamePath } from '@/lib/game-path';
 import { loadGlossary, type GlossaryPair } from '@/lib/renpy-translate';
@@ -174,6 +175,7 @@ export async function runRpgmakerTranslation(opts: {
   let batchVuoti = 0;
   let sinceSave = 0;
   for (let i = 0; i < pending.length; i += CHUNK) {
+    if (isStopRequested(opts.gamePath)) break;
     const slice = pending.slice(i, i + CHUNK);
     const outs = await translateSlice(slice);
     let accettateNelBatch = 0;

@@ -58,6 +58,8 @@ export interface TranslateOptions {
   targetLanguage: string;
   sourceLanguage?: string;
   context?: string;
+  /** «Annulla» della corsa: letto fra un gruppo di lotti e l'altro (UI-10). */
+  shouldStop?: () => boolean;
   glossaryHint?: string;
   gameId?: string; // Usato per caricare il RAG locale
   useAgenticPipeline?: boolean; // Se true, usa il QA multi-agente per la massima qualità
@@ -2470,6 +2472,7 @@ export async function translateWithFallbackBatched(
   
   // Esegui batch in gruppi paralleli
   for (let g = 0; g < chunks.length; g += PARALLEL_BATCHES) {
+    if (opts.shouldStop?.()) break;
     const group = chunks.slice(g, g + PARALLEL_BATCHES);
     const groupResults = await Promise.all(
       group.map(async (chunk, idx) => {

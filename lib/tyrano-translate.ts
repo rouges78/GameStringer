@@ -13,6 +13,7 @@
 // Coerente con il pattern "hero" degli altri motori (Ren'Py/Hendrix/Visionaire):
 // orchestratore lib/<engine>-translate.ts + ramo in startAutoTranslate.
 
+import { isStopRequested } from '@/lib/string-it/stop';
 import { invoke } from '@/lib/tauri-api';
 import { buildSample, pairsFromMap, type SamplePair } from '@/lib/string-it/sample';
 import { runPreflight } from '@/lib/string-it/preflight';
@@ -174,6 +175,7 @@ export async function runTyranoTranslation(opts: {
   let sinceSave = 0;
   const lastMiss = new Map<string, MissCause>(); // perché una riga resta fuori (UI-01)
   for (let i = 0; i < todo.length; i += CHUNK) {
+    if (isStopRequested(opts.gamePath)) break;
     const slice = todo.slice(i, i + CHUNK);
     const outs = await translate(slice, src);
     outs.forEach((raw, k) => {

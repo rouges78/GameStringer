@@ -2,6 +2,7 @@
 // tabella delle lingue di Unreal (`unreal-language-table`). Stessi passi:
 // sonda, traduce con la catena della pagina, scrive.
 
+import { isStopRequested } from '@/lib/string-it/stop';
 import { runUnityStaticTranslation, type UnityStaticOutcome, type UnityStaticReport } from '@/lib/string-it/unity-static';
 import { runUnrealLanguageTable, type UeLangTableReport } from '@/lib/string-it/unreal-language-table';
 import { countMisses, type MissCause } from '@/lib/string-it/run-log';
@@ -37,6 +38,8 @@ function staticExecutor<R>(id: MethodId, runner: StaticRunner<R>): MethodExecuto
           targetLang: ctx.targetLang,
           translate: async (texts, source) => {
             const res = await translate(texts, source);
+            // Fermata: si esce prima che le tabelle vengano scritte.
+            if (isStopRequested(ctx.gamePath)) throw new Error('fermata dall\'utente');
             if (res.provider) provider = res.provider;
             const rejected = new Set(res.rejectedIndexes ?? []);
             texts.forEach((text, i) => {

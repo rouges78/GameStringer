@@ -752,6 +752,8 @@
     "legalGateCancel": "取消",
     "legalGateConfirm": "确认，我拥有本游戏",
     "langPresentGateTitle": "{lang}已存在",
+    "runStopped": "已停止运行：已翻译的内容会保留。",
+    "runEstimate": "约 {lines} 行 · 本机实测 {rate} 行/分钟 → 约 {min} 分钟",
     "parkedTitle": "上次运行的译文",
     "parkedBody": "找到 {rows} 行已翻译的文本（{date} 保存）。重新使用即可避免再次翻译。",
     "parkedReuse": "重新使用",

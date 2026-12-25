@@ -3,6 +3,7 @@
 // (translation-recommendation). Include checkpoint/resume e apply incrementale, così un
 // job lungo (decine di migliaia di stringhe in locale) sopravvive a interruzioni.
 
+import { isStopRequested } from '@/lib/string-it/stop';
 import { invoke } from '@/lib/tauri-api';
 import { buildSample, pairsFromMap, type SamplePair } from '@/lib/string-it/sample';
 import { autoFixPlaceholders } from '@/lib/ai/placeholder-guard';
@@ -212,6 +213,7 @@ export async function runHendrixTranslation(opts: {
   let sinceSave = 0;
   const lastMiss = new Map<string, MissCause>(); // perché una frase resta fuori (UI-01)
   for (let i = 0; i < todo.length; i += CHUNK) {
+    if (isStopRequested(opts.gamePath)) break;
     const slice = todo.slice(i, i + CHUNK);
     const outs = await translateSlice(slice.map(r => r.original));
     let accettateNelBatch = 0;

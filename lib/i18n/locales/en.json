@@ -752,6 +752,8 @@
     "legalGateCancel": "Cancel",
     "legalGateConfirm": "I confirm I own the game",
     "langPresentGateTitle": "{lang} is already there",
+    "runStopped": "Run stopped: what was already translated is kept.",
+    "runEstimate": "≈ {lines} lines · {rate}/min measured here → about {min} min",
     "parkedTitle": "Translations from an earlier run",
     "parkedBody": "Found {rows} lines already translated, set aside on {date}. Reusing them avoids translating them again.",
     "parkedReuse": "Reuse",

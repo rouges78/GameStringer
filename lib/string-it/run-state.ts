@@ -51,6 +51,20 @@ export type RunAction =
   | { type: 'error'; error: string }
   | { type: 'result'; result: RunOutcome | null };
 
+/**
+ * Percentuale del titolo a fine corsa. Una corsa completa (anche ripresa da un
+ * checkpoint) si misura sul copione intero, come il referto: il titolo le
+ * affianca il totale scritto. Lotto di prova o corsa fermata: solo su ciò che è
+ * stato tentato, altrimenti 149 righe buone su 83.000 darebbero «0%».
+ */
+export function titleSuccessRate(
+  run: { translated: number; total: number; attempted: number; accepted: number },
+  partialRun: boolean,
+): number {
+  const [ok, of] = partialRun ? [run.accepted, run.attempted] : [run.translated, run.total];
+  return of ? Math.round((100 * ok) / of) : 0;
+}
+
 export const IDLE_RUN: RunState = { active: false, busy: false, progress: '', steps: [], error: null, result: null };
 
 export function runReducer(state: RunState, action: RunAction): RunState {

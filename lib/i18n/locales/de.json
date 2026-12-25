@@ -752,6 +752,8 @@
     "legalGateCancel": "Abbrechen",
     "legalGateConfirm": "Ich bestätige, das Spiel zu besitzen",
     "langPresentGateTitle": "{lang} ist bereits vorhanden",
+    "runStopped": "Lauf angehalten: Bereits Übersetztes bleibt erhalten.",
+    "runEstimate": "≈ {lines} Zeilen · {rate}/Min. hier gemessen → etwa {min} Min.",
     "parkedTitle": "Übersetzungen aus einem früheren Lauf",
     "parkedBody": "{rows} bereits übersetzte Zeilen gefunden, beiseitegelegt am {date}. Wiederverwenden erspart die erneute Übersetzung.",
     "parkedReuse": "Wiederverwenden",
