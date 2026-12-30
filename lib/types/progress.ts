@@ -17,6 +17,8 @@ export interface OperationProgress {
   status: string;
   startTime: Date;
   estimatedEndTime?: Date;
+  /** Primo avanzamento ricevuto: una corsa ripresa parte già avanti, e quel lavoro non dice nulla sul ritmo. */
+  baseline?: { progress: number; at: Date };
   canMinimize: boolean;
   canCancel: boolean;
   error?: Error;

@@ -75,11 +75,15 @@ function progressReducer(
           status: status || operation.status
         };
 
-        // Calculate estimated time remaining
-        if (validatedProgress > 0) {
+        // Tempo rimanente dal ritmo misurato dopo il primo avanzamento
+        const baseline = operation.baseline;
+        if (!baseline && validatedProgress > 0) {
+          updatedOperation.baseline = { progress: validatedProgress, at: new Date() };
+        } else if (baseline && validatedProgress > baseline.progress) {
           const estimatedRemaining = calculateEstimatedTimeRemaining(
-            operation.startTime,
-            validatedProgress
+            baseline.at,
+            validatedProgress - baseline.progress,
+            100 - baseline.progress
           );
           updatedOperation.estimatedEndTime = new Date(Date.now() + estimatedRemaining);
         }
