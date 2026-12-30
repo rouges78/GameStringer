@@ -14,9 +14,10 @@ describe('pickOllamaModel', () => {
     expect(pickOllamaModel(INSTALLED, 'gemma4')).toBe('gemma4:e4b');
   });
 
-  it('senza scelta preferisce un modello da localizzazione', () => {
-    expect(pickOllamaModel(INSTALLED)).toBe('qwen3.5:35b-a3b');
-    expect(pickOllamaModel(INSTALLED, 'non-installato')).toBe('qwen3.5:35b-a3b');
+  it('senza scelta usa gemma4, poi un modello da localizzazione', () => {
+    expect(pickOllamaModel(INSTALLED)).toBe('gemma4:e4b');
+    expect(pickOllamaModel(INSTALLED, 'non-installato')).toBe('gemma4:e4b');
+    expect(pickOllamaModel(['mistral:7b', 'qwen3:4b'])).toBe('qwen3:4b');
   });
 
   it('non sceglie un modello di visione o di embedding se c\'è altro', () => {

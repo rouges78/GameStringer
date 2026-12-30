@@ -1276,7 +1276,8 @@ export function pickOllamaModel(available: string[], preferred?: string): string
   const NOT_FOR_TEXT = /llava|bakllava|moondream|vision|embed|minilm|bge-|clip/i;
   const allowed = autoPickable(available);
   const textModels = allowed.filter(n => !NOT_FOR_TEXT.test(n));
-  const specialized = textModels.find(n => n.includes('tower') || n.includes('aya') || n.includes('qwen') || n.includes('llama3'));
+  // gemma4 prima: su Galley House (30/12/2026) qwen3.5:35b, più grande della VRAM, prometteva un'ora per 3.800 righe.
+  const specialized = textModels.find(n => n.startsWith('gemma4')) || textModels.find(n => n.includes('tower') || n.includes('aya') || n.includes('qwen') || n.includes('llama3'));
   return specialized || textModels[0] || allowed[0] || '';
 }
 
