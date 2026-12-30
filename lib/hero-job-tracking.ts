@@ -244,8 +244,8 @@ export function startHeroTracking(progress: ProgressState, meta: HeroTrackMeta):
   // Velocità di questa corsa per la stima della prossima (UI-07).
   let first: { done: number; at: number } | null = null;
   let last: { done: number; at: number } | null = null;
-  const keepRate = () => {
-    if (first && last) saveRate(meta.engineId, last.done - first.done, last.at - first.at);
+  const keepRate = (total?: number) => {
+    if (first && last) saveRate(meta.engineId, last.done - first.done, last.at - first.at, total ? total - first.done : 0);
   };
 
   return {
@@ -259,7 +259,7 @@ export function startHeroTracking(progress: ProgressState, meta: HeroTrackMeta):
       paceAdvisor(done, total);
     },
     done: async (translated: number, total: number) => {
-      keepRate();
+      keepRate(total);
       await ensureProject(total);
       progress.completeOperation(opId, { translated, total });
       if (projectId) await projectService.updateProgress(projectId, translated).catch(() => {});

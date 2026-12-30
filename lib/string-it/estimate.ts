@@ -1,7 +1,8 @@
 // Stima della durata prima di partire (UI-07): la velocità è quella misurata
 // nelle corse su questa macchina, per motore.
 
-const KEY = 'gs.stringit.rate.';
+// v2: le misure di prima del 30/12/2026 contavano anche le riprese di soli scarti.
+const KEY = 'gs.stringit.rate.v2.';
 /** Sotto, la misura è rumore. */
 const MIN_MS = 30_000;
 const MIN_LINES = 20;
@@ -15,9 +16,13 @@ export function takeRate(): number | undefined {
   return rate;
 }
 
-/** Salva le righe al minuto fra il primo e l'ultimo avanzamento: le riprese non contano. */
-export function saveRate(engineId: string, lines: number, ms: number): void {
-  if (ms < MIN_MS || lines < MIN_LINES) return;
+/**
+ * Salva le righe al minuto fra il primo e l'ultimo avanzamento: le riprese non contano.
+ * `missing` sono le righe che mancavano, se la corsa è arrivata in fondo: `lines`
+ * conta solo le accettate, e se ne è entrata meno di metà la misura è degli scarti.
+ */
+export function saveRate(engineId: string, lines: number, ms: number, missing = 0): void {
+  if (ms < MIN_MS || lines < MIN_LINES || lines < missing / 2) return;
   lastRate = Math.round((lines * 60_000) / ms);
   try {
     localStorage.setItem(KEY + engineId, String(lastRate));

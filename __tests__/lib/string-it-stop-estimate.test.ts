@@ -23,4 +23,12 @@ describe('run estimate', () => {
     expect(loadRate('renpy')).toBe(180);
     expect(estimateMinutes(6121, 180)).toBe(35);
   });
+
+  it('ignores a resume made of lines rejected before: it measures rejects, not speed', () => {
+    // Scarlet Hollow, 30/12/2026: 45 righe entrate su 545 in un minuto scarso.
+    saveRate('renpy', 45, 58_000, 545);
+    expect(loadRate('renpy')).toBeNull();
+    saveRate('renpy', 300, 60_000, 545);
+    expect(loadRate('renpy')).toBe(300);
+  });
 });
