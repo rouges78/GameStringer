@@ -128,6 +128,41 @@ pub fn save_run_rejects(game_key: String, started_at: u64, lines: Vec<Value>) ->
     save_rejects_in(&runs_root()?, &game_key, started_at, &lines).map(|p| p.display().to_string())
 }
 
+/// Gli scarti di quella corsa; vuoto se non ne ha salvati.
+#[tauri::command]
+pub fn load_run_rejects(game_key: String, started_at: u64) -> Result<Vec<Value>, String> {
+    let path = runs_root()?.join(safe_key(&game_key)?).join(format!("{}.rejects.jsonl", started_at));
+    let text = fs::read_to_string(path).unwrap_or_default();
+    Ok(text.lines().filter_map(|l| serde_json::from_str(l).ok()).collect())
+}
+
+/// Esito del Tracciante (SG-01) per gioco: `localStorage` da solo si perde se
+/// l'app viene chiusa subito. Il nome non è numerico, quindi non è un referto.
+const TRACE: &str = "trace.json";
+
+fn save_trace_in(root: &Path, game_key: &str, verdicts: &Value) -> Result<(), String> {
+    let dir = root.join(safe_key(game_key)?);
+    fs::create_dir_all(&dir).map_err(|e| format!("Impossibile creare {}: {}", dir.display(), e))?;
+    let tmp = dir.join(format!("{}.tmp", TRACE));
+    fs::write(&tmp, verdicts.to_string()).map_err(|e| format!("Scrittura dell'esito fallita: {}", e))?;
+    fs::rename(&tmp, dir.join(TRACE)).map_err(|e| format!("Scrittura dell'esito fallita: {}", e))
+}
+
+fn load_trace_in(root: &Path, game_key: &str) -> Result<Option<Value>, String> {
+    let path = root.join(safe_key(game_key)?).join(TRACE);
+    Ok(fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()))
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn save_trace_verdicts(game_key: String, verdicts: Value) -> Result<(), String> {
+    save_trace_in(&runs_root()?, &game_key, &verdicts)
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn load_trace_verdicts(game_key: String) -> Result<Option<Value>, String> {
+    load_trace_in(&runs_root()?, &game_key)
+}
+
 /// L'ultimo referto salvato per il gioco, se c'è.
 #[tauri::command]
 pub fn load_last_run_report(game_key: String) -> Result<Option<Value>, String> {
@@ -304,6 +339,15 @@ mod tests {
 
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn lesito_del_tracciante_torna_e_non_passa_per_un_referto() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert!(load_trace_in(tmp.path(), "g").unwrap().is_none());
+        save_trace_in(tmp.path(), "g", &json!({ "unreal-locres": "seen" })).unwrap();
+        assert_eq!(load_trace_in(tmp.path(), "g").unwrap().unwrap()["unreal-locres"], "seen");
+        assert!(load_last_in(tmp.path(), "g").unwrap().is_none());
+    }
 
     #[test]
     fn saves_and_loads_the_latest_run() {

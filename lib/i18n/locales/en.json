@@ -1,4 +1,26 @@
 {
+  "progressUi": {
+    "cancel": "Cancel",
+    "minimize": "Minimize",
+    "close": "Close",
+    "status": "Status",
+    "elapsed": "Elapsed time",
+    "remaining": "Time remaining",
+    "error": "Error",
+    "success": "Completed successfully",
+    "initializing": "Initializing…",
+    "completed": "Completed",
+    "cancelled": "Cancelled"
+  },
+  "stringItRejects": {
+    "hint": "J and K to move, E to edit, R to retry. Your fixes reach the game on the next run.",
+    "answer": "Rejected answer",
+    "edit": "Edit",
+    "save": "Save",
+    "cancel": "Cancel",
+    "retry": "Retry the missing lines",
+    "invalid": "Not translated, or the codes don't match the original."
+  },
   "visualTranslationEditor": {
     "screenshotLoaded": "Screenshot loaded",
     "imageExported": "Image exported",

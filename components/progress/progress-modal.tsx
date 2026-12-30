@@ -100,7 +100,7 @@ export function ProgressModal({
               <button
                 onClick={onCancel}
                 className="p-1 hover:bg-noir-100 dark:hover:bg-noir-700 rounded text-red-500"
-                title="Cancel"
+                title={t('progressUi.cancel')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -143,7 +143,7 @@ export function ProgressModal({
               <button
                 onClick={onMinimize}
                 className="p-2 hover:bg-noir-100 dark:hover:bg-noir-700 rounded"
-                title="Minimize"
+                title={t('progressUi.minimize')}
               >
                 <Minimize2 className="w-4 h-4" />
               </button>
@@ -153,7 +153,7 @@ export function ProgressModal({
               <button
                 onClick={onClose}
                 className="p-2 hover:bg-noir-100 dark:hover:bg-noir-700 rounded"
-                title="Close"
+                title={t('progressUi.close')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -189,7 +189,7 @@ export function ProgressModal({
           {/* Stato */}
           <div className="mb-4">
             <div className="text-sm font-medium text-noir-700 dark:text-noir-300 mb-1">
-              Status
+              {t('progressUi.status')}
             </div>
             <div className={cn(
               'text-sm',
@@ -207,7 +207,7 @@ export function ProgressModal({
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div>
               <div className="font-medium text-noir-700 dark:text-noir-300 mb-1">
-                Elapsed time
+                {t('progressUi.elapsed')}
               </div>
               <div className="text-noir-600 dark:text-noir-400">
                 {formatDuration(elapsedTime)}
@@ -217,7 +217,7 @@ export function ProgressModal({
             {operation.estimatedEndTime && isInProgress && (
               <div>
                 <div className="font-medium text-noir-700 dark:text-noir-300 mb-1">
-                  Time remaining
+                  {t('progressUi.remaining')}
                 </div>
                 <div className="text-noir-600 dark:text-noir-400">
                   {formatDuration(operation.estimatedEndTime.getTime() - Date.now())}
@@ -230,7 +230,7 @@ export function ProgressModal({
           {hasError && operation.error && (
             <div className="mt-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
               <div className="text-sm font-medium text-red-800 dark:text-red-200 mb-1">
-                Error
+                {t('progressUi.error')}
               </div>
               <div className="text-sm text-red-700 dark:text-red-300">
                 {operation.error.message}
@@ -242,7 +242,7 @@ export function ProgressModal({
           {isCompleted && !hasError && !!operation.result && (
             <div className="mt-4 p-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
               <div className="text-sm font-medium text-green-800 dark:text-green-200 mb-1">
-                Completed successfully
+                {t('progressUi.success')}
               </div>
               {typeof operation.result === 'string' && (
                 <div className="text-sm text-green-700 dark:text-green-300">
@@ -260,7 +260,7 @@ export function ProgressModal({
               onClick={onCancel}
               className="px-4 py-2 text-sm font-medium text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
             >
-              Cancel
+              {t('progressUi.cancel')}
             </button>
           )}
           
@@ -269,7 +269,7 @@ export function ProgressModal({
               onClick={onClose}
               className="px-4 py-2 text-sm font-medium text-white glass-red rounded-lg transition-colors"
             >
-              Close
+              {t('progressUi.close')}
             </button>
           )}
         </div>

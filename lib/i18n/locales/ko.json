@@ -1,4 +1,26 @@
 {
+  "progressUi": {
+    "cancel": "취소",
+    "minimize": "최소화",
+    "close": "닫기",
+    "status": "상태",
+    "elapsed": "경과 시간",
+    "remaining": "남은 시간",
+    "error": "오류",
+    "success": "완료되었습니다",
+    "initializing": "초기화 중…",
+    "completed": "완료",
+    "cancelled": "취소됨"
+  },
+  "stringItRejects": {
+    "hint": "J·K 이동, E 편집, R 다시 시도. 수정한 내용은 다음 실행 때 게임에 적용됩니다.",
+    "answer": "거부된 응답",
+    "edit": "편집",
+    "save": "저장",
+    "cancel": "취소",
+    "retry": "누락된 줄 다시 시도",
+    "invalid": "번역이 없거나 코드가 원문과 다릅니다."
+  },
   "visualTranslationEditor": {
     "screenshotLoaded": "스크린샷이 로드되었습니다",
     "imageExported": "이미지가 내보내졌습니다",

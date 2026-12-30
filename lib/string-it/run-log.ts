@@ -11,7 +11,7 @@
 
 import { invoke, isTauri } from '@/lib/tauri-api';
 import type { DisplayHint } from '@/lib/string-it/display-hint';
-import type { TranslationPlan } from '@/lib/string-it/plan';
+import type { MethodId, TranslationPlan } from '@/lib/string-it/plan';
 import type { FolderSnapshot } from '@/lib/string-it/restore';
 import type { SamplePair } from '@/lib/string-it/sample';
 
@@ -98,8 +98,18 @@ export function summarizePlan(plan: TranslationPlan): RunPlanSummary {
   };
 }
 
+/** Com'è finita la corsa (AR-18). */
+export type RunEnd = 'written' | 'nothing' | 'stopped' | 'error';
+
 export interface RunResult {
   startedAt: number;
+  /** Mancano se la corsa non è arrivata in fondo (app chiusa a metà). */
+  outcome?: RunEnd;
+  finishedAt?: number;
+  /** Il metodo che ha scritto, o quello che si è fermato o rotto. */
+  method?: MethodId;
+  /** Righe al minuto, senza le riprese. */
+  rate?: number;
   entries: RunLogEntry[];
   /** Piano letto all'avvio (AR-04): senza, il referto non dice perché ha scelto quel metodo. */
   plan?: RunPlanSummary;
@@ -160,6 +170,26 @@ export async function loadLatestRunResult(gameKey: string): Promise<RunResult | 
     // Comando non disponibile o file illeggibile: vale la copia locale.
   }
   return local;
+}
+
+export function runOutcome(end: { stopped: boolean; failed: boolean; exhausted: boolean }): RunEnd {
+  if (end.stopped) return 'stopped';
+  if (end.failed) return 'error';
+  return end.exhausted ? 'nothing' : 'written';
+}
+
+export function finishRun(
+  result: RunResult,
+  end: { outcome: RunEnd; method?: MethodId; rate?: number },
+  now = Date.now(),
+): RunResult {
+  return {
+    ...result,
+    outcome: end.outcome,
+    finishedAt: now,
+    ...(end.method && end.outcome !== 'nothing' ? { method: end.method } : {}),
+    ...(end.rate ? { rate: end.rate } : {}),
+  };
 }
 
 export function appendEntry(result: RunResult, entry: RunLogEntry): RunResult {

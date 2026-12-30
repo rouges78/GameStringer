@@ -1,4 +1,26 @@
 {
+  "progressUi": {
+    "cancel": "Cancelar",
+    "minimize": "Minimizar",
+    "close": "Fechar",
+    "status": "Status",
+    "elapsed": "Tempo decorrido",
+    "remaining": "Tempo restante",
+    "error": "Erro",
+    "success": "Concluído",
+    "initializing": "Iniciando…",
+    "completed": "Concluído",
+    "cancelled": "Cancelado"
+  },
+  "stringItRejects": {
+    "hint": "J e K para mover, E para editar, R para tentar de novo. As correções entram no jogo na próxima execução.",
+    "answer": "Resposta rejeitada",
+    "edit": "Editar",
+    "save": "Salvar",
+    "cancel": "Cancelar",
+    "retry": "Tentar de novo as linhas que faltam",
+    "invalid": "Falta a tradução ou os códigos não coincidem com o original."
+  },
   "visualTranslationEditor": {
     "screenshotLoaded": "Screenshot carregado",
     "imageExported": "Imagem exportada",

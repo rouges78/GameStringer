@@ -1,7 +1,10 @@
 // L'esito del Tracciante (SG-01) riordina il piano: il metodo i cui codici si
 // sono visti nel gioco passa in testa, quello non visto va in fondo e non si
 // prova. L'esito resta salvato per gioco; si può rifare la prova o azzerarlo.
+// Sta in localStorage e su disco: la copia del browser si perde se l'app viene
+// chiusa subito (Heritage, 25/12/2026).
 
+import { invoke } from '@/lib/tauri-api';
 import type { MethodId, TranslationPlan } from '@/lib/string-it/plan';
 import type { TraceResult } from '@/lib/string-it/trace-run';
 
@@ -43,10 +46,31 @@ export function loadTrace(gameKey: string): TraceVerdicts {
   }
 }
 
+function writeDisk(gameKey: string, verdicts: TraceVerdicts): void {
+  // Fuori da Tauri o disco non scrivibile: resta la copia in localStorage.
+  void (async () => invoke('save_trace_verdicts', { gameKey, verdicts }))().catch(() => {});
+}
+
 export function saveTrace(gameKey: string, method: MethodId, verdict: TraceVerdict): void {
-  localStorage.setItem(keyOf(gameKey), JSON.stringify({ ...loadTrace(gameKey), [method]: verdict }));
+  const verdicts = { ...loadTrace(gameKey), [method]: verdict };
+  localStorage.setItem(keyOf(gameKey), JSON.stringify(verdicts));
+  writeDisk(gameKey, verdicts);
 }
 
 export function clearTrace(gameKey: string): void {
   localStorage.removeItem(keyOf(gameKey));
+  // Un oggetto vuoto, non la cancellazione: così il disco dice «azzerato».
+  writeDisk(gameKey, {});
+}
+
+/** Riporta in localStorage l'esito salvato su disco. `true` se è cambiato qualcosa. */
+export async function syncTrace(gameKey: string): Promise<boolean> {
+  try {
+    const disk = await invoke<TraceVerdicts | null>('load_trace_verdicts', { gameKey });
+    if (!disk || JSON.stringify(disk) === JSON.stringify(loadTrace(gameKey))) return false;
+    localStorage.setItem(keyOf(gameKey), JSON.stringify(disk));
+    return true;
+  } catch {
+    return false;
+  }
 }

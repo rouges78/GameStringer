@@ -5,6 +5,12 @@ import { ProgressModal } from '@/components/progress/progress-modal';
 import { ProgressNotificationComponent } from '@/components/progress/progress-notification';
 import type { OperationProgress, ProgressNotification } from '@/lib/types/progress';
 
+// Senza provider le chiavi resterebbero grezze: si risolvono sull'inglese.
+vi.mock('@/lib/i18n', async () => {
+  const en = (await import('@/lib/i18n/locales/en.json')).default as unknown as Record<string, Record<string, string>>;
+  return { useTranslation: () => ({ t: (k: string) => { const [a, b] = k.split('.'); return a === 'progressUi' ? en[a][b] : k; } }) };
+});
+
 // Mock delle funzioni di utilità
 vi.mock('@/lib/utils/progress-calculations', () => ({
   formatDuration: vi.fn((ms) => `${Math.floor(ms / 1000)}s`),

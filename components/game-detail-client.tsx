@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useStringItRun } from '@/hooks/use-string-it-run';
 
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
@@ -41,14 +41,15 @@ import { outcomeReason } from '@/lib/string-it/executors/types';
 import { pageRouteFor, engineMatches } from '@/lib/string-it/route';
 import type { DisplayHint } from '@/lib/string-it/display-hint';
 import type { SamplePair } from '@/lib/string-it/sample';
-import { appendEntry, linkAction, loadLatestRunResult, loadRunResult, recordingToast, saveRunResult, summarizePlan, type RunCounts, type RunLogEntry, type RunResult } from '@/lib/string-it/run-log';
+import { appendEntry, finishRun, runOutcome, linkAction, loadLatestRunResult, loadRunResult, recordingToast, saveRunResult, summarizePlan, type RunCounts, type RunLogEntry, type RunResult } from '@/lib/string-it/run-log';
 import { StringItResultPanel } from '@/components/game-detail/string-it-result-panel';
 import { StringItTrace } from '@/components/game-detail/string-it-trace';
-import { applyTrace, loadTrace } from '@/lib/string-it/trace-order';
+import { applyTrace, loadTrace, syncTrace } from '@/lib/string-it/trace-order';
 import { findParkedCheckpoint, reuseParkedCheckpoint, snapshotGameFolder, type ParkedCheckpoint } from '@/lib/string-it/restore';
 import { titleSuccessRate } from '@/lib/string-it/run-state';
 import { clearStop, isStopRequested, requestStop } from '@/lib/string-it/stop';
 import { StringItEstimate } from '@/components/game-detail/string-it-estimate';
+import { takeRate } from '@/lib/string-it/estimate';
 import { ParkedCheckpointDialog } from '@/components/game-detail/parked-checkpoint-dialog';
 import { projectService } from '@/lib/services/translation-projects';
 import { gamePathKey } from '@/lib/game-path';
@@ -285,6 +286,15 @@ export default function GameDetailPage() {
     translationPlanRef.current = plan;
     setTranslationPlan(plan);
   };
+  // L'esito su disco può essere più nuovo di quello del browser: se cambia, si riordina.
+  useEffect(() => {
+    if (!gameId) return;
+    void syncTrace(gameId).then(changed => {
+      const { raw, key } = rawPlanRef.current;
+      if (changed && key === gameId) storePlan(raw, key);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameId]);
   const [engineInfo, setEngineInfo] = useState<{
     engine: string;
     can_patch: boolean;
@@ -478,7 +488,13 @@ export default function GameDetailPage() {
   }, [showLangPicker]);
 
   // Auto-Translate one-click flow
-  const [stringItRun, runUi] = useStringItRun();
+  const [stringItRun, runUiBase] = useStringItRun();
+  // Com'è finita la corsa (AR-18): lo segna il ramo, lo scrive la chiusura.
+  const runEndRef = useRef({ stopped: false, failed: false });
+  const runUi = useMemo(() => ({
+    ...runUiBase,
+    error: (error: string) => { runEndRef.current.failed = true; runUiBase.error(error); },
+  }), [runUiBase]);
 
   // Pre-computed translation strategy (populated on page load)
   const [translationStrategy, setTranslationStrategy] = useState<{
@@ -2386,6 +2402,8 @@ export default function GameDetailPage() {
     autoTranslateRunningRef.current = true;
     autoTranslateStartedAtRef.current = Date.now();
     clearStop(installPath);
+    runEndRef.current = { stopped: false, failed: false };
+    takeRate();
     {
       const fresh: RunResult = { startedAt: autoTranslateStartedAtRef.current, entries: [] };
       setLastRun(fresh);
@@ -2484,12 +2502,14 @@ export default function GameDetailPage() {
           ? `${r.totalTranslated}/${r.total} · ${r.rebuild.wads_rebuilt.join(', ')} · ${r.rebuild.strings_written} nel WAD · verifica ${r.rebuild.verified_sample}/${r.rebuild.verified_sample_total}`
           : `${r.totalTranslated}/${r.total}`;
         if (r.stopped) {
+          runEndRef.current.stopped = true;
           runToast.warning(t('gameDetail.dr1Stopped'), { id: toastId, description: detail });
         } else {
           runToast.success(t('gameDetail.dr1Done'), { id: toastId, description: detail });
         }
       } catch (e) {
         await dTracker.fail(e);
+        runEndRef.current.failed = true;
         runToast.error(t('gameDetail.dr1Error'), { id: toastId, description: runErrorText(e).slice(0, 180) });
       }
       return 'finished';
@@ -2530,6 +2550,7 @@ export default function GameDetailPage() {
         });
         if (isStopRequested(installPath)) {
           if (outcome.kind === 'written') recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
+          runEndRef.current.stopped = true;
           await hTracker.stopped(outcome.kind === 'written' ? outcome.written : 0, outcome.kind === 'written' ? outcome.extracted : 0);
           runToast.info(t('gameDetail.runStopped'));
           return 'finished';
@@ -2544,6 +2565,7 @@ export default function GameDetailPage() {
         runToast.success(`Tradotto: ${outcome.written}/${outcome.extracted} stringhe in ${hendrixLanguageName(tgt)}. Rilancia il gioco.`, { id: toastId });
       } catch (e) {
         await hTracker.fail(e);
+        runEndRef.current.failed = true;
         runToast.error(t('gameDetail.errHendrix'), { id: toastId, description: runErrorText(e) });
       }
       return 'finished';
@@ -2780,6 +2802,7 @@ export default function GameDetailPage() {
           // successo da wizard né un errore — il lavoro è nel checkpoint
           // e la patch parziale è applicata. Si chiude sobri.
           vStep(2, 'done', `${r.translated}/${r.total} — ${t('heroJob.stoppedByUser')}`);
+          runEndRef.current.stopped = true;
           await visTracker.stopped(r.translated, r.total);
           runToast.info(t('heroJob.stoppedToast').replace('{n}', String(r.translated)).replace('{total}', String(r.total)));
           return 'finished';
@@ -2870,6 +2893,7 @@ export default function GameDetailPage() {
         });
         if (isStopRequested(installPath)) {
           if (outcome.kind === 'written') recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
+          runEndRef.current.stopped = true;
           await tyTracker.stopped(outcome.kind === 'written' ? outcome.written : 0, outcome.kind === 'written' ? outcome.extracted : 0);
           runToast.info(t('gameDetail.runStopped'));
           return 'finished';
@@ -3331,6 +3355,7 @@ export default function GameDetailPage() {
         });
         if (isStopRequested(installPath)) {
           if (outcome.kind === 'written') recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
+          runEndRef.current.stopped = true;
           await gTracker.stopped(outcome.kind === 'written' ? outcome.written : 0, outcome.kind === 'written' ? outcome.extracted : 0);
           runToast.info(t('gameDetail.runStopped'));
           return 'finished';
@@ -3346,6 +3371,7 @@ export default function GameDetailPage() {
         // Un errore vero (gioco aperto, AI spenta) si mostra; solo l'assenza del
         // .translation inglese rimanda alla pagina dedicata.
         if (!String(e).includes('en.translation')) {
+          runEndRef.current.failed = true;
           runToast.error(t('gameDetail.godotFailed'), { id: gToastId, description: String(e).slice(0, 220) });
           return 'finished';
         }
@@ -3470,6 +3496,7 @@ export default function GameDetailPage() {
             });
             if (isStopRequested(installPath)) {
               if (outcome.kind === 'written') recordRunCounts(outcome.extracted, outcome.written, outcome.model, outcome);
+              runEndRef.current.stopped = true;
               await rmTracker.stopped(outcome.kind === 'written' ? outcome.written : 0, outcome.kind === 'written' ? outcome.extracted : 0);
               runToast.info(t('gameDetail.runStopped'));
               return 'finished';
@@ -3879,6 +3906,7 @@ export default function GameDetailPage() {
     const plan = translationPlanRef.current;
     const ids = methodsToTry(plan, currentEngine());
     let exhausted = false;
+    let ranMethod: MethodId | undefined;
     try {
       if (ids.includes('unity-xunity') && unityHasLanguage()) return;
       // Questi metodi non hanno un riquadro di avanzamento proprio: lo si apre
@@ -3922,13 +3950,25 @@ export default function GameDetailPage() {
         telltale: runPageTool,
         'rpgmaker-json': runRpgMaker,
         'generic-workflow': cancellable(runGenericWorkflow),
-      }, (id, reason) => { passToNextMethod(id, t(skipReasonKey(reason))); }) === 'exhausted';
+      }, (id, reason) => { passToNextMethod(id, t(skipReasonKey(reason))); }, id => { ranMethod = id; }) === 'exhausted';
     } catch (e: unknown) {
       // Un metodo gestisce da sé i propri errori: qui arriva solo l'imprevisto.
       clientLogger.error('[StringIt] corsa interrotta:', e);
       runUi.error(runErrorText(e));
       runToast.error(t('common.erroreDuranteLaTraduzioneAutomatica'), { description: runErrorText(e).slice(0, 180) });
     } finally {
+      const outcome = runOutcome({
+        stopped: runEndRef.current.stopped || isStopRequested(installPath),
+        failed: runEndRef.current.failed,
+        exhausted: exhausted || !ranMethod,
+      });
+      const rate = takeRate();
+      setLastRun(prev => {
+        if (!prev) return prev;
+        const next = finishRun(prev, { outcome, method: ranMethod, rate });
+        if (gameId) saveRunResult(gameId, next);
+        return next;
+      });
       runUi.end();
       clearStop(installPath);
       autoTranslateRunningRef.current = false;
@@ -4789,7 +4829,7 @@ export default function GameDetailPage() {
           )}
           {translationPlan && <StringItPlan plan={translationPlan} />}
           {translationPlan && !stringItRun.busy && (
-            <StringItEstimate engineId={methodsToTry(translationPlan, currentEngine())[0]?.split('-')[0].replace('tyrano', 'tyranoscript')} lines={lastRun?.counts?.extracted} />
+            <StringItEstimate engineId={methodsToTry(translationPlan, currentEngine())[0]?.split('-')[0].replace('tyrano', 'tyranoscript')} gamePath={game.installPath} counts={lastRun?.counts} />
           )}
           {/* Scelte tecniche (preset di costo, motore locale/online, indice):
               i default vanno bene, quindi stanno dietro "Opzioni avanzate". */}
@@ -4899,6 +4939,7 @@ export default function GameDetailPage() {
             gameKey={gameId}
             busy={stringItRun.busy || tracing}
             onEntry={addRunEntry}
+            onRetry={handleStringIt}
           />
           <StringItTrace
             plan={translationPlan}

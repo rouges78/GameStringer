@@ -10,6 +10,8 @@ export interface RejectLine {
   rule: MissCause;
   /** Quante righe del gioco hanno questo testo. */
   rows: number;
+  /** Lingua di destinazione della corsa: dice quale checkpoint correggere. */
+  lang?: string;
 }
 
 /** Ripassa le risposte registrate nel filtro di oggi. */

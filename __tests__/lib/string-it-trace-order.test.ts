@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/tauri-api', () => ({ invoke: vi.fn() }));
 
+import { invoke } from '@/lib/tauri-api';
+
 import { runMethodLoop, methodsToTry } from '@/lib/string-it/method-loop';
 import { nextMethod, type MethodId, type TranslationPlan } from '@/lib/string-it/plan';
-import { applyTrace, clearTrace, loadTrace, saveTrace, traceVerdict } from '@/lib/string-it/trace-order';
+import { applyTrace, clearTrace, loadTrace, saveTrace, syncTrace, traceVerdict } from '@/lib/string-it/trace-order';
 import { traceableMethods } from '@/lib/string-it/trace-run';
 
 const m = (id: MethodId, extra = {}) => ({ id, kind: 'static' as const, automatic: true, route: null, blocked_by: null, ...extra });
@@ -75,5 +77,37 @@ describe('esito salvato', () => {
     expect(loadTrace('a')).toEqual({});
     localStorage.setItem('gs.stringit.trace.a', '{rotto');
     expect(loadTrace('a')).toEqual({});
+  });
+});
+
+describe('esito su disco', () => {
+  const disk: Record<string, unknown> = {};
+  beforeEach(() => {
+    vi.mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
+      const { gameKey, verdicts } = args as { gameKey: string; verdicts?: unknown };
+      if (cmd === 'save_trace_verdicts') disk[gameKey] = verdicts;
+      return (disk[gameKey] ?? null) as never;
+    });
+  });
+
+  it('torna anche se localStorage è andato perso', async () => {
+    saveTrace('d', 'unreal-locres', 'seen');
+    localStorage.clear();
+    expect(await syncTrace('d')).toBe(true);
+    expect(loadTrace('d')).toEqual({ 'unreal-locres': 'seen' });
+    expect(await syncTrace('d')).toBe(false);
+  });
+
+  it('un esito azzerato non ritorna dal disco', async () => {
+    saveTrace('e', 'unreal-locres', 'not-seen');
+    clearTrace('e');
+    expect(await syncTrace('e')).toBe(false);
+    expect(loadTrace('e')).toEqual({});
+  });
+
+  it('senza file su disco resta la copia locale', async () => {
+    localStorage.setItem('gs.stringit.trace.f', '{"unreal-locres":"seen"}');
+    expect(await syncTrace('f')).toBe(false);
+    expect(loadTrace('f')).toEqual({ 'unreal-locres': 'seen' });
   });
 });

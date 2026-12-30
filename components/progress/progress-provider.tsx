@@ -1,5 +1,6 @@
 'use client';
 
+import { tStatic } from '@/lib/i18n/t-static';
 import React, { createContext, useContext, useReducer, useCallback, useEffect } from 'react';
 import type { 
   ProgressState, 
@@ -44,7 +45,7 @@ function progressReducer(
         title: config.title,
         description: config.description,
         progress: 0,
-        status: 'Initializing...',
+        status: tStatic('progressUi.initializing'),
         startTime: new Date(),
         canMinimize: config.canMinimize ?? true,
         canCancel: config.canCancel ?? false,
@@ -96,7 +97,7 @@ function progressReducer(
         const completedOperation: OperationProgress = {
           ...operation,
           progress: 100,
-          status: 'Completed',
+          status: tStatic('progressUi.completed'),
           result,
           estimatedEndTime: new Date()
         };
@@ -112,7 +113,7 @@ function progressReducer(
       if (operation) {
         const failedOperation: OperationProgress = {
           ...operation,
-          status: 'Error: ' + error.message,
+          status: `${tStatic('progressUi.error')}: ${error.message}`,
           error
         };
         newOperations.set(id, failedOperation);
@@ -127,7 +128,7 @@ function progressReducer(
       if (operation) {
         const cancelledOperation: OperationProgress = {
           ...operation,
-          status: 'Cancelled'
+          status: tStatic('progressUi.cancelled')
         };
         newOperations.set(id, cancelledOperation);
       }

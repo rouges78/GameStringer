@@ -687,9 +687,12 @@ fn main() {
             commands::run_presence::run_presence,
             commands::run_report::save_run_report,
             commands::run_report::save_run_rejects,
+            commands::run_report::load_run_rejects,
             commands::run_report::snapshot_game_folder,
             commands::run_report::compare_game_folder,
             commands::run_report::load_last_run_report,
+            commands::run_report::save_trace_verdicts,
+            commands::run_report::load_trace_verdicts,
 
             // Godot Engine PCK patcher
             commands::godot_patcher::detect_godot_engine,

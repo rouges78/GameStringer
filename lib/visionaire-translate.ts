@@ -347,7 +347,7 @@ export async function runVisionaireTranslation(opts: {
   const answers = new Map<string, string>();
   const rejects = (): RejectLine[] => Array.from(byText)
     .filter(([text, ix]) => answers.has(text) && !kept.has(text) && translations[ix[0]] === undefined)
-    .map(([text, ix]) => ({ key: String(ix[0]), source: text, raw: answers.get(text)!, rule: missCauseOf(text, answers.get(text)), rows: ix.length }));
+    .map(([text, ix]) => ({ key: String(ix[0]), source: text, raw: answers.get(text)!, rule: missCauseOf(text, answers.get(text)), rows: ix.length, lang: tgt }));
   // Tiene la traduzione per tutte le battute con quel testo; false se è da rifare.
   const keep = (text: string, raw: string): boolean => {
     const out = (raw || '').trim();

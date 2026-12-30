@@ -1,4 +1,26 @@
 {
+  "progressUi": {
+    "cancel": "キャンセル",
+    "minimize": "最小化",
+    "close": "閉じる",
+    "status": "状態",
+    "elapsed": "経過時間",
+    "remaining": "残り時間",
+    "error": "エラー",
+    "success": "正常に完了しました",
+    "initializing": "初期化中…",
+    "completed": "完了",
+    "cancelled": "キャンセルしました"
+  },
+  "stringItRejects": {
+    "hint": "J・Kで移動、Eで編集、Rで再試行。修正は次の実行でゲームに反映されます。",
+    "answer": "却下された回答",
+    "edit": "編集",
+    "save": "保存",
+    "cancel": "キャンセル",
+    "retry": "不足している行を再試行",
+    "invalid": "未翻訳か、コードが原文と一致しません。"
+  },
   "visualTranslationEditor": {
     "screenshotLoaded": "スクリーンショットを読み込みました",
     "imageExported": "画像をエクスポートしました",

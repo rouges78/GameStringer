@@ -1,4 +1,26 @@
 {
+  "progressUi": {
+    "cancel": "Annulla",
+    "minimize": "Riduci",
+    "close": "Chiudi",
+    "status": "Stato",
+    "elapsed": "Tempo trascorso",
+    "remaining": "Tempo rimanente",
+    "error": "Errore",
+    "success": "Completata",
+    "initializing": "Avvio…",
+    "completed": "Completata",
+    "cancelled": "Annullata"
+  },
+  "stringItRejects": {
+    "hint": "J e K per muoverti, E per modificare, R per riprovare. Le correzioni entrano nel gioco alla prossima corsa.",
+    "answer": "Risposta scartata",
+    "edit": "Modifica",
+    "save": "Salva",
+    "cancel": "Annulla",
+    "retry": "Riprova le righe mancanti",
+    "invalid": "Manca la traduzione o i codici non tornano uguali all'originale."
+  },
   "visualTranslationEditor": {
     "screenshotLoaded": "Screenshot caricato",
     "imageExported": "Immagine esportata",

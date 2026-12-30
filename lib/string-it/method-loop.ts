@@ -63,6 +63,7 @@ export async function runMethodLoop(
   ids: MethodId[],
   runners: MethodRunners,
   onSkipped: (id: MethodId, reason: string) => void,
+  onRun?: (id: MethodId) => void,
 ): Promise<'finished' | 'exhausted'> {
   for (const id of ids) {
     const reason = plan?.methods.find(m => m.id === id)?.skip_reason;
@@ -72,6 +73,7 @@ export async function runMethodLoop(
     }
     const run = runners[id];
     if (!run) throw new Error(`String it: nessun esecutore per ${id}`);
+    onRun?.(id);
     if (await run() === 'finished') return 'finished';
   }
   return 'exhausted';

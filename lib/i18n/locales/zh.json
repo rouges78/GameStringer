@@ -1,4 +1,26 @@
 {
+  "progressUi": {
+    "cancel": "取消",
+    "minimize": "最小化",
+    "close": "关闭",
+    "status": "状态",
+    "elapsed": "已用时间",
+    "remaining": "剩余时间",
+    "error": "错误",
+    "success": "已成功完成",
+    "initializing": "正在初始化…",
+    "completed": "已完成",
+    "cancelled": "已取消"
+  },
+  "stringItRejects": {
+    "hint": "J、K 移动，E 编辑，R 重试。修改会在下次运行时写入游戏。",
+    "answer": "被拒绝的回答",
+    "edit": "编辑",
+    "save": "保存",
+    "cancel": "取消",
+    "retry": "重试缺失的行",
+    "invalid": "未翻译，或代码与原文不一致。"
+  },
   "visualTranslationEditor": {
     "screenshotLoaded": "截图已加载",
     "imageExported": "图片已导出",

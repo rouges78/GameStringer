@@ -13,6 +13,9 @@ import { thresholdBar, TICKS } from '@/lib/string-it/threshold';
 import { shouldAskForSupport, markSupportAsked } from '@/lib/donation-gate';
 import { sampleFlags } from '@/lib/string-it/sample';
 import { StringItSampleTable } from '@/components/game-detail/string-it-sample-table';
+import { StringItRejectsTable } from '@/components/game-detail/string-it-rejects-table';
+import { loadRejects } from '@/lib/string-it/reject-edits';
+import type { RejectLine } from '@/lib/string-it/rejects';
 
 const ICON: Record<RunLogLevel, typeof Info> = {
   success: CheckCircle2,
@@ -51,6 +54,7 @@ export function StringItResultPanel({
   gameKey,
   busy,
   onEntry,
+  onRetry,
 }: {
   lastRun: RunResult | null;
   gamePath?: string;
@@ -58,6 +62,8 @@ export function StringItResultPanel({
   gameKey?: string;
   busy: boolean;
   onEntry: (entry: RunLogEntry) => void;
+  /** Rilancia String it: riprende dal checkpoint e riprova solo le righe mancanti. */
+  onRetry?: () => void;
 }) {
   const { t } = useTranslation();
   const [restorable, setRestorable] = useState(false);
@@ -67,6 +73,18 @@ export function StringItResultPanel({
   const [verifyOffer, setVerifyOffer] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [sampleOpen, setSampleOpen] = useState(false);
+  // Le righe scartate (UI-11): le salva solo chi ha il registro (oggi Visionaire).
+  const [rejects, setRejects] = useState<RejectLine[]>([]);
+  const [cause, setCause] = useState<MissCause | null>(null);
+  const runAt = lastRun?.startedAt;
+  const hasMisses = !!lastRun?.counts?.byCause;
+  useEffect(() => {
+    setRejects([]);
+    if (!gameKey || runAt === undefined || !hasMisses || busy) return;
+    let alive = true;
+    loadRejects(gameKey, runAt).then(list => { if (alive && Array.isArray(list)) setRejects(list); });
+    return () => { alive = false; };
+  }, [gameKey, runAt, hasMisses, busy]);
 
   // Si ricontrolla a fine corsa e dopo ogni ripristino.
   useEffect(() => {
@@ -208,12 +226,19 @@ export function StringItResultPanel({
               {!!lastRun.counts.unchanged && (
                 <span>{t('stringItResult.unchanged').replace('{n}', lastRun.counts.unchanged.toLocaleString())}</span>
               )}
-              {MISS_CAUSES.filter(c => (lastRun.counts?.byCause?.[c] ?? 0) > 0).map(c => (
-                <span key={c} className="inline-flex items-center gap-1">
-                  <span className={`inline-block h-1.5 w-1.5 rounded-[1px] ${CAUSE_TONE[c]}`} aria-hidden="true" />
-                  {t(`stringItResult.cause.${c}`).replace('{n}', lastRun.counts!.byCause![c]!.toLocaleString())}
-                </span>
-              ))}
+              {MISS_CAUSES.filter(c => (lastRun.counts?.byCause?.[c] ?? 0) > 0).map(c => {
+                const label = t(`stringItResult.cause.${c}`).replace('{n}', lastRun.counts!.byCause![c]!.toLocaleString());
+                const swatch = <span className={`inline-block h-1.5 w-1.5 rounded-[1px] ${CAUSE_TONE[c]}`} aria-hidden="true" />;
+                // Cliccabile solo se le righe ci sono e la traduzione è ancora nel gioco.
+                return restorable && !busy && gamePath && rejects.some(r => r.rule === c) ? (
+                  <button key={c} type="button" onClick={() => setCause(c)}
+                    className="inline-flex items-center gap-1 underline underline-offset-2 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rouge-300">
+                    {swatch}{label}
+                  </button>
+                ) : (
+                  <span key={c} className="inline-flex items-center gap-1">{swatch}{label}</span>
+                );
+              })}
             </p>
           )}
         </div>
@@ -266,6 +291,15 @@ export function StringItResultPanel({
           </button>
           <StringItSampleTable open={sampleOpen} onOpenChange={setSampleOpen} sample={lastRun.sample} gamePath={gamePath} />
         </>
+      )}
+      {cause && gamePath && (
+        <StringItRejectsTable
+          lines={rejects.filter(r => r.rule === cause)}
+          title={t(`stringItResult.cause.${cause}`).replace('{n}', String(rejects.filter(r => r.rule === cause).reduce((n, r) => n + r.rows, 0)))}
+          gamePath={gamePath}
+          onClose={() => setCause(null)}
+          onRetry={onRetry}
+        />
       )}
       {succeeded && lastRun?.counts && askedRun === lastRun.startedAt && (
         <div className="mt-1.5 rounded-md border border-noir-700 px-2 py-1.5">
