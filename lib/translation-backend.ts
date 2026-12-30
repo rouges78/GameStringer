@@ -28,7 +28,7 @@
 export type TranslationBackend = 'cloud' | 'ollama';
 
 /** Motori file-based che leggono questa impostazione. */
-export type BackendEngine = 'renpy' | 'rpgmaker' | 'tyrano' | 'visionaire' | 'hendrix' | 'danganronpa';
+export type BackendEngine = 'renpy' | 'rpgmaker' | 'tyrano' | 'visionaire' | 'hendrix' | 'danganronpa' | 'godot';
 
 /**
  * Chiave per-motore. `gs_renpy_backend` è la chiave che il flusso Ren'Py già
@@ -108,7 +108,7 @@ export function clearTranslationBackend(engine: BackendEngine): void {
 }
 
 /** Motori che oggi leggono davvero questa impostazione (per la UI). */
-export const BACKEND_ENGINES: BackendEngine[] = ['renpy', 'danganronpa', 'visionaire', 'tyrano', 'rpgmaker', 'hendrix'];
+export const BACKEND_ENGINES: BackendEngine[] = ['renpy', 'danganronpa', 'visionaire', 'tyrano', 'rpgmaker', 'hendrix', 'godot'];
 
 const MIGRATED_KEY = 'gs_backend_migrated_v1';
 

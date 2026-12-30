@@ -11,7 +11,7 @@ import { invoke } from '@/lib/tauri-api';
 import { buildSample, pairsFromMap, type SamplePair } from '@/lib/string-it/sample';
 import { ollamaArgs } from '@/lib/ai/ollama-endpoint';
 import { translateWithFallbackBatched } from '@/lib/ai/ai-translate-direct';
-import { getGlobalTranslationBackend, type TranslationBackend } from '@/lib/translation-backend';
+import { getTranslationBackend, type TranslationBackend } from '@/lib/translation-backend';
 import { acceptOfflineTranslation, withOriginalEdges } from '@/lib/hendrix-translate';
 import { chainAnswers, type MissCause } from '@/lib/string-it/run-log';
 import { clientLogger } from '@/lib/client-logger';
@@ -78,7 +78,7 @@ export async function runGodotTranslation(opts: {
 }): Promise<{ applied: number; total: number; unchanged: number; byCause: Partial<Record<MissCause, number>>; model: string; sample?: SamplePair[] }> {
   const tgt = (opts.targetLang || 'it').toLowerCase();
   const model = opts.model || 'gemma4:e4b';
-  const backend = opts.backend || getGlobalTranslationBackend() || 'ollama';
+  const backend = opts.backend || getTranslationBackend('godot');
   const CHUNK = opts.chunkSize || 40;
   // Chi ha tradotto davvero, per il referto della corsa (AR-04).
   let cloudProvider = '';
@@ -87,6 +87,8 @@ export async function runGodotTranslation(opts: {
   const progressPath = `${opts.gamePath.replace(/[\\/]+$/, '')}/gamestringer_godot_${tgt}.json`;
 
   report({ phase: 'extract', done: 0, total: 0 });
+  // L'estrazione rimette comunque il .pck originale: qui si sa se era già tradotto.
+  const wasTranslated = await invoke<boolean>('restore_godot_pck', { gamePath: opts.gamePath });
   const extraction = await invoke<{ strings: string[]; messages: number }>(
     'extract_godot_translation_strings', { gamePath: opts.gamePath }
   );
@@ -212,6 +214,12 @@ export async function runGodotTranslation(opts: {
     const c = lastMiss[row.original] ?? 'incomplete';
     byCause[c] = (byCause[c] ?? 0) + 1;
   }
+  const modelLabel = backend === 'cloud' ? `cloud:${cloudProvider || 'sconosciuto'}` : `ollama:${model}`;
+  // Annullata su un gioco ancora in inglese: si tiene il checkpoint e il gioco
+  // non si tocca, invece di lasciarlo tradotto a pezzi (Galley House, 30/12/2026).
+  if (isStopRequested(opts.gamePath) && !wasTranslated) {
+    return { applied: 0, total, unchanged, byCause, sample: buildSample(pairsFromMap(translations)), model: modelLabel };
+  }
   report({ phase: 'apply', done, total });
   const r = await invoke<{ translated: number; total: number }>('apply_godot_translation', {
     gamePath: opts.gamePath, translations,
@@ -220,6 +228,6 @@ export async function runGodotTranslation(opts: {
   return {
     applied: r.translated, total: r.total, unchanged, byCause,
     sample: buildSample(pairsFromMap(translations)),
-    model: backend === 'cloud' ? `cloud:${cloudProvider || 'sconosciuto'}` : `ollama:${model}`,
+    model: modelLabel,
   };
 }

@@ -64,7 +64,7 @@ import { requestDanganronpaStop } from '@/lib/danganronpa-translate';
 import { BackendPicker } from '@/components/translation/backend-picker';
 import { ChainPresetPicker } from '@/components/translation/chain-preset-picker';
 import { getChainPreset, setChainPreset, type ChainPreset } from '@/lib/translation/chain-presets';
-import { getTranslationBackend, getGlobalTranslationBackend, setTranslationBackend, migrateLegacyBackendChoice, BACKEND_ENGINES, type BackendEngine, type TranslationBackend } from '@/lib/translation-backend';
+import { getTranslationBackend, setTranslationBackend, migrateLegacyBackendChoice, BACKEND_ENGINES, type BackendEngine, type TranslationBackend } from '@/lib/translation-backend';
 import { rpgmakerExecutor } from '@/lib/string-it/executors/rpgmaker';
 import { unrealLocresExecutor, UE_ERR_NO_EFFECT } from '@/lib/string-it/executors/unreal-locres';
 import { startHeroTracking } from '@/lib/hero-job-tracking';
@@ -556,6 +556,7 @@ export default function GameDetailPage() {
   // ignorava la scelta del tutto.
   const [hxBackendChoice, setHxBackendChoice] = useState<TranslationBackend>('ollama');
   const [rpgBackendChoice, setRpgBackendChoice] = useState<TranslationBackend>('ollama');
+  const [gdBackendChoice, setGdBackendChoice] = useState<TranslationBackend>('ollama');
   useEffect(() => {
     // prima la migrazione una-tantum (chi aveva una API key otteneva il cloud
     // per deduzione: quella deduzione diventa una scelta scritta), poi si legge
@@ -564,6 +565,7 @@ export default function GameDetailPage() {
     setTyBackendChoice(getTranslationBackend('tyrano'));
     setHxBackendChoice(getTranslationBackend('hendrix'));
     setRpgBackendChoice(getTranslationBackend('rpgmaker'));
+    setGdBackendChoice(getTranslationBackend('godot'));
   }, []);
   const changeVisBackend = (v: TranslationBackend) => {
     setVisBackendChoice(v);
@@ -580,6 +582,10 @@ export default function GameDetailPage() {
   const changeRpgBackend = (v: TranslationBackend) => {
     setRpgBackendChoice(v);
     setTranslationBackend('rpgmaker', v);
+  };
+  const changeGdBackend = (v: TranslationBackend) => {
+    setGdBackendChoice(v);
+    setTranslationBackend('godot', v);
   };
 
   // Lotto di prova: traduce poche stringhe ma genera comunque i file tl/, così
@@ -3346,8 +3352,7 @@ export default function GameDetailPage() {
           gamePath: installPath,
           targetLang: gTgt,
           gameId: game.id || (game.appid ? String(game.appid) : undefined),
-          // Come prima: il runner Godot non ha un selettore, segue il default globale.
-          backend: getGlobalTranslationBackend() || 'ollama',
+          backend: gdBackendChoice,
           onProgress: (p) => {
             if (p.phase === 'translate') { runToast.loading(`Godot: traduzione ${p.done}/${p.total}... (ripresa salvata)`, { id: gToastId }); gTracker.onProgress(p.done, p.total); }
             else if (p.phase === 'apply') runToast.loading(t('gameDetail.loadingGodotApply'), { id: gToastId });
@@ -4841,7 +4846,7 @@ export default function GameDetailPage() {
               Il ramo cloud della pipeline Ren'Py esisteva dal 07/08 ma era
               pilotabile SOLO da localStorage: nessun pulsante, quindi per
               l'utente non esisteva — un ramo senza interruttore nasce già
-              irraggiungibile. Dal 15/08 TUTTI e sei i motori file-based
+              irraggiungibile. Dal 15/08 TUTTI e sette i motori file-based
               hanno ramo cloud E picker montato qui. ⚠️ Questo commento è
               già stato bugiardo due volte (diceva «restano Hendrix e RPG
               Maker» a lavoro fatto) e la roadmap l'ha copiato: se cambi i
@@ -4890,6 +4895,13 @@ export default function GameDetailPage() {
             <BackendPicker
               value={rpgBackendChoice}
               onChange={changeRpgBackend}
+              disabled={stringItRun.busy || tracing}
+            />
+          )}
+          {translationStrategy?.method === 'godot' && (
+            <BackendPicker
+              value={gdBackendChoice}
+              onChange={changeGdBackend}
               disabled={stringItRun.busy || tracing}
             />
           )}
