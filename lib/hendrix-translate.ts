@@ -42,6 +42,50 @@ function codeKey(s: string): string {
   return (s.match(CODE) ?? []).slice().sort().join('');
 }
 
+// Look Outside (30/12/2026): 768 righe avevano perso il colore, perché il modello
+// dimentica \C[n] e la riparazione lo accoda in fondo. Le parole colorate vanno
+// al modello come <cN>…</cN>: su 40 di quelle righe i codici restano al loro
+// posto 31 volte contro 6.
+const PAIR = /(\\C\[0*[1-9]\d*\])([\s\S]*?)(\\C\[0+\])/g;
+const colorOf = (code: string) => String(Number(code.slice(3, -1)));
+const tagColors = (s: string) => s.replace(PAIR, (_, open, text) => `<c${colorOf(open)}>${text}</c${colorOf(open)}>`);
+
+/** Rimette i codici al posto delle etichette; null se ne resta una fuori posto. */
+function untagColors(orig: string, out: string): string | null {
+  const pairs = [...orig.matchAll(PAIR)];
+  const back = out.replace(/<c(\d+)>([\s\S]*?)<\/c\1>/g, (tag, n, text) => {
+    const i = pairs.findIndex(p => colorOf(p[1]) === n);
+    if (i < 0) return tag;
+    const [[, open, , close]] = pairs.splice(i, 1);
+    return open + text + close;
+  });
+  return /<\/?c\d+>/.test(back) ? null : back;
+}
+
+/** Traduce con le parole colorate marcate; chi torna senza i codici si richiede com'era. */
+export async function translateKeepingColors(
+  texts: string[],
+  call: (texts: string[]) => Promise<string[]>,
+): Promise<string[]> {
+  const tagged = texts.map(tagColors);
+  const outs = await call(tagged);
+  const retry: number[] = [];
+  const result = texts.map((text, i) => {
+    // Le righe di un blocco vanno in un solo prompt: chi non ha coppie può
+    // copiare le etichette dalle vicine, anche se non ne aveva.
+    if (tagged[i] === text && !/<\/?c\d+>/.test(outs[i] || '')) return outs[i];
+    const back = untagColors(text, outs[i] || '');
+    if (back !== null && codeKey(restoreBraces(text, back)) === codeKey(text)) return back;
+    retry.push(i);
+    return '';
+  });
+  if (retry.length) {
+    const again = await call(retry.map(i => texts[i]));
+    retry.forEach((i, k) => { result[i] = again[k]; });
+  }
+  return result;
+}
+
 /**
  * Valida (ed eventualmente ripara) una traduzione del batch offline.
  * Ritorna la stringa da accettare, o null se va scartata (retry al resume).
@@ -153,7 +197,7 @@ export async function runHendrixTranslation(opts: {
   // Chi ha tradotto davvero, per il referto della corsa (AR-04): in cloud lo
   // dice la catena dei provider, in locale è il modello Ollama.
   let cloudProvider = '';
-  const translateSlice = async (texts: string[]): Promise<string[]> => {
+  const callEngine = async (texts: string[]): Promise<string[]> => {
     if (backend === 'cloud') {
       const res = await translateWithFallbackBatched({
         texts,
@@ -165,6 +209,7 @@ export async function runHendrixTranslation(opts: {
           'Preserve ALL control codes EXACTLY as they appear, in the same position:',
           'backslash codes like \\C[n] \\N[n] \\V[n] \\I[n], \\. \\! \\| \\^,',
           'curly-brace tokens like {ITEM}, and %1..%9 placeholders.',
+          'Keep <cN>...</cN> highlight tags around the words that translate the highlighted ones.',
           'Do not translate, remove, reorder or alter them.',
         ].join('\n'),
       }, CHUNK);
@@ -176,6 +221,7 @@ export async function runHendrixTranslation(opts: {
     });
     return res.map(r => r.translated);
   };
+  const translateSlice = (texts: string[]) => translateKeepingColors(texts, callEngine);
   // Stessa validazione per ENTRAMBE le vie: anche il cloud può perdere i
   // codici, e un codice rotto in gioco è peggio di una stringa non tradotta.
   // Uguale all'originale non è una traduzione: quando tutti i provider
