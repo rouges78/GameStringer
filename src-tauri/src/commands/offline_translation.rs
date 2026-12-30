@@ -9,8 +9,20 @@ use serde::{Deserialize, Serialize};
 // davvero — diceva «Online» mentre la traduzione falliva. Una spia verde sopra un
 // motore spento è peggio di una spia rossa: manda a cercare il guasto ovunque
 // tranne dove sta. Punto unico di verità: `ollama_endpoint.rs`.
+use futures::StreamExt;
 use super::context_injection::get_language_name;
 use super::ollama_endpoint::ollama_base_url;
+
+/// Richieste insieme a Ollama nel per-stringa: pari agli slot con cui l'app lo
+/// avvia. Se il server ne ha uno solo le richieste si accodano, senza altra VRAM
+/// (gli slot li decide lui al caricamento): il timeout copre la coda.
+const LANES: usize = 4;
+const LINE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120 * LANES as u64);
+
+/// Esegue i lavori `lanes` alla volta; i risultati tornano nell'ordine di partenza.
+async fn in_lanes<F: std::future::Future>(jobs: Vec<F>, lanes: usize) -> Vec<F::Output> {
+    futures::stream::iter(jobs).buffered(lanes).collect().await
+}
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct OfflineTranslationResult {
@@ -176,8 +188,6 @@ pub async fn offline_translate_batch(
         return Err("Nessun modello installato.".to_string());
     }
 
-    let mut results = Vec::with_capacity(texts.len());
-
     // Prima passata: tutto il batch in UNA chiamata (righe numerate).
     // Prima era un round-trip HTTP per stringa: 26k stringhe = 26k chiamate
     // sequenziali, ore di attesa. Le stringhe multilinea (il \n romperebbe la
@@ -209,32 +219,18 @@ pub async fn offline_translate_batch(
         }
     }
 
-    for (i, text) in texts.iter().enumerate() {
-        let start = std::time::Instant::now();
-        let outcome = match prefill[i].take() {
-            Some(t) => Ok(t),
-            None => call_ollama_translate(text, &source_lang, &target_lang, &model_name, &base).await,
-        };
-        match outcome {
-            Ok(translated) => {
-                results.push(OfflineTranslationResult {
-                    original: text.clone(),
-                    translated,
-                    model: model_name.clone(),
-                    duration_ms: start.elapsed().as_millis() as u64,
-                });
-            }
-            Err(e) => {
-                log::warn!("[OFFLINE] Errore traduzione '{}': {}", &text.chars().take(30).collect::<String>(), e);
-                results.push(OfflineTranslationResult {
-                    original: text.clone(),
-                    translated: format!("[ERRORE] {}", e),
-                    model: model_name.clone(),
-                    duration_ms: start.elapsed().as_millis() as u64,
-                });
-            }
+    let jobs: Vec<_> = texts.into_iter().zip(prefill).map(|(text, ready)| {
+        let (source_lang, target_lang, model, base) = (&source_lang, &target_lang, &model_name, &base);
+        async move {
+            let start = std::time::Instant::now();
+            let outcome = match ready {
+                Some(t) => Ok(t),
+                None => call_ollama_translate(&text, source_lang, target_lang, model, base).await,
+            };
+            to_result("[OFFLINE]", text, outcome, model, start)
         }
-    }
+    }).collect();
+    let results = in_lanes(jobs, LANES).await;
 
     // Contatore ONESTO: il vecchio log diceva "N testi tradotti" contando
     // anche i falliti — 40 errori 404 diventavano "40 tradotti".
@@ -249,6 +245,21 @@ pub async fn offline_translate_batch(
         log::warn!("[OFFLINE] Batch: {} tradotti, {} FALLITI su {} (modello {}, endpoint {})", ok_count, err_count, results.len(), model_name, base);
     }
     Ok(results)
+}
+
+/// Una riga fallita resta al suo posto, marcata `[ERRORE]`: la riconoscono i chiamanti.
+fn to_result(
+    tag: &str,
+    original: String,
+    outcome: Result<String, String>,
+    model: &str,
+    start: std::time::Instant,
+) -> OfflineTranslationResult {
+    let translated = outcome.unwrap_or_else(|e| {
+        log::warn!("{} Errore '{}': {}", tag, original.chars().take(30).collect::<String>(), e);
+        format!("[ERRORE] {}", e)
+    });
+    OfflineTranslationResult { original, translated, model: model.to_string(), duration_ms: start.elapsed().as_millis() as u64 }
 }
 
 /// Modello richiesto se installato, altrimenti il migliore tra gli installati.
@@ -413,7 +424,7 @@ async fn call_ollama_translate(
     base: &str,
 ) -> Result<String, String> {
     let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(120))
+        .timeout(LINE_TIMEOUT)
         .build()
         .map_err(|e| format!("Errore client HTTP: {}", e))?;
 
@@ -576,33 +587,17 @@ pub async fn offline_translate_batch_context(
         return Err("Nessun modello installato.".to_string());
     }
 
-    let mut results = Vec::with_capacity(texts.len());
-    for (i, text) in texts.iter().enumerate() {
+    let jobs: Vec<_> = texts.into_iter().enumerate().map(|(i, text)| {
         let ctx = contexts.get(i).and_then(|c| c.as_deref());
-        let prompt = build_context_prompt(text, ctx, &glossary, &source_lang, &target_lang);
-        let start = std::time::Instant::now();
-        match call_ollama_with_prompt(&prompt, answer_budget(text), &model_name, &base).await {
-            Ok(translated) => results.push(OfflineTranslationResult {
-                original: text.clone(),
-                translated,
-                model: model_name.clone(),
-                duration_ms: start.elapsed().as_millis() as u64,
-            }),
-            Err(e) => {
-                log::warn!(
-                    "[OFFLINE-CTX] Errore '{}': {}",
-                    &text.chars().take(30).collect::<String>(),
-                    e
-                );
-                results.push(OfflineTranslationResult {
-                    original: text.clone(),
-                    translated: format!("[ERRORE] {}", e),
-                    model: model_name.clone(),
-                    duration_ms: start.elapsed().as_millis() as u64,
-                });
-            }
+        let prompt = build_context_prompt(&text, ctx, &glossary, &source_lang, &target_lang);
+        let (model, base) = (&model_name, &base);
+        async move {
+            let start = std::time::Instant::now();
+            let outcome = call_ollama_with_prompt(&prompt, answer_budget(&text), model, base).await;
+            to_result("[OFFLINE-CTX]", text, outcome, model, start)
         }
-    }
+    }).collect();
+    let results = in_lanes(jobs, LANES).await;
 
     log::info!("[OFFLINE-CTX] Batch completato: {} testi", results.len());
     Ok(results)
@@ -611,7 +606,7 @@ pub async fn offline_translate_batch_context(
 /// Invia un prompt già costruito a Ollama e ritorna la risposta.
 async fn call_ollama_with_prompt(prompt: &str, budget: u32, model: &str, base: &str) -> Result<String, String> {
     let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(120))
+        .timeout(LINE_TIMEOUT)
         .build()
         .map_err(|e| format!("Errore client HTTP: {}", e))?;
 
@@ -764,5 +759,48 @@ mod context_tests {
     fn test_build_context_prompt_skips_empty_speaker() {
         let p = build_context_prompt("Yo", Some("   "), &[], "en", "it");
         assert!(!p.contains("spoken by"));
+    }
+}
+
+#[cfg(test)]
+mod lane_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[tokio::test]
+    async fn in_lanes_keeps_order_and_limit() {
+        let (now, peak) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        let jobs: Vec<_> = (0..12u64).map(|i| {
+            let (now, peak) = (&now, &peak);
+            async move {
+                peak.fetch_max(now.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+                // La prima di ogni gruppo è la più lenta: l'ordine non deve cambiare.
+                tokio::time::sleep(std::time::Duration::from_millis(40 - (i % 4) * 10)).await;
+                now.fetch_sub(1, Ordering::SeqCst);
+                i
+            }
+        }).collect();
+        assert_eq!(in_lanes(jobs, 4).await, (0..12).collect::<Vec<_>>());
+        assert_eq!(peak.load(Ordering::SeqCst), 4);
+    }
+
+    /// Misura vera: GS_LANES_FILE = file con una riga di testo per riga.
+    #[tokio::test]
+    #[ignore = "serve Ollama acceso e un file di righe"]
+    async fn measure_lanes() {
+        let base = ollama_base_url(None);
+        let model = resolve_model(None, &get_installed_models(&base).await);
+        let file = std::fs::read_to_string(std::env::var("GS_LANES_FILE").unwrap()).unwrap();
+        let prompts: Vec<(String, u32)> = file.lines().filter(|l| !l.trim().is_empty())
+            .map(|l| (build_context_prompt(l, None, &[], "en", "it"), answer_budget(l))).collect();
+        call_ollama_with_prompt(&prompts[0].0, prompts[0].1, &model, &base).await.unwrap();
+        for lanes in [1, LANES] {
+            let start = std::time::Instant::now();
+            let jobs: Vec<_> = prompts.iter().map(|(p, b)| call_ollama_with_prompt(p, *b, &model, &base)).collect();
+            let out = in_lanes(jobs, lanes).await;
+            let secs = start.elapsed().as_secs_f64();
+            println!("{model} corsie={lanes}: {}/{} ok, {secs:.1}s, {:.2} righe/s",
+                out.iter().filter(|r| r.is_ok()).count(), out.len(), out.len() as f64 / secs);
+        }
     }
 }
