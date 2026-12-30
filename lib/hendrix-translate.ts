@@ -13,6 +13,10 @@ import { chainAnswers, countMisses, missCauseOf, type MissCause } from '@/lib/st
 import { getTranslationBackend, type TranslationBackend } from '@/lib/translation-backend';
 import { clientLogger } from '@/lib/client-logger';
 import { runPreflight } from '@/lib/string-it/preflight';
+import { rewrap } from '@/lib/string-it/rewrap';
+
+// Riquadro dei messaggi: in Look Outside il 95% delle righe originali sta in 62 caratteri.
+const BOX = 62;
 
 export interface HendrixProgress {
   phase: 'detect' | 'extract' | 'translate' | 'apply' | 'enable' | 'done';
@@ -141,7 +145,7 @@ export async function runHendrixTranslation(opts: {
   const translations: Record<string, string> = {};
   try {
     const saved = await invoke<HendrixRow[]>('load_hendrix_translations', { inputPath: progressPath });
-    for (const r of saved) if (r.translated && !isAssetFileName(r.original)) translations[r.original] = r.translated;
+    for (const r of saved) if (r.translated && !isAssetFileName(r.original)) translations[r.original] = rewrap(r.original, r.translated, BOX);
   } catch { /* nessun checkpoint: si parte da zero */ }
 
   // Un blocco, LOCALE (Ollama) o ONLINE (catena provider): la stessa funzione
@@ -180,7 +184,7 @@ export async function runHendrixTranslation(opts: {
   // confronto ignora gli spazi ai bordi: `raw` arriva già senza.
   const accept = (orig: string, out: string): string | null => {
     const accepted = acceptOfflineTranslation(orig, out);
-    return accepted !== null && accepted.trim() !== orig.trim() ? withOriginalEdges(orig, accepted) : null;
+    return accepted !== null && accepted.trim() !== orig.trim() ? rewrap(orig, withOriginalEdges(orig, accepted), BOX) : null;
   };
 
   // Prova a secco: 20 righe prima di tutto il resto. Questo flusso applica al
