@@ -4962,3 +4962,10 @@ License) esclude l'Unione Europea, testi prodotti compresi (clausola 5c).
 («l’avevo»). Su Scarlet Hollow: 3.734 righe su 3.734 di hy-mt, 0 su 3.217 di
 gemma4. Vale solo per le righe che hanno un apostrofo, circa una su sei, e se
 l'originale non ne ha già.
+
+**gemma4 toglie gli a capo** (Look Outside, 30/12/2026): in 3.741 testi su 7.660
+a più righe ne restavano meno dell'originale, e 4.255 avevano righe oltre i 65
+caratteri. Non serve ritradurre: `rewrap(originale, traduzione, 62)` rimanda a
+capo anche le traduzioni già salvate, quando si preme di nuovo String it. 62 è la
+larghezza che contiene il 95% delle righe originali. Dopo: 180 righe oltre i 65.
+Su Galley House (Godot) il problema quasi non c'è: 2 testi su 54.
