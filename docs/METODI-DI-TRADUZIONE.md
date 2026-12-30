@@ -4919,3 +4919,20 @@ Su 110 voci, 8 non si traducono (numeri, `%`, `W`, Lorem ipsum). Attenzione ai s
 Dal 25/12 `unreal-locres` tiene al loro posto i testi senza lettere o di una sola lettera latina, senza mandarli al modello (`hasText` in `lib/string-it/executors/unreal-locres.ts`).
 Schermate dal gioco (25/12): i giornali di Heritage sono immagini e restano in inglese. I sottotitoli non vanno a capo da soli: la riga «Three days after…» va a capo solo dove lo dice il testo, e in italiano la seconda riga (125 caratteri contro 95) esce dallo schermo.
 Rimedio: `unreal-locres` passa ogni traduzione per `rewrap` (`lib/string-it/rewrap.ts`): solo dove l'originale ha a capo, i paragrafi con righe più lunghe del 105% della riga più lunga dell'originale vengono ridistribuiti.
+
+### Ren'Py: enfasi a metà riga persa dal modello (30/12/2026)
+
+Su Scarlet Hollow restavano 500 righe scartate (326 testi diversi), quasi tutte
+con `{b}{i}parola{/i}{/b}` dentro la frase: il modello traduce bene ma toglie i
+codici. Spesso la parola in enfasi in italiano non esiste più («you» → «ne»).
+
+- Le righe scartate si riprovano una volta con `<b>parola</b>` al posto dei
+  codici, rimessi dopo (`foldEmphasis`, `recoverEmphasis` in
+  `lib/renpy-translate.ts`).
+- Se manca ancora solo `{b}`, `{i}`, `{u}` o `{s}`, la riga si accetta
+  senza enfasi. Variabili `[..]` e ogni altro codice restano obbligatori, e lo
+  stile si può perdere ma non aggiungere.
+
+Misura sui 326 testi: con hy-mt 7B da 26 a 302 accettati (197 con l'enfasi),
+con gemma4:e4b da 23 a 302 (66 con l'enfasi). `<b>` batte `*` con hy-mt
+(30 contro 15 su 50), con gemma4 vince di poco `*` (26 contro 22).

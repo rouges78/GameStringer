@@ -95,6 +95,79 @@ export function splitEdgeTags(raw: string): [string, string, string] {
   return [pre, body, post];
 }
 
+/** Solo aspetto: perderli non cambia né il senso né il comportamento della riga. */
+const STYLE = /\{\/?[bius]\}/g;
+
+/**
+ * Enfasi a metà riga: `{b}{i}parola{/i}{/b}` diventa `<b>parola</b>`. Con quattro
+ * codici attorno a una parola il modello li toglie quasi sempre; una coppia sola
+ * la conserva (Scarlet Hollow, 30/12/2026: da 5 a 30 righe buone su 50 con hy-mt).
+ * `null` se non c'è niente da ridurre.
+ */
+export function foldEmphasis(body: string): { text: string; unfold: (out: string) => string } | null {
+  if (/<\/?b>/.test(body)) return null;
+  const spans: [string, string][] = [];
+  const text = body.replace(/((?:\{[bius]\})+)([^{}]+)((?:\{\/[bius]\})+)/g, (_, open: string, word: string, close: string) => {
+    spans.push([open, close]);
+    return `<b>${word}</b>`;
+  });
+  if (spans.length === 0) return null;
+  const allEqual = spans.every(([o, c]) => o === spans[0][0] && c === spans[0][1]);
+  return {
+    text,
+    unfold: out => {
+      const found = out.match(/<b>.+?<\/b>/g)?.length ?? 0;
+      // Coppie diverse e una mancante: non si sa quale, meglio nessuna.
+      const known = found <= spans.length && (allEqual || found === spans.length);
+      let n = 0;
+      return out
+        .replace(/<b>(.+?)<\/b>/g, (_, word: string) => {
+          const [open, close] = spans[known ? n++ : 0];
+          return known ? open + word + close : word;
+        })
+        .replace(/<\/?b>/g, '');
+    },
+  };
+}
+
+/** Variabili e codici ci sono tutti; al più manca dello stile, e quello rimasto si chiude. */
+export function sameCodesButStyle(raw: string, out: string): boolean {
+  if (codeKey(raw.replace(STYLE, '')) !== codeKey(out.replace(STYLE, ''))) return false;
+  const left = out.match(STYLE) ?? [];
+  const had = raw.match(STYLE) ?? [];
+  if (left.some(t => left.filter(x => x === t).length > had.filter(x => x === t).length)) return false;
+  return left.filter(t => t[1] !== '/').map(t => t[1]).sort().join('')
+    === left.filter(t => t[1] === '/').map(t => t[2]).sort().join('');
+}
+
+/**
+ * Seconda prova per le righe che hanno perso l'enfasi: una sola, col testo ridotto
+ * da `foldEmphasis`. Torna la versione coi codici giusti, o la prima risposta.
+ */
+export async function recoverEmphasis(
+  bodies: string[],
+  outs: string[],
+  translate: (texts: string[], indexes: number[]) => Promise<string[]>,
+): Promise<string[]> {
+  const retry = bodies.flatMap((body, k) => {
+    const out = (outs[k] || '').trim();
+    if (!out || out.startsWith('[ERRORE]') || codeKey(out) === codeKey(body)) return [];
+    const folded = foldEmphasis(body);
+    return folded ? [{ k, folded }] : [];
+  });
+  if (retry.length === 0) return outs;
+  const again = await translate(retry.map(r => r.folded.text), retry.map(r => r.k));
+  const result = [...outs];
+  retry.forEach(({ k, folded }, i) => {
+    const out = (again[i] || '').trim();
+    if (!out || out.startsWith('[ERRORE]')) return;
+    const full = folded.unfold(out);
+    if (codeKey(full) === codeKey(bodies[k])
+      || (!sameCodesButStyle(bodies[k], outs[k]) && sameCodesButStyle(bodies[k], full))) result[k] = full;
+  });
+  return result;
+}
+
 /**
  * ANTI-ECO: distinguere l'identità LEGITTIMA dall'eco del modello.
  *
@@ -519,30 +592,33 @@ export async function runRenpyTranslation(opts: {
       if (!sp) return null;
       return voiceDescOf[sp] ?? sp;
     });
-    let outs: string[];
-    if (backend === 'cloud') {
-      // Il batch cloud ha UN contesto per chiamata: si passa il riassunto dei
-      // parlanti del blocco (la granularità per-riga resta al ramo Ollama).
-      const speakers = Array.from(new Set(contexts.filter(Boolean) as string[])).slice(0, 4);
-      const res = await translateWithFallbackBatched({
-        texts: bodies,
-        targetLanguage: tgt,
-        sourceLanguage: src,
-        gameId: opts.gameId,
-        context: [
-          "Ren'Py visual novel dialogue. Preserve ALL {tags}, [variables] and escape sequences exactly.",
-          speakers.length ? `Speakers in this batch — keep each voice consistent: ${speakers.join(' | ')}` : '',
-        ].filter(Boolean).join('\n'),
-        glossaryHint,
-      }, 20);
-      if (res.provider) cloudProvider = res.provider;
-      outs = chainAnswers(res);
-    } else {
+    const translateBodies = async (texts: string[], ctx: (string | null)[]): Promise<string[]> => {
+      if (backend === 'cloud') {
+        // Il batch cloud ha UN contesto per chiamata: si passa il riassunto dei
+        // parlanti del blocco (la granularità per-riga resta al ramo Ollama).
+        const speakers = Array.from(new Set(ctx.filter(Boolean) as string[])).slice(0, 4);
+        const res = await translateWithFallbackBatched({
+          texts,
+          targetLanguage: tgt,
+          sourceLanguage: src,
+          gameId: opts.gameId,
+          context: [
+            "Ren'Py visual novel dialogue. Preserve ALL {tags}, [variables] and escape sequences exactly.",
+            speakers.length ? `Speakers in this batch — keep each voice consistent: ${speakers.join(' | ')}` : '',
+          ].filter(Boolean).join('\n'),
+          glossaryHint,
+        }, 20);
+        if (res.provider) cloudProvider = res.provider;
+        return chainAnswers(res);
+      }
       const res = await invoke<{ translated: string }[]>('offline_translate_batch_context', {
-        texts: bodies, contexts, glossary, sourceLang: src, targetLang: tgt, model, ...ollamaArgs(),
+        texts, contexts: ctx, glossary, sourceLang: src, targetLang: tgt, model, ...ollamaArgs(),
       });
-      outs = res.map(r => r.translated);
-    }
+      return res.map(r => r.translated);
+    };
+    const outs = await recoverEmphasis(
+      bodies, await translateBodies(bodies, contexts), (texts, at) => translateBodies(texts, at.map(k => contexts[k])),
+    );
     // LA DECISIONE SULL'IDENTITÀ SI PRENDE PER BLOCCO, NON PER RIGA.
     //
     // Guardando una riga sola, «OK» → «OK» è indistinguibile da un motore
@@ -570,8 +646,8 @@ export async function runRenpyTranslation(opts: {
       const legitIdentity = isLegitimateIdentity(raws[k], typeOf.get(slice[k]));
       const echoed = out === raws[k] && !legitIdentity;
       const bad = !out || out.startsWith('[ERRORE]') || echoed;
-      // Accetta solo se i tag {..}/[..] combaciano; altrimenti lascia non tradotto (retry al resume).
-      if (!bad && codeKey(out) === codeKey(raws[k])) {
+      // Accetta solo se i tag {..}/[..] combaciano (può mancare solo dello stile); altrimenti lascia non tradotto (retry al resume).
+      if (!bad && sameCodesButStyle(raws[k], out)) {
         if (out !== raws[k]) { byOriginal[slice[k]] = out; realAcceptedHere++; }
         else identityPending.push([slice[k], out]);
       } else {
