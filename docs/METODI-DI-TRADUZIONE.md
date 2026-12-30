@@ -4957,3 +4957,8 @@ cieca a metà: hy-mt aggiunge quasi sempre le virgolette “ ” e si riconosce.
 
 **Non usare hy-mt come predefinito:** la sua licenza (Tencent HY Community
 License) esclude l'Unione Europea, testi prodotti compresi (clausola 5c).
+
+**Come riconoscere un testo di hy-mt:** l'apostrofo curvo tra due lettere
+(«l’avevo»). Su Scarlet Hollow: 3.734 righe su 3.734 di hy-mt, 0 su 3.217 di
+gemma4. Vale solo per le righe che hanno un apostrofo, circa una su sei, e se
+l'originale non ne ha già.
