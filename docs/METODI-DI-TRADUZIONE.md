@@ -4936,3 +4936,24 @@ codici. Spesso la parola in enfasi in italiano non esiste più («you» → «ne
 Misura sui 326 testi: con hy-mt 7B da 26 a 302 accettati (197 con l'enfasi),
 con gemma4:e4b da 23 a 302 (66 con l'enfasi). `<b>` batte `*` con hy-mt
 (30 contro 15 su 50), con gemma4 vince di poco `*` (26 contro 22).
+
+#### hy-mt 7B contro gemma4:e4b, campione a caso (30/12/2026)
+
+I 326 testi qui sopra erano già stati scartati, quindi non dicono quale modello
+sia migliore. Su righe di Scarlet Hollow prese da tutto il gioco:
+
+| | hy-mt 7B | gemma4:e4b |
+|---|---|---|
+| Velocità, quattro richieste insieme | 9,2 righe/s | 8,7 righe/s |
+| Enfasi intatta al primo colpo, su 200 | 27 | 122 |
+| Enfasi intatta dopo la seconda prova | 154 | 145 |
+| Righe con enfasi accettate | 197 | 198 |
+| Righe con variabili `[..]` accettate, su 120 | 94 | 117 |
+| Frase migliore, 40 coppie lette (22 pari) | 13 | 5 |
+
+hy-mt scrive meglio, ma perde o traduce le variabili in una riga su cinque, che
+così resta in inglese. La lettura l'ha fatta un solo lettore (Claude), ed era
+cieca a metà: hy-mt aggiunge quasi sempre le virgolette “ ” e si riconosce.
+
+**Non usare hy-mt come predefinito:** la sua licenza (Tencent HY Community
+License) esclude l'Unione Europea, testi prodotti compresi (clausola 5c).

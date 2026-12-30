@@ -236,6 +236,7 @@ async fn translate_with_ollama(
             "model": model,
             "prompt": prompt,
             "stream": false,
+            "think": false,
             "options": { "temperature": 0.1 }
         }))
         .timeout(std::time::Duration::from_secs(60))

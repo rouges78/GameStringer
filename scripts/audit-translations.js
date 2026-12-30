@@ -23,7 +23,7 @@ const HARDCODED_PATTERNS = [
 const IGNORE_LIST = [
   'GameStringer', 'Steam', 'Epic', 'GOG', 'Unity', 'Unreal', 'Godot',
   'RPG Maker', "Ren'Py", 'Danganronpa', 'Bethesda', 'CRI', 'Ollama',
-  'GPT-4', 'Claude', 'Gemini', 'DeepSeek', 'HY-MT', 'TranslateGemma',
+  'GPT-4', 'Claude', 'Gemini', 'DeepSeek', 'TranslateGemma',
   'XUnity', 'BepInEx', 'Tauri', 'Next.js', 'React', 'TypeScript',
   'Rust', 'Supabase', 'Postgres', 'SQL', 'BSA', 'BA2', 'ESP', 'ESM',
   'CPK', 'CRILAYLA', 'MSG', 'BMD', 'FTD', 'Shift-JIS', 'UTF-8', 'UTF-16',

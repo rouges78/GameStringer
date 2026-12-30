@@ -974,7 +974,7 @@
     "tyranoNoStrings": "В файлах .ks не найдено переводимых строк.",
     "tyranoError": "TyranoScript: ошибка ({hint})",
     "paceSlowTitle": "Медленный перевод: при таком темпе осталось ~{eta}",
-    "paceSlowDesc": "С облачным API-ключом (Настройки → Перевод) задача продолжится с контрольной точки и завершится за минуты. Либо загрузите более быструю локальную модель (напр. HY-MT 1.5 1.8B) в Model Manager.",
+    "paceSlowDesc": "С облачным API-ключом (Настройки → Перевод) задача продолжится с контрольной точки и завершится за минуты. Либо загрузите более быструю локальную модель (напр. TranslateGemma 4B) в Model Manager.",
     "paceSlowAction": "Открыть настройки",
     "unityRouteStep": "Unity → XUnity AutoTranslator (рантайм)",
     "unityRouteDone": "BepInEx + XUnity установлены. Запустите игру: строки захватываются и переводятся во время выполнения.",
@@ -6336,7 +6336,7 @@
     "presets": {
       "free": {
         "name": "🆓 Бесплатно",
-        "desc": "Только бесплатные провайдеры — локальные HY-MT и TranslateGemma, Groq, Cerebras, OpenRouter free"
+        "desc": "Только бесплатные провайдеры — локальная TranslateGemma, Groq, Cerebras, OpenRouter free"
       },
       "privacy": {
         "name": "🔒 Приватность",
@@ -6344,11 +6344,11 @@
       },
       "economy": {
         "name": "💰 Экономия",
-        "desc": "Локальные HY-MT и TranslateGemma + Gemini 3.1 Flash-Lite + DeepSeek, с откатом на бесплатные"
+        "desc": "Локальная TranslateGemma + Gemini 3.1 Flash-Lite + DeepSeek, с откатом на бесплатные"
       },
       "balanced": {
         "name": "⚖️ Баланс",
-        "desc": "Лучшее качество за свои деньги — локальный HY-MT и все облачные провайдеры"
+        "desc": "Лучшее качество за свои деньги — локальная TranslateGemma и все облачные провайдеры"
       },
       "quality": {
         "name": "✨ Качество",

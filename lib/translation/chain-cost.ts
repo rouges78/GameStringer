@@ -19,7 +19,7 @@
  * ⚠️ COSA RESTA STIMA, e va detto a chi legge:
  *   - la lunghezza media di una riga di gioco (vedi CARATTERI_PER_STRINGA);
  *   - il fatto che una catena non costa «il suo primo provider»: i gratuiti in
- *     testa (HY-MT, TranslateGemma, Ollama…) coprono quello che riescono, e si
+ *     testa (TranslateGemma, Ollama…) coprono quello che riescono, e si
  *     paga solo quando si arriva al primo a pagamento. Quello è il CASO
  *     PEGGIORE, ed è quello che si riporta, nominando il provider;
  *   - la Translation Memory abbatte le chiamate reali, e qui non è contata:
@@ -32,7 +32,7 @@
  * `gratuitiPrima` sempre 0, e ogni preset veniva preventivato come il suo PRIMO
  * provider, qualunque cosa fosse. Misurato su 10.000 stringhe, prima e dopo:
  * OTTO preset su dieci mostravano la stessa identica cifra, ~$0,60 — il picker
- * sembrava un listino ed era una costante. «🆓 Gratis», che parte da HY-MT sul
+ * sembrava un listino ed era una costante. «🆓 Gratis», che parte da un modello sul
  * PC dell'utente, diceva ~$0,60 (ora: fino a $0,45 dal primo cloud della
  * catena); «👑 Massima Qualità», che parte da Claude Opus 5, diceva ~$0,60 pure
  * lei (ora: ~$1,5) — 2,5 volte MENO del vero, l'errore nel verso che manda una

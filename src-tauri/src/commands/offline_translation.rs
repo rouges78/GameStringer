@@ -341,11 +341,11 @@ pub(crate) fn pick_best_translation_model(installed: &[String]) -> String {
     // non corrispondeva a NESSUNO dei modelli nuovi e ripiegava sul "primo
     // della lista" — su Foolish Mortals ha scelto un 8B generico invece dello
     // specialista di traduzione installato: ETA 13h invece di ~3h.
-    // Ordine: specialisti di traduzione prima (HY-MT #1 WMT25, TranslateGemma),
-    // poi i generici in ordine di generazione. `contains` e non `starts_with`
-    // sul primo: il nome reale è huihui_ai/hy-mt1.5-abliterated:7b.
-    let priorities: [(&str, fn(&str) -> bool); 7] = [
-        ("hy-mt", |m| m.contains("hy-mt")),
+    // Ordine: specialisti di traduzione prima (TranslateGemma),
+    // poi i generici in ordine di generazione. HY-MT non si sceglie mai da soli:
+    // la sua licenza esclude l'Unione Europea, testi prodotti compresi (AR-21).
+    let installed: Vec<&String> = installed.iter().filter(|m| !m.contains("hy-mt") && !m.contains("hunyuan")).collect();
+    let priorities: [(&str, fn(&str) -> bool); 6] = [
         ("translategemma", |m| m.starts_with("translategemma")),
         ("gemma4", |m| m.starts_with("gemma4")),
         ("gemma3", |m| m.starts_with("gemma3")),
@@ -356,10 +356,10 @@ pub(crate) fn pick_best_translation_model(installed: &[String]) -> String {
     ];
     for (_, matches) in &priorities {
         if let Some(m) = installed.iter().find(|m| matches(m.as_str())) {
-            return m.clone();
+            return m.to_string();
         }
     }
-    installed.first().cloned().unwrap_or_default()
+    installed.first().map(|m| m.to_string()).unwrap_or_default()
 }
 
 /// Quanti token può costare tradurre `text`, con largo margine. Senza un tetto
@@ -685,14 +685,16 @@ mod batch_tests {
     fn pick_best_prefers_translation_specialists() {
         // La libreria REALE di Davide al 03/08/2026: la priorità vecchia
         // (gemma3>qwen3>llama3) non matchava niente e prendeva il primo
-        // della lista → ETA 13h. Deve vincere lo specialista HY-MT.
+        // della lista → ETA 13h. Deve vincere lo specialista, ma non
+        // HY-MT: la licenza esclude l'Unione Europea (AR-21).
         let installed = vec![
             "gemma4:e4b".to_string(),
             "translategemma:12b".to_string(),
             "llava:latest".to_string(),
             "huihui_ai/hy-mt1.5-abliterated:7b".to_string(),
         ];
-        assert_eq!(pick_best_translation_model(&installed), "huihui_ai/hy-mt1.5-abliterated:7b");
+        assert_eq!(pick_best_translation_model(&installed), "translategemma:12b");
+        assert_eq!(pick_best_translation_model(&installed[3..]), "");
     }
 
     #[test]

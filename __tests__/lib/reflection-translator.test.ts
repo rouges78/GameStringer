@@ -210,7 +210,7 @@ describe('isReflectionCapable', () => {
     for (const p of ['gemini', 'groq', 'deepseek', 'openai', 'anthropic', 'mistral', 'ollama']) {
       expect(isReflectionCapable(p)).toBe(true);
     }
-    for (const p of ['deepl', 'mymemory', 'lingva', 'nllb', 'libretranslate', 'hymt', 'translategemma']) {
+    for (const p of ['deepl', 'mymemory', 'lingva', 'nllb', 'libretranslate', 'translategemma']) {
       expect(isReflectionCapable(p)).toBe(false);
     }
   });

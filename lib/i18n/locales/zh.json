@@ -974,7 +974,7 @@
     "tyranoNoStrings": "在 .ks 文件中未找到可翻译的字符串。",
     "tyranoError": "TyranoScript：错误（{hint}）",
     "paceSlowTitle": "翻译速度较慢：按此速度还需约 {eta}",
-    "paceSlowDesc": "使用云 API 密钥（设置 → 翻译），任务将从检查点恢复并在几分钟内完成。或者从 Model Manager 下载更快的本地模型（如 HY-MT 1.5 1.8B）。",
+    "paceSlowDesc": "使用云 API 密钥（设置 → 翻译），任务将从检查点恢复并在几分钟内完成。或者从 Model Manager 下载更快的本地模型（如 TranslateGemma 4B）。",
     "paceSlowAction": "打开设置",
     "unityRouteStep": "Unity → XUnity AutoTranslator（运行时）",
     "unityRouteDone": "已安装 BepInEx + XUnity。请启动游戏：字符串将在运行时被捕获并翻译。",
@@ -6336,7 +6336,7 @@
     "presets": {
       "free": {
         "name": "🆓 免费",
-        "desc": "仅使用免费服务商 — 本地 HY-MT 和 TranslateGemma、Groq、Cerebras、OpenRouter 免费额度"
+        "desc": "仅使用免费服务商 — 本地 TranslateGemma、Groq、Cerebras、OpenRouter 免费额度"
       },
       "privacy": {
         "name": "🔒 隐私",
@@ -6344,11 +6344,11 @@
       },
       "economy": {
         "name": "💰 经济",
-        "desc": "本地 HY-MT 和 TranslateGemma + Gemini 3.1 Flash-Lite + DeepSeek，不足时回退到免费服务"
+        "desc": "本地 TranslateGemma + Gemini 3.1 Flash-Lite + DeepSeek，不足时回退到免费服务"
       },
       "balanced": {
         "name": "⚖️ 均衡",
-        "desc": "性价比最高 — 本地 HY-MT 加上全部云端服务商"
+        "desc": "性价比最高 — 本地 TranslateGemma 加上全部云端服务商"
       },
       "quality": {
         "name": "✨ 高质量",

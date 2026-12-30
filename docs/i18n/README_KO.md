@@ -347,7 +347,7 @@ GameStringer는 **전용 파서를 갖춘 엔진 12종**을 제공하며 총 **2
 
 ### 🤖 AI 번역
 
-- **20개 이상의 제공자**: OpenAI, Claude, Gemini, DeepSeek, Mistral, Groq, DeepL, Ollama(로컬), LM Studio, TranslateGemma, HY-MT, Qwen 3, NLLB-200, Cerebras, Together AI, Fireworks, OpenRouter, Cohere, Lingva, MyMemory
+- **20개 이상의 제공자**: OpenAI, Claude, Gemini, DeepSeek, Mistral, Groq, DeepL, Ollama(로컬), LM Studio, TranslateGemma, Qwen 3, NLLB-200, Cerebras, Together AI, Fireworks, OpenRouter, Cohere, Lingva, MyMemory
 - **Context-aware**: 게임 장르, 캐릭터 음성, 톤, 내러티브 vs UI vs 대화 이해
 - **Translation Memory 및 용어집**: 자동 용어집 추출을 통한 프로젝트 전체의 일관성
 - **Auto-Select Engine** (NEW v1.7.0): 대상 언어 + 게임 장르에 따라 제공자를 동적으로 순위 매기는 `auto` 프리셋(유럽어는 DeepL, CJK는 Claude, 장르 인식 가중치)
@@ -462,7 +462,6 @@ GameStringer는 **전용 파서를 갖춘 엔진 12종**을 제공하며 총 **2
 | **Ollama** | 아니오 (로컬) | ✅ 무제한 | 개인정보 보호, 오프라인 |
 | **LM Studio** | 아니오 (로컬) | ✅ 무제한 | 개인정보 보호, GGUF 모델 |
 | **TranslateGemma** | 아니오 (Ollama) | ✅ 무제한 — 55개 언어, Google | **권장 시작** |
-| **HY-MT1.5** | 아니오 (Ollama) | ✅ 무제한 — 약 1GB RAM, Tencent | 낮은 RAM 머신 |
 | **Qwen 3** | 아니오 (Ollama) | ✅ 무제한 — 다국어 | CJK 언어 |
 | **Gemma 4** | 아니오 (Ollama) | ✅ 무제한 — 27B MoE A4B/E4B/E2B | 로컬 품질 |
 | **Gemini** | 예 | ✅ 무료 티어 (15 RPM) | **권장 클라우드** |
@@ -481,7 +480,7 @@ GameStringer는 **전용 파서를 갖춘 엔진 12종**을 제공하며 총 **2
 | **NLLB-200** | 예 | ✅ 200개 언어 | 희귀 언어 |
 | **Cohere** | 예 | ✅ 무료 체험 | RAG |
 
-**시작 권장**: Ollama를 통한 **TranslateGemma**(무료, 로컬, 55개 언어) 또는 **Gemini**(무료 티어, 클라우드). 낮은 RAM: **HY-MT1.5**(약 1GB). 최고 품질: **Claude 3.5** 또는 **GPT-4o**. 최고의 CJK: **Qwen 3**.
+**시작 권장**: Ollama를 통한 **TranslateGemma**(무료, 로컬, 55개 언어) 또는 **Gemini**(무료 티어, 클라우드). 낮은 RAM: **TranslateGemma 4B**(약 3GB). 최고 품질: **Claude 3.5** 또는 **GPT-4o**. 최고의 CJK: **Qwen 3**.
 
 ---
 

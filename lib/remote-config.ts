@@ -126,10 +126,10 @@ export const BUNDLED_MODEL_CONFIG: RemoteModelConfig = {
     // ⛔ PERCHÉ ESISTONO: fino a oggi questa tabella era indicizzata con i nomi
     // dei vendor (`claude`, `gemini`), mentre le catene di chain-presets.ts e il
     // dispatch di PROVIDER_MAP (ai-translate-direct.ts:1680) usano le chiavi dei
-    // provider (`anthropic-premium`, `hymt`, `gemini-3.1`…). Nomi diversi per la
+    // provider (`anthropic-premium`, `gemini-3.1`…). Nomi diversi per la
     // stessa cosa = nessuna corrispondenza, e getProviderPrice1k rispondeva a
     // TUTTI con il fallback 0.002. Misurato prima della correzione, su 10.000
-    // stringhe: il preset «🆓 Gratis», che parte da HY-MT locale, era
+    // stringhe: il preset «🆓 Gratis», che partiva da un modello locale, era
     // preventivato $0,60 — un modello che gira sul PC dell'utente, fatturato
     // come il secondo prezzo più alto del listino.
     // Le chiavi qui sotto si AGGIUNGONO, non rinominano niente: rinominarle
@@ -138,12 +138,11 @@ export const BUNDLED_MODEL_CONFIG: RemoteModelConfig = {
     // Locali o senza API key: costo ZERO per costruzione, che è un fatto, non
     // una stima — non c'è nessuna fattura da sbagliare. Verificato il
     // 24/08/2026 leggendo PROVIDER_MAP (`needsKey: false`) e gli endpoint:
-    // Ollama in locale (hymt, translategemma, ollama), localhost:1234
+    // Ollama in locale (translategemma, ollama), localhost:1234
     // (lmstudio), localhost:8080 (modelwiz), API pubbliche interrogate senza
     // chiave (mymemory, lingva, nllb via HuggingFace, libretranslate).
     // Sono anche la ragione per cui `gratuitiPrima` esiste in chain-cost.ts:
     // senza queste voci quel contatore restava a zero per sempre.
-    hymt: { per1kUsd: 0, note: 'HY-MT su Ollama locale · nessuna API key · verificato in PROVIDER_MAP 24/08/2026' },
     translategemma: { per1kUsd: 0, note: 'TranslateGemma su Ollama locale · nessuna API key · verificato in PROVIDER_MAP 24/08/2026' },
     ollama: { per1kUsd: 0, note: 'Ollama locale · nessuna API key · verificato in PROVIDER_MAP 24/08/2026' },
     lmstudio: { per1kUsd: 0, note: 'LM Studio su localhost:1234 · nessuna API key · verificato in PROVIDER_MAP 24/08/2026' },

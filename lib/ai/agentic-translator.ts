@@ -10,6 +10,7 @@
  */
 
 import { getApiKeys } from './ai-translate-direct';
+import { autoPickable } from './ollama-model-name';
 import { clientLogger } from '@/lib/client-logger';
 import { ollamaFetch } from './ollama-http';
 
@@ -49,7 +50,7 @@ export class AgenticTranslator {
       
       // Preferisci modelli istruiti per compiti complessi come il QA
       const specialized = available.find(n => n.includes('tower') || n.includes('qwen') || n.includes('llama3') || n.includes('mistral'));
-      return specialized || available[0];
+      return specialized || autoPickable(available)[0] || 'llama3';
     } catch {
       return 'llama3'; // Fallback teorico
     }

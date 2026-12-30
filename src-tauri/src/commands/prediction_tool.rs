@@ -1979,22 +1979,6 @@ fn estimate_times(estimated_strings: u64) -> Vec<TimeEstimate> {
             provider: "Ollama (locale)".into(),
         },
         TimeEstimate {
-            model_name: "hy-mt1.5-abliterated:7b".into(),
-            model_size: "4.6 GB".into(),
-            speed_strings_per_min: 20.0,
-            estimated_hours: s / 20.0 / 60.0,
-            quality_score: 83,
-            provider: "Ollama (locale)".into(),
-        },
-        TimeEstimate {
-            model_name: "hy-mt1.5:1.8b".into(),
-            model_size: "1.1 GB".into(),
-            speed_strings_per_min: 55.0,
-            estimated_hours: s / 55.0 / 60.0,
-            quality_score: 68,
-            provider: "Ollama (locale)".into(),
-        },
-        TimeEstimate {
             model_name: "qwen3:4b".into(),
             model_size: "2.5 GB".into(),
             speed_strings_per_min: 35.0,
@@ -2146,14 +2130,14 @@ fn estimate_chains(estimated_strings: u64, estimated_words: u64) -> Vec<ChainEst
     vec![
         ChainEstimate {
             chain_name: "Local Quality".into(),
-            description: "Ollama hy-mt1.5:7b con context injection".into(),
+            description: "Ollama translategemma:12b con context injection".into(),
             estimated_hours: s / 20.0 / 60.0,
             quality_score: 82,
             cost_estimate: "Gratis (locale)".into(),
             steps: vec![
                 "1. Estrai stringhe dal gioco".into(),
                 "2. Genera contesto (scena, personaggio, glossario)".into(),
-                "3. Traduci con hy-mt1.5:7b + contesto".into(),
+                "3. Traduci con translategemma:12b + contesto".into(),
                 "4. QA check automatico".into(),
                 "5. Reinierisci nel gioco".into(),
             ],
@@ -3064,7 +3048,7 @@ pub async fn analyze_all_installed_games() -> Result<Vec<GameQuickSummary>, Stri
             calculate_difficulty(&engine_str, &languages, &text_stats, &file_formats, &drm_info, &encoding_info, &translation_complexity);
 
         let s = text_stats.estimated_strings as f64;
-        let hours_local = s / 60.0 / 60.0; // hy-mt1.5 speed
+        let hours_local = s / 60.0 / 60.0; // modello locale leggero
         let hours_cloud = s / 150.0 / 60.0; // DeepL speed
         let cost_cloud = (text_stats.estimated_words as f64 / 1_000_000.0) * 20.0; // DeepL ~$20/M chars
 
@@ -4272,30 +4256,6 @@ fn get_llm_database() -> Vec<LLMModel> {
             best_for: vec!["Fast local translation".to_string(), "Low-end hardware".to_string()],
         },
         LLMModel {
-            name: "huihui_ai/hy-mt1.5-abliterated:7b".to_string(),
-            provider: LLMProvider::Ollama,
-            cost_per_million_input: 0.0,
-            cost_per_million_output: 0.0,
-            speed_tokens_per_sec: 30.0,
-            quality_score: 83,
-            max_context_tokens: 8192,
-            rate_limit: 1000,
-            special_features: vec!["Local processing".to_string(), "Privacy-focused".to_string(), "Free".to_string()],
-            best_for: vec!["Sensitive content".to_string(), "Offline translation".to_string()],
-        },
-        LLMModel {
-            name: "hy-mt1.5:1.8b".to_string(),
-            provider: LLMProvider::Ollama,
-            cost_per_million_input: 0.0,
-            cost_per_million_output: 0.0,
-            speed_tokens_per_sec: 80.0,
-            quality_score: 68,
-            max_context_tokens: 4096,
-            rate_limit: 1000,
-            special_features: vec!["Ultra-lightweight".to_string(), "1.1GB RAM".to_string(), "Free".to_string()],
-            best_for: vec!["Very low-end hardware".to_string(), "Quick draft translation".to_string()],
-        },
-        LLMModel {
             name: "qwen3:14b".to_string(),
             provider: LLMProvider::Ollama,
             cost_per_million_input: 0.0,
@@ -4386,8 +4346,8 @@ fn find_fastest_model(llm_db: &[LLMModel]) -> &LLMModel {
 }
 
 fn build_free_chain(llm_db: &[LLMModel], words: u64, chars: u64, complexity: f64) -> OptimizedChain {
-    // Prefer Gemma 4 27B MoE (best free local), then TranslateGemma (translation-specialized), then HY-MT
-    let primary = find_model(llm_db, &["gemma4:27b-a4b", "translategemma:12b", "huihui_ai/hy-mt1.5-abliterated:7b", "gemma4:e4b", "llama3.1:8b"]);
+    // Prefer Gemma 4 27B MoE (best free local), then TranslateGemma (translation-specialized)
+    let primary = find_model(llm_db, &["gemma4:27b-a4b", "translategemma:12b", "gemma4:e4b", "llama3.1:8b"]);
     
     let estimated_tokens = (words as f64 * 1.3) + (chars as f64 * 0.1);
     let estimated_hours = estimated_tokens / (primary.speed_tokens_per_sec * 3600.0);

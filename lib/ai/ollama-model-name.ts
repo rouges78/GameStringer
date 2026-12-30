@@ -12,6 +12,16 @@ export function pickInstalledModel(installed: string[], family: string): string 
   return installed.find((name) => name.startsWith(`${family}:`)) ?? null;
 }
 
+/**
+ * I modelli che l'app può scegliere da sola. HY-MT (Tencent) resta fuori: la
+ * sua licenza non vale in Unione Europea, Regno Unito e Corea del Sud, e la
+ * clausola 5(c) vieta lì anche l'uso dei testi prodotti (letta il 30/12/2026).
+ * Chi lo indica per nome lo usa per propria scelta.
+ */
+export function autoPickable(installed: string[]): string[] {
+  return installed.filter((name) => !/hy-mt|hunyuan/i.test(name));
+}
+
 /** Tutte le varianti installate di una famiglia, nell'ordine di Ollama. */
 export function installedVariants(installed: string[], family: string): string[] {
   return installed.filter((name) => name === family || name.startsWith(`${family}:`));

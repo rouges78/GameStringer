@@ -11,7 +11,7 @@ const blockedProviders = new Set<string>();
 const cooldownProviders = new Map<string, number>(); // provider -> timestamp sblocco
 const cooldownFailCount = new Map<string, number>(); // provider -> contatore fallimenti consecutivi
 
-export const FREE_PROVIDERS = new Set(['mymemory', 'lingva', 'nllb', 'gemini', 'hymt', 'translategemma', 'ollama', 'lmstudio']);
+export const FREE_PROVIDERS = new Set(['mymemory', 'lingva', 'nllb', 'gemini', 'translategemma', 'ollama', 'lmstudio']);
 
 // Provider che richiedono sourceLanguage corretto (web API con traduzione letterale)
 export const LANG_SENSITIVE_PROVIDERS = new Set(['mymemory', 'lingva']);

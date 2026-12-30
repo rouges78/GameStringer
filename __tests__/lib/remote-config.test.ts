@@ -84,7 +84,7 @@ describe('getter', () => {
     // È la distinzione che a chain-cost.ts serviva e non aveva: con il solo
     // fallback, un provider locale e uno sconosciuto rispondevano lo stesso.
     expect(getProviderPrice1kOrNull(BUNDLED_MODEL_CONFIG, 'claude')).toBe(0.003);
-    expect(getProviderPrice1kOrNull(BUNDLED_MODEL_CONFIG, 'hymt')).toBe(0);
+    expect(getProviderPrice1kOrNull(BUNDLED_MODEL_CONFIG, 'translategemma')).toBe(0);
     expect(getProviderPrice1kOrNull(BUNDLED_MODEL_CONFIG, 'sconosciuto')).toBeNull();
   });
 

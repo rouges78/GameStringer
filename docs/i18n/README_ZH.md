@@ -347,7 +347,7 @@ GameStringer 有 **12 个配备专用解析器的引擎**，总共可识别 **20
 
 ### 🤖 AI 翻译
 
-- **20+ 提供商**:OpenAI、Claude、Gemini、DeepSeek、Mistral、Groq、DeepL、Ollama(本地)、LM Studio、TranslateGemma、HY-MT、Qwen 3、NLLB-200、Cerebras、Together AI、Fireworks、OpenRouter、Cohere、Lingva、MyMemory
+- **20+ 提供商**:OpenAI、Claude、Gemini、DeepSeek、Mistral、Groq、DeepL、Ollama(本地)、LM Studio、TranslateGemma、Qwen 3、NLLB-200、Cerebras、Together AI、Fireworks、OpenRouter、Cohere、Lingva、MyMemory
 - **Context-aware**:理解游戏类型、角色声音、语调、叙事 vs UI vs 对话
 - **Translation Memory 和术语表**:整个项目的一致性,自动术语表提取
 - **Auto-Select Engine**(NEW v1.7.0):`auto` 预设,根据目标语言 + 游戏类型动态排列提供商(欧洲语言用 DeepL、CJK 用 Claude、按类型加权)
@@ -462,7 +462,6 @@ GameStringer 有 **12 个配备专用解析器的引擎**，总共可识别 **20
 | **Ollama** | 否(本地) | ✅ 无限 | 隐私、离线 |
 | **LM Studio** | 否(本地) | ✅ 无限 | 隐私、GGUF 模型 |
 | **TranslateGemma** | 否(Ollama) | ✅ 无限 — 55 种语言,Google | **推荐起点** |
-| **HY-MT1.5** | 否(Ollama) | ✅ 无限 — 约 1GB RAM,腾讯 | 低 RAM 机器 |
 | **Qwen 3** | 否(Ollama) | ✅ 无限 — 多语言 | CJK 语言 |
 | **Gemma 4** | 否(Ollama) | ✅ 无限 — 27B MoE A4B/E4B/E2B | 本地质量 |
 | **Gemini** | 是 | ✅ 免费层(15 RPM) | **推荐云端** |
@@ -481,7 +480,7 @@ GameStringer 有 **12 个配备专用解析器的引擎**，总共可识别 **20
 | **NLLB-200** | 是 | ✅ 200 种语言 | 稀有语言 |
 | **Cohere** | 是 | ✅ 免费试用 | RAG |
 
-**推荐起点**:通过 Ollama 的 **TranslateGemma**(免费、本地、55 种语言)或 **Gemini**(免费层、云端)。低 RAM:**HY-MT1.5**(约 1GB)。最佳质量:**Claude 3.5** 或 **GPT-4o**。最佳 CJK:**Qwen 3**。
+**推荐起点**:通过 Ollama 的 **TranslateGemma**(免费、本地、55 种语言)或 **Gemini**(免费层、云端)。低 RAM:**TranslateGemma 4B**(约 3GB)。最佳质量:**Claude 3.5** 或 **GPT-4o**。最佳 CJK:**Qwen 3**。
 
 ---
 

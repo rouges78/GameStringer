@@ -7,7 +7,7 @@
 
 import { clientLogger } from '@/lib/client-logger';
 import { ollamaFetch } from './ollama-http';
-import { installedVariants } from './ollama-model-name';
+import { autoPickable, installedVariants } from './ollama-model-name';
 import { getModelConfig, getProviderModels } from '@/lib/remote-config';
 
 export interface AIProvider {
@@ -78,14 +78,6 @@ const DEFAULT_PROVIDERS: AIProvider[] = [
     type: 'local',
     baseUrl: 'http://localhost:11434',
     models: ['translategemma', 'translategemma:4b', 'translategemma:12b', 'translategemma:27b'],
-    isAvailable: false
-  },
-  {
-    id: 'hymt',
-    name: 'HY-MT1.5 (Ultraleggero)',
-    type: 'local',
-    baseUrl: 'http://localhost:11434',
-    models: ['hy-mt1.5:1.8b', 'hy-mt1.5:7b'],
     isAvailable: false
   },
   {
@@ -220,7 +212,7 @@ class AITranslationService {
         const ollamaProvider = this.providers.find(p => p.id === 'ollama');
         if (ollamaProvider) {
           ollamaProvider.isAvailable = true;
-          ollamaProvider.models = modelNames;
+          ollamaProvider.models = autoPickable(modelNames);
         }
         
         // TranslateGemma — attiva se installato
@@ -233,17 +225,11 @@ class AITranslationService {
           if (installed.length > 0) tgProvider.models = installed;
         }
         
-        // HY-MT1.5 — attiva se installato
-        const hymtProvider = this.providers.find(p => p.id === 'hymt');
-        if (hymtProvider) {
-          hymtProvider.isAvailable = modelNames.some(n => n.startsWith('hy-mt') || n.startsWith('hunyuan'));
-        }
-        
         return true;
       }
       return false;
     } catch {
-      for (const id of ['ollama', 'translategemma', 'hymt']) {
+      for (const id of ['ollama', 'translategemma']) {
         const p = this.providers.find(pr => pr.id === id);
         if (p) p.isAvailable = false;
       }

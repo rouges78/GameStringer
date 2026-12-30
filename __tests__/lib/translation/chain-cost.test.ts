@@ -63,15 +63,15 @@ beforeEach(() => {
 });
 
 describe('stimaCostoPreset — i gratuiti in testa alla catena', () => {
-  it('NON fattura i provider locali: «Gratis» non è preventivato come HY-MT', () => {
+  it('NON fattura i provider locali: «Gratis» non ha un prezzo', () => {
     const s = stimaCostoPreset(trova('free'));
-    // Il difetto del 24/08 dava esattamente questo: provider 'hymt', $0,60.
-    expect(s.provider).not.toBe('hymt');
-    expect(s.gratuitiPrima).toBeGreaterThanOrEqual(4);
+    // Il difetto del 24/08 dava esattamente questo: un provider locale a $0,60.
+    expect(s.provider).not.toBe('ollama');
+    expect(s.gratuitiPrima).toBeGreaterThanOrEqual(3);
   });
 
   it('conta i gratuiti e nomina il primo a pagamento', () => {
-    const s = stimaCostoPreset(preset(['hymt', 'ollama', 'deepl']));
+    const s = stimaCostoPreset(preset(['translategemma', 'ollama', 'deepl']));
     expect(s.gratuitiPrima).toBe(2);
     expect(s.provider).toBe('deepl');
     expect(s.usdMax).toBeCloseTo(usdA(0.02), 6);
@@ -144,7 +144,7 @@ describe('stimaCostoPreset — prezzi presi dal catalogo, non inventati', () => 
 
 describe('formattaStima', () => {
   it('«fino a» solo quando davanti ci sono dei gratuiti', () => {
-    expect(formattaStima(stimaCostoPreset(preset(['hymt', 'deepl'])))).toBe('fino a $6,0');
+    expect(formattaStima(stimaCostoPreset(preset(['translategemma', 'deepl'])))).toBe('fino a $6,0');
     expect(formattaStima(stimaCostoPreset(preset(['deepl'])))).toBe('~$6,0');
   });
 
@@ -198,7 +198,7 @@ describe('catalogo prezzi — nessun provider entra in silenzio', () => {
   });
 
   it('i provider locali o senza API key valgono zero, non «assente»', () => {
-    const senzaChiave = ['hymt', 'translategemma', 'ollama', 'lmstudio', 'modelwiz',
+    const senzaChiave = ['translategemma', 'ollama', 'lmstudio', 'modelwiz',
                          'nllb', 'mymemory', 'lingva', 'libretranslate'];
     for (const p of senzaChiave) {
       expect(BUNDLED_MODEL_CONFIG.pricing[p]?.per1kUsd).toBe(0);

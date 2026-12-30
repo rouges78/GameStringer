@@ -1742,10 +1742,8 @@ Il Traduttore Offline permette di tradurre testi senza connessione internet, uti
 
 | Modello | Dimensione | Descrizione |
 |---|---|---|
-| **huihui_ai/hy-mt1.5-abliterated:7b** | ~4.5 GB | Tencent HY-MT 1.5 — #1 WMT25, batte Google Translate in 30/31 lingue |
-| **huihui_ai/hy-mt1.5-abliterated:1.8b** | ~1.2 GB | Versione leggera e velocissima |
 | **translategemma:12b** | ~8.0 GB | Google TranslateGemma — 55 lingue, qualità alta |
-| **translategemma:2b** | ~1.5 GB | Google TranslateGemma — 55 lingue, veloce e leggero |
+| **translategemma:4b** | ~3.3 GB | Google TranslateGemma — 55 lingue, veloce e leggero |
 | **qwen3:4b** | ~2.5 GB | Alibaba Qwen 3 — general purpose, buono per traduzione |
 
 ### Funzionalità
@@ -1763,7 +1761,7 @@ Il Traduttore Offline permette di tradurre testi senza connessione internet, uti
 
 1. Vai a **Traduttore Offline** nella barra laterale
 2. Se Ollama non è in esecuzione, clicca **"Avvia Ollama"** nel pannello setup
-3. Scarica un modello consigliato (es. `hy-mt1.5-abliterated:7b`)
+3. Scarica un modello consigliato (es. `gemma4:e4b`)
 4. Seleziona lingua sorgente e target
 5. Inserisci il testo e clicca **"Traduci"** (o Ctrl+Enter)
 6. Per batch: attiva la modalità batch e inserisci più righe

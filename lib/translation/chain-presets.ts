@@ -38,14 +38,10 @@ export const CHAIN_PRESETS: ChainPresetInfo[] = [
   {
     id: 'free',
     name: '🆓 Gratis',
-    description: 'Solo provider gratuiti — LLM Ollama locale, HY-MT + TranslateGemma locali, Groq, Cerebras, OpenRouter free',
+    description: 'Solo provider gratuiti — LLM Ollama e TranslateGemma locali, Groq, Cerebras, OpenRouter free',
     quality: '⭐⭐⭐⭐',
     speed: '🏎 Media',
-    // Ollama prima di HY-MT (27/11/2026): l'app chiama HY-MT una stringa alla
-    // volta senza contesto, e sulle voci di menu brevi sbaglia («On → Avanti»,
-    // «Vignette → Didascalia»: 8 errori su 11 su Blake Manor); qwen3.5 via
-    // Ollama, stesse condizioni, 0 su 11. Vedi docs/METODI-DI-TRADUZIONE.md.
-    providers: ['ollama', 'hymt', 'translategemma', 'lmstudio', 'groq-gptoss', 'groq', 'cerebras', 'openrouter', 'nllb', 'mymemory', 'lingva', 'libretranslate'],
+    providers: ['ollama', 'translategemma', 'lmstudio', 'groq-gptoss', 'groq', 'cerebras', 'openrouter', 'nllb', 'mymemory', 'lingva', 'libretranslate'],
   },
   {
     id: 'privacy',
@@ -53,23 +49,23 @@ export const CHAIN_PRESETS: ChainPresetInfo[] = [
     description: 'LibreTranslate self-hosted, Ollama locale, NLLB — nessun dato lascia il tuo PC',
     quality: '⭐⭐⭐',
     speed: '⚡ Locale',
-    providers: ['libretranslate', 'ollama', 'lmstudio', 'hymt', 'translategemma', 'nllb'],
+    providers: ['libretranslate', 'ollama', 'lmstudio', 'translategemma', 'nllb'],
   },
   {
     id: 'economy',
     name: '💰 Economica',
-    description: 'HY-MT/TranslateGemma locali + Gemini 3.1 Flash-Lite (low-cost long-context) + DeepSeek + fallback',
+    description: 'TranslateGemma locale + Gemini 3.1 Flash-Lite (low-cost long-context) + DeepSeek + fallback',
     quality: '⭐⭐⭐⭐',
     speed: '🚀 Veloce',
-    providers: ['hymt', 'translategemma', 'gemini-3.1', 'gemini', 'groq', 'cerebras', 'deepseek', 'mistral', 'openrouter', 'nllb', 'mymemory', 'lingva'],
+    providers: ['translategemma', 'gemini-3.1', 'gemini', 'groq', 'cerebras', 'deepseek', 'mistral', 'openrouter', 'nllb', 'mymemory', 'lingva'],
   },
   {
     id: 'balanced',
     name: '⚖️ Bilanciata',
-    description: 'Miglior rapporto qualità/prezzo — HY-MT locale + tutti i provider cloud',
+    description: 'Miglior rapporto qualità/prezzo — TranslateGemma locale + tutti i provider cloud',
     quality: '⭐⭐⭐⭐',
     speed: '🚀 Veloce',
-    providers: ['hymt', 'translategemma', 'gemini-3.1', 'gemini', 'deepseek', 'deepl', 'modelwiz', 'qwen', 'mistral', 'groq-gptoss', 'groq', 'cerebras', 'together', 'fireworks', 'cohere', 'openrouter', 'openai', 'nllb', 'mymemory', 'lingva'],
+    providers: ['translategemma', 'gemini-3.1', 'gemini', 'deepseek', 'deepl', 'modelwiz', 'qwen', 'mistral', 'groq-gptoss', 'groq', 'cerebras', 'together', 'fireworks', 'cohere', 'openrouter', 'openai', 'nllb', 'mymemory', 'lingva'],
   },
   {
     id: 'quality',
@@ -85,7 +81,7 @@ export const CHAIN_PRESETS: ChainPresetInfo[] = [
     description: 'Tutti i provider inclusi Claude Opus 4.8 (premium) e Voice API — mai senza traduzione',
     quality: '⭐⭐⭐⭐⭐',
     speed: '🚀 Veloce',
-    providers: ['anthropic-premium', 'deepl', 'deepl-voice', 'modelwiz', 'anthropic-claude4', 'anthropic', 'openai', 'qwen', 'translategemma', 'ollama', 'lmstudio', 'mistral', 'gemini-3.1', 'gemini', 'cohere', 'together', 'deepseek', 'fireworks', 'groq-gptoss', 'groq', 'cerebras', 'openrouter', 'hymt', 'nllb', 'mymemory', 'lingva'],
+    providers: ['anthropic-premium', 'deepl', 'deepl-voice', 'modelwiz', 'anthropic-claude4', 'anthropic', 'openai', 'qwen', 'translategemma', 'ollama', 'lmstudio', 'mistral', 'gemini-3.1', 'gemini', 'cohere', 'together', 'deepseek', 'fireworks', 'groq-gptoss', 'groq', 'cerebras', 'openrouter', 'nllb', 'mymemory', 'lingva'],
   },
   {
     id: 'creative',
@@ -244,7 +240,7 @@ export function getAutoProviderChain(
   }) : [...ranked];
 
   // 4) Aggiungi provider locali e gratuiti come fallback
-  const fallbacks = ['hymt', 'translategemma', 'groq-gptoss', 'groq', 'cerebras', 'cohere',
+  const fallbacks = ['translategemma', 'groq-gptoss', 'groq', 'cerebras', 'cohere',
                      'together', 'fireworks', 'openrouter', 'ollama', 'lmstudio', 'nllb', 'mymemory', 'lingva'];
   if (providerMap && keys) {
     for (const fb of fallbacks) {

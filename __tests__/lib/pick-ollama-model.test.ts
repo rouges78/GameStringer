@@ -23,6 +23,13 @@ describe('pickOllamaModel', () => {
     expect(pickOllamaModel(['llava:latest', 'nomic-embed-text:latest', 'mistral:7b'])).toBe('mistral:7b');
   });
 
+  it('non sceglie mai HY-MT da solo: la licenza esclude l\'Unione Europea', () => {
+    const HYMT = 'huihui_ai/hy-mt1.5-abliterated:7b';
+    expect(pickOllamaModel([HYMT, 'mistral:7b'])).toBe('mistral:7b');
+    expect(pickOllamaModel([HYMT])).toBe('');
+    expect(pickOllamaModel([HYMT], HYMT)).toBe(HYMT);
+  });
+
   it('con soli modelli non testuali prende comunque il primo', () => {
     expect(pickOllamaModel(['llava:latest'])).toBe('llava:latest');
   });

@@ -974,7 +974,7 @@
     "tyranoNoStrings": ".ks 파일에서 번역 가능한 문자열을 찾을 수 없습니다.",
     "tyranoError": "TyranoScript: 오류 ({hint})",
     "paceSlowTitle": "번역 속도가 느립니다: 이 속도라면 약 {eta} 남음",
-    "paceSlowDesc": "클라우드 API 키(설정 → 번역)를 사용하면 작업이 체크포인트에서 재개되어 몇 분 안에 완료됩니다. 또는 Model Manager에서 더 빠른 로컬 모델(예: HY-MT 1.5 1.8B)을 받아보세요.",
+    "paceSlowDesc": "클라우드 API 키(설정 → 번역)를 사용하면 작업이 체크포인트에서 재개되어 몇 분 안에 완료됩니다. 또는 Model Manager에서 더 빠른 로컬 모델(예: TranslateGemma 4B)을 받아보세요.",
     "paceSlowAction": "설정 열기",
     "unityRouteStep": "Unity → XUnity AutoTranslator (런타임)",
     "unityRouteDone": "BepInEx + XUnity 설치 완료. 게임을 실행하세요: 문자열이 런타임에 캡처되고 번역됩니다.",
@@ -6336,7 +6336,7 @@
     "presets": {
       "free": {
         "name": "🆓 무료",
-        "desc": "무료 제공업체만 — 로컬 HY-MT와 TranslateGemma, Groq, Cerebras, OpenRouter free"
+        "desc": "무료 제공업체만 — 로컬 TranslateGemma, Groq, Cerebras, OpenRouter free"
       },
       "privacy": {
         "name": "🔒 프라이버시",
@@ -6344,11 +6344,11 @@
       },
       "economy": {
         "name": "💰 절약",
-        "desc": "로컬 HY-MT와 TranslateGemma + Gemini 3.1 Flash-Lite + DeepSeek, 실패 시 무료 제공업체로 대체"
+        "desc": "로컬 TranslateGemma + Gemini 3.1 Flash-Lite + DeepSeek, 실패 시 무료 제공업체로 대체"
       },
       "balanced": {
         "name": "⚖️ 균형",
-        "desc": "가격 대비 최고의 품질 — 로컬 HY-MT와 모든 클라우드 제공업체"
+        "desc": "가격 대비 최고의 품질 — 로컬 TranslateGemma와 모든 클라우드 제공업체"
       },
       "quality": {
         "name": "✨ 품질",

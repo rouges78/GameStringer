@@ -974,7 +974,7 @@
     "tyranoNoStrings": ".ksファイルに翻訳可能な文字列が見つかりません。",
     "tyranoError": "TyranoScript：エラー（{hint}）",
     "paceSlowTitle": "翻訳が低速です：このペースでは残り約{eta}",
-    "paceSlowDesc": "クラウドAPIキー（設定 → 翻訳）を使えば、ジョブはチェックポイントから再開し数分で完了します。または、Model Managerからより高速なローカルモデル（例：HY-MT 1.5 1.8B）を取得してください。",
+    "paceSlowDesc": "クラウドAPIキー（設定 → 翻訳）を使えば、ジョブはチェックポイントから再開し数分で完了します。または、Model Managerからより高速なローカルモデル（例：TranslateGemma 4B）を取得してください。",
     "paceSlowAction": "設定を開く",
     "unityRouteStep": "Unity → XUnity AutoTranslator（ランタイム）",
     "unityRouteDone": "BepInEx + XUnityをインストールしました。ゲームを起動してください：文字列は実行時にキャプチャされ翻訳されます。",
@@ -6336,7 +6336,7 @@
     "presets": {
       "free": {
         "name": "🆓 無料",
-        "desc": "無料プロバイダーのみ — ローカルのHY-MTとTranslateGemma、Groq、Cerebras、OpenRouterの無料枠"
+        "desc": "無料プロバイダーのみ — ローカルのTranslateGemma、Groq、Cerebras、OpenRouterの無料枠"
       },
       "privacy": {
         "name": "🔒 プライバシー",
@@ -6344,11 +6344,11 @@
       },
       "economy": {
         "name": "💰 節約",
-        "desc": "ローカルのHY-MTとTranslateGemma＋Gemini 3.1 Flash-Lite＋DeepSeek、足りなければ無料に切り替え"
+        "desc": "ローカルのTranslateGemma＋Gemini 3.1 Flash-Lite＋DeepSeek、足りなければ無料に切り替え"
       },
       "balanced": {
         "name": "⚖️ バランス",
-        "desc": "価格に対して最高の品質 — ローカルのHY-MTとすべてのクラウドプロバイダー"
+        "desc": "価格に対して最高の品質 — ローカルのTranslateGemmaとすべてのクラウドプロバイダー"
       },
       "quality": {
         "name": "✨ 高品質",

@@ -126,7 +126,7 @@ Tutte le 11 guide utente (IT, EN, ES, FR, DE, PT, JA, KO, ZH, RU, PL) aggiornate
 
 **Blocco 3** — Traduzione Specializzata & Glossario:
 
-- ✅ Traduttore Offline (Ollama, HY-MT 1.5, TranslateGemma, Qwen 3, 14 lingue)
+- ✅ Traduttore Offline (Ollama, TranslateGemma, Qwen 3, 14 lingue)
 - ✅ Manga/Comic Translator (balloon detection, OCR, inpainting, font matching)
 - ✅ Texture Translator (DDS/PNG/TGA, region detection, stile preservato)
 - ✅ Auto-Glossario (estrazione LLM, 3 tier, 11 categorie, prompt injection)

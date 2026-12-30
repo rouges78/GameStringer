@@ -520,7 +520,7 @@ export default function BinaryPatcherPage() {
           (done) => {
             setProgress({ current: bi * BATCH_SIZE + done, total: translatableStrings.length, label: `Traduzione ${bi * BATCH_SIZE + done}/${translatableStrings.length}...` });
           },
-          true // preferWebApis: MyMemory/Lingva prima di HY-MT/Ollama per velocità
+          true // preferWebApis: MyMemory/Lingva prima di Ollama per velocità
         );
 
         if (result.success && result.translations.length === texts.length) {

@@ -51,10 +51,8 @@ describe('Chain Presets', () => {
       expect(freePreset!.providers).not.toContain('anthropic');
     });
 
-    it('free preset tries the local Ollama LLM before HY-MT', () => {
-      // Su Blake Manor HY-MT, una stringa alla volta, ha sbagliato 8 voci di menu su 11.
-      const free = CHAIN_PRESETS.find(p => p.id === 'free')!.providers;
-      expect(free.indexOf('ollama')).toBeLessThan(free.indexOf('hymt'));
+    it('no preset uses HY-MT: its license excludes the European Union', () => {
+      expect(CHAIN_PRESETS.filter(p => p.providers.includes('hymt'))).toEqual([]);
     });
 
     it('max_quality preset should include premium providers', () => {

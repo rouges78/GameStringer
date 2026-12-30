@@ -961,7 +961,7 @@
     "tyranoNoStrings": "Δεν βρέθηκαν μεταφράσιμες συμβολοσειρές στα αρχεία .ks.",
     "tyranoError": "TyranoScript: σφάλμα ({hint})",
     "paceSlowTitle": "Αργή μετάφραση: με αυτόν τον ρυθμό απομένουν ~{eta}",
-    "paceSlowDesc": "Με ένα cloud API key (Ρυθμίσεις → Μετάφραση) η εργασία συνεχίζει από το checkpoint και ολοκληρώνεται σε λίγα λεπτά. Εναλλακτικά, κατεβάστε ένα ταχύτερο τοπικό μοντέλο (π.χ. HY-MT 1.5 1.8B) από το Model Manager.",
+    "paceSlowDesc": "Με ένα cloud API key (Ρυθμίσεις → Μετάφραση) η εργασία συνεχίζει από το checkpoint και ολοκληρώνεται σε λίγα λεπτά. Εναλλακτικά, κατεβάστε ένα ταχύτερο τοπικό μοντέλο (π.χ. TranslateGemma 4B) από το Model Manager.",
     "paceSlowAction": "Άνοιγμα Ρυθμίσεων",
     "unityRouteStep": "Unity → XUnity AutoTranslator (χρόνος εκτέλεσης)",
     "unityRouteDone": "Εγκαταστάθηκαν BepInEx + XUnity. Εκκινήστε το παιχνίδι: οι συμβολοσειρές καταγράφονται και μεταφράζονται κατά την εκτέλεση.",
@@ -6314,7 +6314,7 @@
     "presets": {
       "free": {
         "name": "🆓 Δωρεάν",
-        "desc": "Μόνο δωρεάν πάροχοι — τοπικά HY-MT και TranslateGemma, Groq, Cerebras, OpenRouter free"
+        "desc": "Μόνο δωρεάν πάροχοι — τοπικό TranslateGemma, Groq, Cerebras, OpenRouter free"
       },
       "privacy": {
         "name": "🔒 Απόρρητο",
@@ -6322,11 +6322,11 @@
       },
       "economy": {
         "name": "💰 Οικονομία",
-        "desc": "Τοπικά HY-MT και TranslateGemma + Gemini 3.1 Flash-Lite + DeepSeek, με εφεδρεία στους δωρεάν"
+        "desc": "Τοπικό TranslateGemma + Gemini 3.1 Flash-Lite + DeepSeek, με εφεδρεία στους δωρεάν"
       },
       "balanced": {
         "name": "⚖️ Ισορροπία",
-        "desc": "Η καλύτερη ποιότητα για την τιμή — τοπικό HY-MT και όλοι οι πάροχοι cloud"
+        "desc": "Η καλύτερη ποιότητα για την τιμή — τοπικό TranslateGemma και όλοι οι πάροχοι cloud"
       },
       "quality": {
         "name": "✨ Ποιότητα",

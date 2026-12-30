@@ -347,7 +347,7 @@ flowchart TD
 
 ### 🤖 ИИ-перевод
 
-- **20+ провайдеров**: OpenAI, Claude, Gemini, DeepSeek, Mistral, Groq, DeepL, Ollama (локально), LM Studio, TranslateGemma, HY-MT, Qwen 3, NLLB-200, Cerebras, Together AI, Fireworks, OpenRouter, Cohere, Lingva, MyMemory
+- **20+ провайдеров**: OpenAI, Claude, Gemini, DeepSeek, Mistral, Groq, DeepL, Ollama (локально), LM Studio, TranslateGemma, Qwen 3, NLLB-200, Cerebras, Together AI, Fireworks, OpenRouter, Cohere, Lingva, MyMemory
 - **Context-aware**: понимает жанр игры, голос персонажа, тон, повествование vs UI vs диалог
 - **Translation Memory и глоссарий**: согласованность во всём проекте с автоматическим извлечением глоссария
 - **Auto-Select Engine** (NEW v1.7.0): пресет `auto`, который динамически ранжирует провайдеров по целевому языку + жанру игры (DeepL для европейских, Claude для CJK, буст с учётом жанра)
@@ -462,7 +462,6 @@ flowchart TD
 | **Ollama** | Нет (локально) | ✅ Без ограничений | Конфиденциальность, оффлайн |
 | **LM Studio** | Нет (локально) | ✅ Без ограничений | Конфиденциальность, GGUF-модели |
 | **TranslateGemma** | Нет (Ollama) | ✅ Без ограничений — 55 языков, Google | **Рекомендуемый старт** |
-| **HY-MT1.5** | Нет (Ollama) | ✅ Без ограничений — ~1 ГБ ОЗУ, Tencent | Машины с малым ОЗУ |
 | **Qwen 3** | Нет (Ollama) | ✅ Без ограничений — многоязычный | Языки CJK |
 | **Gemma 4** | Нет (Ollama) | ✅ Без ограничений — 27B MoE A4B/E4B/E2B | Локальное качество |
 | **Gemini** | Да | ✅ Free tier (15 RPM) | **Рекомендуемый облачный** |
@@ -481,7 +480,7 @@ flowchart TD
 | **NLLB-200** | Да | ✅ 200 языков | Редкие языки |
 | **Cohere** | Да | ✅ Бесплатный пробный | RAG |
 
-**Рекомендуется для начала**: **TranslateGemma** через Ollama (бесплатно, локально, 55 языков) или **Gemini** (free tier, облако). Мало ОЗУ: **HY-MT1.5** (~1 ГБ). Лучшее качество: **Claude 3.5** или **GPT-4o**. Лучший CJK: **Qwen 3**.
+**Рекомендуется для начала**: **TranslateGemma** через Ollama (бесплатно, локально, 55 языков) или **Gemini** (free tier, облако). Мало ОЗУ: **TranslateGemma 4B** (~3 ГБ). Лучшее качество: **Claude 3.5** или **GPT-4o**. Лучший CJK: **Qwen 3**.
 
 ---
 

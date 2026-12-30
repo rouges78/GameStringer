@@ -974,7 +974,7 @@
     "tyranoNoStrings": "Nie znaleziono tekstów do przetłumaczenia w plikach .ks.",
     "tyranoError": "TyranoScript: błąd ({hint})",
     "paceSlowTitle": "Wolne tłumaczenie: w tym tempie zostało ~{eta}",
-    "paceSlowDesc": "Z kluczem API w chmurze (Ustawienia → Tłumaczenie) zadanie wznowi się od checkpointu i zakończy w kilka minut. Alternatywnie pobierz szybszy model lokalny (np. HY-MT 1.5 1.8B) z Model Managera.",
+    "paceSlowDesc": "Z kluczem API w chmurze (Ustawienia → Tłumaczenie) zadanie wznowi się od checkpointu i zakończy w kilka minut. Alternatywnie pobierz szybszy model lokalny (np. TranslateGemma 4B) z Model Managera.",
     "paceSlowAction": "Otwórz ustawienia",
     "unityRouteStep": "Unity → XUnity AutoTranslator (runtime)",
     "unityRouteDone": "Zainstalowano BepInEx + XUnity. Uruchom grę: teksty są przechwytywane i tłumaczone w czasie rzeczywistym.",
@@ -6336,7 +6336,7 @@
     "presets": {
       "free": {
         "name": "🆓 Za darmo",
-        "desc": "Tylko darmowi dostawcy — lokalne HY-MT i TranslateGemma, Groq, Cerebras, OpenRouter free"
+        "desc": "Tylko darmowi dostawcy — lokalny TranslateGemma, Groq, Cerebras, OpenRouter free"
       },
       "privacy": {
         "name": "🔒 Prywatność",
@@ -6344,11 +6344,11 @@
       },
       "economy": {
         "name": "💰 Oszczędny",
-        "desc": "Lokalne HY-MT i TranslateGemma + Gemini 3.1 Flash-Lite + DeepSeek, z awaryjnym powrotem do darmowych"
+        "desc": "Lokalny TranslateGemma + Gemini 3.1 Flash-Lite + DeepSeek, z awaryjnym powrotem do darmowych"
       },
       "balanced": {
         "name": "⚖️ Równowaga",
-        "desc": "Najlepsza jakość w tej cenie — lokalny HY-MT oraz wszyscy dostawcy w chmurze"
+        "desc": "Najlepsza jakość w tej cenie — lokalny TranslateGemma oraz wszyscy dostawcy w chmurze"
       },
       "quality": {
         "name": "✨ Jakość",

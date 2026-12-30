@@ -334,7 +334,7 @@ GameStringer ships **12 engines with a dedicated parser** and recognizes **over 
 
 ### 🤖 AI Translation
 
-- **20+ providers**: OpenAI, Claude, Gemini, DeepSeek, Mistral, Groq, DeepL, Ollama (local), LM Studio, TranslateGemma, HY-MT, Qwen 3, NLLB-200, Cerebras, Together AI, Fireworks, OpenRouter, Cohere, Lingva, MyMemory
+- **20+ providers**: OpenAI, Claude, Gemini, DeepSeek, Mistral, Groq, DeepL, Ollama (local), LM Studio, TranslateGemma, Qwen 3, NLLB-200, Cerebras, Together AI, Fireworks, OpenRouter, Cohere, Lingva, MyMemory
 - **Context-aware**: understands game genre, character voice, tone, narrative vs UI vs dialogue
 - **Translation Memory & Glossary**: consistency across the project with auto-glossary extraction
 - **Auto-Select Engine** (NEW v1.7.0): `auto` preset that dynamically ranks providers by target language + game genre (DeepL for European, Claude for CJK, genre-aware boost)
@@ -449,7 +449,6 @@ GameStringer ships **12 engines with a dedicated parser** and recognizes **over 
 | **Ollama** | No (local) | ✅ Unlimited | Privacy, offline |
 | **LM Studio** | No (local) | ✅ Unlimited | Privacy, GGUF models |
 | **TranslateGemma** | No (Ollama) | ✅ Unlimited — 55 languages, Google | **Recommended start** |
-| **HY-MT1.5** | No (Ollama) | ✅ Unlimited — ~1GB RAM, Tencent | Low-RAM machines |
 | **Qwen 3** | No (Ollama) | ✅ Unlimited — multilingual | CJK languages |
 | **Gemma 4** | No (Ollama) | ✅ Unlimited — 27B MoE A4B/E4B/E2B | Quality local |
 | **Gemini** | Yes | ✅ Free tier (15 RPM) | **Recommended cloud** |
@@ -468,7 +467,7 @@ GameStringer ships **12 engines with a dedicated parser** and recognizes **over 
 | **NLLB-200** | Yes | ✅ 200 languages | Rare languages |
 | **Cohere** | Yes | ✅ Free trial | RAG |
 
-**Recommended to start**: **TranslateGemma** via Ollama (free, local, 55 languages) or **Gemini** (free tier, cloud). Low RAM: **HY-MT1.5** (~1GB). Best quality: **Claude 3.5** or **GPT-4o**. Best CJK: **Qwen 3**.
+**Recommended to start**: **TranslateGemma** via Ollama (free, local, 55 languages) or **Gemini** (free tier, cloud). Low RAM: **TranslateGemma 4B** (~3GB). Best quality: **Claude 3.5** or **GPT-4o**. Best CJK: **Qwen 3**.
 
 ---
 

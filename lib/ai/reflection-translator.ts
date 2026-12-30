@@ -9,7 +9,7 @@
  * - Il critico usa lo STESSO provider che ha prodotto la traduzione (nessuna
  *   config extra): la mappa REFLECTION_PROVIDERS espone una chat generica per
  *   ogni provider LLM-capable. I provider MT puri (DeepL, MyMemory, Lingva,
- *   NLLB, LibreTranslate, HY-MT, TranslateGemma...) non sono riflettibili → skip.
+ *   NLLB, LibreTranslate, TranslateGemma...) non sono riflettibili → skip.
  * - Attivazione SELETTIVA: solo le stringhe "a rischio" (placeholder complessi,
  *   anomalie di lunghezza, termini di glossario, dialoghi lunghi) passano dal
  *   critico, con un cap per batch per tenere i costi sotto controllo.
@@ -26,6 +26,7 @@ import { ollamaFetch } from './ollama-http';
 import { buildOllamaOptions } from './ollama-options';
 import { httpPostJson } from './http-proxy';
 import { extractPlaceholders, autoFixPlaceholders, placeholdersPreserved } from './placeholder-guard';
+import { autoPickable } from './ollama-model-name';
 
 // ---------------------------------------------------------------------------
 // Tipi
@@ -345,7 +346,7 @@ const chatOllama: ChatFn = async (_key, system, user) => {
       if (preferred && available.some(n => n.startsWith(preferred))) {
         model = available.find(n => n.startsWith(preferred))!;
       } else {
-        model = available.find(n => /qwen|llama3|mistral|tower/.test(n)) || available[0] || 'llama3';
+        model = available.find(n => /qwen|llama3|mistral|tower/.test(n)) || autoPickable(available)[0] || 'llama3';
       }
     }
   } catch {
@@ -376,7 +377,7 @@ const chatOllama: ChatFn = async (_key, system, user) => {
 /**
  * Provider su cui la riflessione è possibile (LLM chat-capable).
  * I provider MT puri (deepl, mymemory, lingva, nllb, libretranslate, azure,
- * hymt, translategemma, lmstudio, modelwiz) non hanno un critico → skip.
+ * translategemma, lmstudio, modelwiz) non hanno un critico → skip.
  */
 const REFLECTION_PROVIDERS: Record<string, ChatFn> = {
   gemini: chatGemini(GEMINI_MODEL),

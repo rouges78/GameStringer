@@ -347,7 +347,7 @@ GameStringer は**専用パーサを持つエンジンが12**、認識できる�
 
 ### 🤖 AI翻訳
 
-- **20以上のプロバイダー**：OpenAI、Claude、Gemini、DeepSeek、Mistral、Groq、DeepL、Ollama（ローカル）、LM Studio、TranslateGemma、HY-MT、Qwen 3、NLLB-200、Cerebras、Together AI、Fireworks、OpenRouter、Cohere、Lingva、MyMemory
+- **20以上のプロバイダー**：OpenAI、Claude、Gemini、DeepSeek、Mistral、Groq、DeepL、Ollama（ローカル）、LM Studio、TranslateGemma、Qwen 3、NLLB-200、Cerebras、Together AI、Fireworks、OpenRouter、Cohere、Lingva、MyMemory
 - **Context-aware**：ゲームのジャンル、キャラクターの声、トーン、ナラティブ vs UI vs ダイアログを理解
 - **Translation Memory と用語集**：プロジェクト全体での一貫性、用語集の自動抽出
 - **Auto-Select Engine**（NEW v1.7.0）：対象言語 + ゲームジャンルに基づいてプロバイダーを動的にランク付けする `auto` プリセット（ヨーロッパ言語には DeepL、CJK には Claude、ジャンルに応じたブースト）
@@ -462,7 +462,6 @@ GameStringer は**専用パーサを持つエンジンが12**、認識できる�
 | **Ollama** | 不要（ローカル） | ✅ 無制限 | プライバシー、オフライン |
 | **LM Studio** | 不要（ローカル） | ✅ 無制限 | プライバシー、GGUFモデル |
 | **TranslateGemma** | 不要（Ollama） | ✅ 無制限 — 55言語、Google | **推奨スタート** |
-| **HY-MT1.5** | 不要（Ollama） | ✅ 無制限 — 約1GB RAM、Tencent | 低RAMマシン |
 | **Qwen 3** | 不要（Ollama） | ✅ 無制限 — 多言語 | CJK言語 |
 | **Gemma 4** | 不要（Ollama） | ✅ 無制限 — 27B MoE A4B/E4B/E2B | ローカル品質 |
 | **Gemini** | 必要 | ✅ 無料枠（15 RPM） | **推奨クラウド** |
@@ -481,7 +480,7 @@ GameStringer は**専用パーサを持つエンジンが12**、認識できる�
 | **NLLB-200** | 必要 | ✅ 200言語 | 希少言語 |
 | **Cohere** | 必要 | ✅ 無料トライアル | RAG |
 
-**スタートに推奨**：Ollama 経由の **TranslateGemma**（無料、ローカル、55言語）または **Gemini**（無料枠、クラウド）。低RAM：**HY-MT1.5**（約1GB）。最高品質：**Claude 3.5** または **GPT-4o**。最高のCJK：**Qwen 3**。
+**スタートに推奨**：Ollama 経由の **TranslateGemma**（無料、ローカル、55言語）または **Gemini**（無料枠、クラウド）。低RAM：**TranslateGemma 4B**（約3GB）。最高品質：**Claude 3.5** または **GPT-4o**。最高のCJK：**Qwen 3**。
 
 ---
 

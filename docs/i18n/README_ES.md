@@ -347,7 +347,7 @@ GameStringer tiene **12 motores con parser dedicado** y reconoce **más de 20** 
 
 ### 🤖 Traducción IA
 
-- **20+ proveedores**: OpenAI, Claude, Gemini, DeepSeek, Mistral, Groq, DeepL, Ollama (local), LM Studio, TranslateGemma, HY-MT, Qwen 3, NLLB-200, Cerebras, Together AI, Fireworks, OpenRouter, Cohere, Lingva, MyMemory
+- **20+ proveedores**: OpenAI, Claude, Gemini, DeepSeek, Mistral, Groq, DeepL, Ollama (local), LM Studio, TranslateGemma, Qwen 3, NLLB-200, Cerebras, Together AI, Fireworks, OpenRouter, Cohere, Lingva, MyMemory
 - **Context-aware**: entiende el género del juego, la voz del personaje, el tono, narrativa vs UI vs diálogo
 - **Translation Memory y Glosario**: consistencia en todo el proyecto con extracción automática de glosario
 - **Auto-Select Engine** (NEW v1.7.0): preset `auto` que clasifica dinámicamente los proveedores por idioma de destino + género del juego (DeepL para europeos, Claude para CJK, boost basado en género)
@@ -462,7 +462,6 @@ GameStringer tiene **12 motores con parser dedicado** y reconoce **más de 20** 
 | **Ollama** | No (local) | ✅ Ilimitado | Privacidad, offline |
 | **LM Studio** | No (local) | ✅ Ilimitado | Privacidad, modelos GGUF |
 | **TranslateGemma** | No (Ollama) | ✅ Ilimitado — 55 idiomas, Google | **Inicio recomendado** |
-| **HY-MT1.5** | No (Ollama) | ✅ Ilimitado — ~1GB RAM, Tencent | Máquinas con poca RAM |
 | **Qwen 3** | No (Ollama) | ✅ Ilimitado — multilingüe | Idiomas CJK |
 | **Gemma 4** | No (Ollama) | ✅ Ilimitado — 27B MoE A4B/E4B/E2B | Calidad local |
 | **Gemini** | Sí | ✅ Free tier (15 RPM) | **Cloud recomendado** |
@@ -481,7 +480,7 @@ GameStringer tiene **12 motores con parser dedicado** y reconoce **más de 20** 
 | **NLLB-200** | Sí | ✅ 200 idiomas | Idiomas raros |
 | **Cohere** | Sí | ✅ Prueba gratis | RAG |
 
-**Recomendados para empezar**: **TranslateGemma** vía Ollama (gratis, local, 55 idiomas) o **Gemini** (free tier, cloud). Poca RAM: **HY-MT1.5** (~1GB). Mejor calidad: **Claude 3.5** o **GPT-4o**. Mejor CJK: **Qwen 3**.
+**Recomendados para empezar**: **TranslateGemma** vía Ollama (gratis, local, 55 idiomas) o **Gemini** (free tier, cloud). Poca RAM: **TranslateGemma 4B** (~3GB). Mejor calidad: **Claude 3.5** o **GPT-4o**. Mejor CJK: **Qwen 3**.
 
 ---
 

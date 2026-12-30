@@ -4,7 +4,7 @@
  * genre boosts, provider labels, and API key URLs.
  */
 
-/** Mappa codici lingua -> nomi completi per HY-MT */
+/** Mappa codici lingua -> nomi completi per i prompt */
 export const LANG_NAMES: Record<string, string> = {
   en: 'English', it: 'Italian', de: 'German', fr: 'French', es: 'Spanish',
   pt: 'Portuguese', ru: 'Russian', ja: 'Japanese', ko: 'Korean', zh: 'Chinese',
@@ -123,7 +123,6 @@ export function normalizeLangCode(lang: string): string {
 /** Provider -> nome leggibile */
 export const PROVIDER_LABELS: Record<string, string> = {
   translategemma: 'TranslateGemma (locale)',
-  hymt: 'HY-MT1.5 Tencent (locale, #1 WMT25)',
   gemini: 'Google Gemini 3.5 Flash (Frontier — I/O 2026)',
   'gemini-3.1': 'Google Gemini 3.1 Flash-Lite (Long Context, low-cost)',
   groq: 'Groq (Llama 3.3 70B)',
@@ -153,7 +152,7 @@ export const PROVIDER_LABELS: Record<string, string> = {
 };
 
 /** Provider che richiedono Ollama */
-export const OLLAMA_PROVIDERS = ['translategemma', 'hymt', 'ollama'];
+export const OLLAMA_PROVIDERS = ['translategemma', 'ollama'];
 
 /** Provider -> URL per ottenere API key */
 export const API_KEY_URLS: Record<string, string> = {

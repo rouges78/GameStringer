@@ -18,6 +18,7 @@ import { buildSingleTranslationPrompt, detectGenreFromText, getAllGenres, type G
 import { suggestImprovement, type PostEditSuggestion } from '@/lib/ai/ai-post-edit';
 import { saveSnapshot, loadSnapshot, calculateDiff, formatDiffSummary, type IncrementalDiff, type StringEntry } from '@/lib/incremental-translator';
 import { useDefaultTargetLang } from '@/lib/translation/use-default-target-lang';
+import { pickOllamaModel } from '@/lib/ai/ai-translate-direct';
 
 interface CsvEntry { id: string; english: string; translated: string; category: string; done: boolean; }
 interface CsvTable { name: string; offset: number; source: string; header: string[]; entries: CsvEntry[]; doneCount: number; }
@@ -63,7 +64,7 @@ export default function UnityCsvTranslatorPage() {
   const [showLogs, setShowLogs] = useState(false);
   const [targetLang, setTargetLang] = useState('en');
   useDefaultTargetLang(setTargetLang);
-  const [model, setModel] = useState('huihui_ai/hy-mt1.5-abliterated:7b');
+  const [model, setModel] = useState('gemma4:e4b');
   const [models, setModels] = useState<string[]>([]);
   const [showCfg, setShowCfg] = useState(false);
   const [genre, setGenre] = useState<GameGenre>('generic');
@@ -195,7 +196,7 @@ export default function UnityCsvTranslatorPage() {
     ollamaFetch('/api/tags').then(r => r.json()).then((d: { models?: { name: string }[] }) => {
       const m = (d.models || []).map((x: { name: string }) => x.name);
       setModels(m);
-      if (m.length && !m.includes(model)) setModel(m[0]);
+      if (m.length && !m.includes(model)) setModel(pickOllamaModel(m) || m[0]);
     }).catch(() => {});
   }, []); // eslint-disable-line
 
@@ -363,7 +364,7 @@ export default function UnityCsvTranslatorPage() {
         try {
           const resp = await ollamaFetch('/api/generate', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ model, prompt: buildSingleTranslationPrompt(e.english, 'en', targetLang, genre), stream: false, options: { temperature: 0.4, num_predict: 1024 } }),
+            body: JSON.stringify({ model, prompt: buildSingleTranslationPrompt(e.english, 'en', targetLang, genre), stream: false, think: false, options: { temperature: 0.4, num_predict: 1024 } }),
           });
           if (resp.ok) {
             let r = ((await resp.json()).response || '').trim();
@@ -393,7 +394,7 @@ export default function UnityCsvTranslatorPage() {
         try {
           const resp = await ollamaFetch('/api/generate', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ model, prompt: buildSingleTranslationPrompt(s.text, 'en', targetLang, genre), stream: false, options: { temperature: 0.4, num_predict: 1024 } }),
+            body: JSON.stringify({ model, prompt: buildSingleTranslationPrompt(s.text, 'en', targetLang, genre), stream: false, think: false, options: { temperature: 0.4, num_predict: 1024 } }),
           });
           if (resp.ok) {
             let r = ((await resp.json()).response || '').trim();

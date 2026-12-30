@@ -13,7 +13,7 @@ import { VlmTranslator } from '@/lib/ocr/vlm-translator';
 import { translateSingleSmart, translateWithFallback } from '@/lib/ai/ai-translate-direct';
 import { clientLogger } from '@/lib/client-logger';
 import { ollamaFetch } from '@/lib/ai/ollama-http';
-import { pickInstalledModel } from '@/lib/ai/ollama-model-name';
+import { autoPickable, pickInstalledModel } from '@/lib/ai/ollama-model-name';
 import { TARGET_LANGUAGES } from '@/lib/translation/target-languages';
 import { isOcrLanguageMissing, isGameTitleText, toOverlayTexts, OCR_OVERLAY_TEXTS_EVENT } from '@/lib/ocr-overlay-payload';
 
@@ -253,7 +253,7 @@ export default function OcrTranslatorPage() {
         const tags = await ollamaFetch('/api/tags', { method: 'GET', timeoutMs: 3000 });
         if (tags.ok) {
           const installed: string[] = ((await tags.json()).models || []).map((m: { name: string }) => m.name);
-          model = pickInstalledModel(installed, ollamaModel) ?? pickInstalledModel(installed, 'translategemma') ?? installed[0] ?? ollamaModel;
+          model = pickInstalledModel(installed, ollamaModel) ?? pickInstalledModel(installed, 'translategemma') ?? autoPickable(installed)[0] ?? ollamaModel;
         }
         const ollamaResponse = await ollamaFetch('/api/chat', {
           method: 'POST',

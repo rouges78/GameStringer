@@ -6,14 +6,13 @@ import { type GameGenre } from './genre-prompts';
 import { clientLogger } from '@/lib/client-logger';
 import { ollamaFetch } from './ollama-http';
 import { buildOllamaOptions } from './ollama-options';
-import { pickInstalledModel } from './ollama-model-name';
+import { autoPickable, pickInstalledModel } from './ollama-model-name';
 import { httpPostJson } from './http-proxy';
 import { isTauri } from '@/lib/tauri-api';
 import { providerUrl } from './provider-endpoints';
 
 // Extracted modules
 import {
-  LANG_NAMES,
   NLLB_LANG_MAP,
   LANG_TO_CODE,
   PROVIDER_LABELS,
@@ -1054,164 +1053,6 @@ async function translateWithTranslateGemma(
   }
 }
 
-
-/** HY-MT1.5 (Tencent) — via Ollama, #1 WMT25, batte Google Translate in 30/31 lingue */
-async function translateWithHYMT(
-  _apiKey: string,
-  opts: TranslateOptions
-): Promise<string[]> {
-  const srcCode = opts.sourceLanguage || 'en';
-  const tgtCode = opts.targetLanguage || 'it';
-  const srcLang = LANG_NAMES[srcCode] || srcCode;
-  const tgtLang = LANG_NAMES[tgtCode] || tgtCode;
-
-  // Auto-detect miglior modello HY-MT disponibile (7B > 1.8B)
-  let modelName = '';
-  try {
-    const tagsRes = await ollamaFetch('/api/tags', { method: 'GET', timeoutMs: 3000 });
-    if (!tagsRes.ok) throw new Error('Ollama non raggiungibile');
-    const tagsData = await tagsRes.json();
-    const available = (tagsData.models || []).map((m: { name: string }) => m.name);
-    const prefer = [
-      (n: string) => n.includes('hy-mt') && n.includes('abliterated') && n.includes('7b'),
-      (n: string) => n.includes('hy-mt') && n.includes('7b'),
-      (n: string) => n.includes('hy-mt') && n.includes('abliterated'),
-      (n: string) => n.includes('hy-mt'),
-      (n: string) => n.includes('hunyuan') && n.includes('mt'),
-    ];
-    for (const check of prefer) {
-      const found = available.find(check);
-      if (found) { modelName = found; break; }
-    }
-    if (!modelName) {
-      blockProvider('hymt'); // Modello mancante → blocco permanente
-      throw new Error('HY-MT1.5 non installato. Vai in Settings → Ollama e premi Pull su HY-MT');
-    }
-  } catch (err: unknown) {
-    blockProvider('hymt', false, 'Ollama non raggiungibile'); // → cooldown, con la causa vera
-    throw err;
-  }
-
-  clientLogger.debug(`[HY-MT] Usando modello: ${modelName} (${srcLang} → ${tgtLang})`);
-
-  // Una richiesta per stringa, quattro alla volta: quanti sono gli slot con cui
-  // avviamo Ollama (`OLLAMA_PARALLEL_SLOTS`). Con uno slot solo le richieste in
-  // più aspettano in coda senza danno (misurato il 13/11/2026).
-  const CONCURRENCY = 4;
-  const results: string[] = new Array(opts.texts.length).fill('');
-
-  // Prompt base per contesto videogioco
-  const systemPrompt = `You are a professional video game translator. Translate the source text from ${srcLang} to ${tgtLang}.
-Rules:
-- This text is from a video game (menus, dialogues, items, UI).
-- Output ONLY the translation, nothing else.
-- Keep the same length, tone, and capitalization style.
-- Do NOT add punctuation that was not in the original.
-- Do NOT add explanations or notes.
-- PRESERVE ALL HTML/XML tags exactly as they appear: <b>, </>, <i>, </i>, <br>, etc. Copy them character-by-character.
-- PRESERVE placeholders like {0}, {name}, %s, %d, ID_INTERACT, ID_RUN, ID_CROUCH exactly as-is.
-- For game UI terms: "Resume" = resume/continue play (not CV), "Hold" = hold button, "Run" = run/sprint, "Select" = select/choose.`;
-
-  // Pre-processing: proteggi tag HTML/XML con placeholder prima di inviare al LLM
-  const TAG_REGEX = /<\/?[a-zA-Z][^>]*\/?>/g;  // Standard HTML tags
-  const UNREAL_CLOSE_REGEX = /<\/>/g;           // Unreal rich text close tag
-  const protectTags = (text: string): { cleaned: string; tags: Map<string, string> } => {
-    const tags = new Map<string, string>();
-    let counter = 0;
-    // Prima proteggi tag standard HTML/XML
-    let cleaned = text.replace(TAG_REGEX, (match) => {
-      const placeholder = `[[T${counter}]]`;
-      tags.set(placeholder, match);
-      counter++;
-      return placeholder;
-    });
-    // Poi proteggi </> di Unreal (non catturato dal regex standard)
-    cleaned = cleaned.replace(UNREAL_CLOSE_REGEX, () => {
-      const placeholder = `[[T${counter}]]`;
-      tags.set(placeholder, '</>');
-      counter++;
-      return placeholder;
-    });
-    return { cleaned, tags };
-  };
-  const restoreTags = (text: string, tags: Map<string, string>): string => {
-    let result = text;
-    for (const [placeholder, original] of tags) {
-      result = result.replace(placeholder, original);
-    }
-    return result;
-  };
-
-  // Post-processing: correggi typos comuni del LLM
-  const fixCommonTypos = (text: string): string => {
-    return text
-      .replace(/\bSOIO\b/g, 'SONO')
-      .replace(/\bsoio\b/g, 'sono')
-      .replace(/\bperchè\b/g, 'perché')
-      .replace(/\bPERCHÈ\b/g, 'PERCHÉ')
-      .replace(/\bpò\b/g, 'po\'')
-      .replace(/\bquà\b/g, 'qua')
-      .replace(/\bsù\b/g, 'su')
-      .replace(/\bfà\b/g, 'fa');
-  };
-
-  const translateOne = async (text: string, index: number): Promise<void> => {
-    try {
-      // Proteggi tag HTML prima dell'invio
-      TAG_REGEX.lastIndex = 0; // Reset regex state prima di test()
-      const hasTags = TAG_REGEX.test(text) || text.includes('</>');
-      TAG_REGEX.lastIndex = 0; // Reset dopo test() per protectTags
-      const { cleaned: inputText, tags } = hasTags ? protectTags(text) : { cleaned: text, tags: new Map<string, string>() };
-
-      // Scala num_predict in base alla lunghezza del testo
-      const numPredict = Math.max(500, Math.min(2000, text.length * 3));
-
-      const res = await ollamaFetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: modelName,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: inputText },
-          ],
-          stream: false,
-          options: { ...buildOllamaOptions({ temperature: 0.1 }), num_predict: numPredict },
-        }),
-        timeoutMs: 90000,
-      });
-      if (!res.ok) throw new Error(`HY-MT ${res.status}`);
-      const data = await res.json();
-      let translated = data?.message?.content?.trim() || '';
-      // Rimuovi eventuali prefissi come "Translation:" o virgolette
-      translated = translated.replace(/^(Translation|Traduzione|Output)\s*:\s*/i, '');
-      translated = translated.replace(/^["']|["']$/g, '');
-      // Post-processing: rimuovi punti aggiunti dal modello su stringhe corte senza punto originale
-      if (text.length < 30 && !text.endsWith('.') && translated.endsWith('.')) {
-        translated = translated.slice(0, -1);
-      }
-      // Ripristina tag HTML protetti
-      if (hasTags) {
-        translated = restoreTags(translated, tags);
-      }
-      // Correggi typos comuni
-      translated = fixCommonTypos(translated);
-      results[index] = translated || text;
-    } catch {
-      results[index] = text; // Fallback: testo originale
-    }
-  };
-
-  // Esegui in batch paralleli di CONCURRENCY
-  for (let i = 0; i < opts.texts.length; i += CONCURRENCY) {
-    const batch = opts.texts.slice(i, i + CONCURRENCY);
-    await Promise.all(batch.map((text, j) => translateOne(text, i + j)));
-  }
-
-  clientLogger.debug(`[HY-MT] Completate ${results.length} traduzioni (es: "${opts.texts[0]}" → "${results[0]}")`);
-  return results;
-}
-
 /** LM Studio — server locale OpenAI-compatible, qualsiasi modello GGUF (http://localhost:1234) */
 async function translateWithLMStudio(
   _apiKey: string,
@@ -1433,9 +1274,10 @@ export function pickOllamaModel(available: string[], preferred?: string): string
     if (match) return match;
   }
   const NOT_FOR_TEXT = /llava|bakllava|moondream|vision|embed|minilm|bge-|clip/i;
-  const textModels = available.filter(n => !NOT_FOR_TEXT.test(n));
+  const allowed = autoPickable(available);
+  const textModels = allowed.filter(n => !NOT_FOR_TEXT.test(n));
   const specialized = textModels.find(n => n.includes('tower') || n.includes('aya') || n.includes('qwen') || n.includes('llama3'));
-  return specialized || textModels[0] || available[0];
+  return specialized || textModels[0] || allowed[0] || '';
 }
 
 /** Ollama Generico — qualsiasi modello installato in Ollama (llama3, mistral, towerinstruct, qwen, ecc.) */
@@ -1458,6 +1300,7 @@ async function translateWithOllamaGeneric(
     if (available.length === 0) throw new Error('Nessun modello Ollama installato');
 
     selectedModel = pickOllamaModel(available, preferredModel);
+    if (!selectedModel) throw new Error('Nessun modello Ollama utilizzabile: scarica gemma4:e4b');
   } catch (err: unknown) {
     blockProvider('ollama', false); // Cooldown
     throw err;
@@ -1556,7 +1399,7 @@ ${opts.context ? `\nContext: ${opts.context}` : ''}`;
           stream: false,
           // I modelli che ragionano (qwen3.5) spendono tutto num_predict nel
           // ragionamento e rispondono vuoto: la stringa torna invariata e la
-          // catena scivola su HY-MT. I modelli che non ragionano lo ignorano.
+          // catena scivola sul provider dopo. I modelli che non ragionano lo ignorano.
           think: false,
           options: { ...buildOllamaOptions({ temperature: 0.1 }), num_predict: Math.max(256, inputText.length * 3) },
         }),
@@ -1872,7 +1715,6 @@ const PROVIDER_MAP: Record<string, {
   mymemory: { getKey: () => 'free', fn: translateWithMyMemory, isBlocked: () => isProviderBlocked('mymemory'), needsKey: false },
   lingva: { getKey: () => 'free', fn: translateWithLingva, isBlocked: () => isProviderBlocked('lingva'), needsKey: false },
   translategemma: { getKey: () => 'free', fn: translateWithTranslateGemma, isBlocked: () => isProviderBlocked('translategemma'), needsKey: false },
-  hymt: { getKey: () => 'free', fn: translateWithHYMT, isBlocked: () => isProviderBlocked('hymt'), needsKey: false },
   ollama: { getKey: () => 'free', fn: translateWithOllamaGeneric, isBlocked: () => isProviderBlocked('ollama'), needsKey: false },
   lmstudio: { getKey: () => 'free', fn: translateWithLMStudio, isBlocked: () => isProviderBlocked('lmstudio'), needsKey: false },
   modelwiz: { getKey: (k) => k.modelwiz || 'free', fn: translateWithModelWiz, isBlocked: () => isProviderBlocked('modelwiz'), needsKey: false },
@@ -1918,17 +1760,17 @@ export async function checkChainRequirements(presetId: ChainPreset): Promise<Pro
           const idx = preset.providers.indexOf(prov);
           const hasModel = prov === 'translategemma'
             ? installedModels.some((m: string) => m.includes('translategemma'))
-            : installedModels.some((m: string) => m.includes('hy-mt') || m.includes('hunyuan'));
+            : pickOllamaModel(installedModels) !== '';
           if (!hasModel) {
             warnings.push({
               provider: prov,
               label: PROVIDER_LABELS[prov] || prov,
               issue: 'ollama_no_model',
               severity: idx === 0 ? 'critical' : 'warning',
-              message: `Modello ${prov === 'translategemma' ? 'translategemma' : 'HY-MT1.5'} non installato in Ollama`,
+              message: `Modello ${prov === 'translategemma' ? 'translategemma' : 'di testo'} non installato in Ollama`,
               fixSteps: [
                 'Vai in Settings → Ollama Manager',
-                `Premi "Pull" su ${prov === 'translategemma' ? 'translategemma' : 'HY-MT 1.5 7B (consigliato) o 1.8B'}`,
+                `Premi "Pull" su ${prov === 'translategemma' ? 'translategemma' : 'Gemma 4 E4B'}`,
                 'Attendi il download (~2-4 GB)',
               ],
               links: [
@@ -1954,7 +1796,7 @@ export async function checkChainRequirements(presetId: ChainPreset): Promise<Pro
           fixSteps: [
             '1. Installa Ollama da ollama.com',
             '2. Avvia Ollama (icona nel system tray)',
-            `3. Scarica il modello: ollama pull ${prov === 'translategemma' ? 'translategemma' : 'ali6parmak/hy-mt1.5:1.8b'}`,
+            `3. Scarica il modello: ollama pull ${prov === 'translategemma' ? 'translategemma' : 'gemma4:e4b'}`,
           ],
           links: [
             { label: 'Scarica Ollama', url: 'https://ollama.com/download' },
@@ -2163,7 +2005,7 @@ async function translateRemaining(
   // Riordina: API web veloci prima dei modelli locali lenti
   if (preferWebApis) {
     const WEB_APIS = new Set(['mymemory', 'lingva']);
-    const LOCAL_SLOW = new Set(['hymt', 'translategemma', 'ollama']);
+    const LOCAL_SLOW = new Set(['translategemma', 'ollama']);
     providers.sort((a, b) => {
       const aWeb = WEB_APIS.has(a.name) ? 0 : LOCAL_SLOW.has(a.name) ? 2 : 1;
       const bWeb = WEB_APIS.has(b.name) ? 0 : LOCAL_SLOW.has(b.name) ? 2 : 1;

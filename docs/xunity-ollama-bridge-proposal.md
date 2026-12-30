@@ -123,12 +123,12 @@ Registrare il comando in `main.rs`: `commands::xunity_bridge::start_xunity_bridg
 ## Integrazione nel flusso "String it!" (Unity)
 1. `install_unity_autotranslator` (già esistente) — installa BepInEx + XUnity + font cirillici.
 2. Scrivere `Config.ini` con `Endpoint=CustomTranslate` e `Url=http://127.0.0.1:48920/translate`.
-3. `start_xunity_bridge(model = "huihui_ai/hy-mt1.5-abliterated:1.8b")`.
+3. `start_xunity_bridge(model = "gemma4:e4b")`.
 4. Avviare il **gioco vero** (ora che il bug di `find_executables_in_folder` è corretto).
 5. L'utente gioca → traduzione live in russo, ogni stringa tradotta una volta e cachata.
 
 ## Caveat
-- **Latenza**: Ollama è lento per-stringa → usa un modello veloce (HY-MT 1.8B) e la cache.
+- **Latenza**: Ollama è lento per-stringa → usa un modello veloce (Gemma 4 E4B) e la cache.
   XUnity di suo throttla e non richiede due volte la stessa stringa (tiene il suo file di
   traduzione), quindi il costo si paga una volta.
 - **Concorrenza**: `tiny_http` serve le richieste in sequenza; per Unity va bene. Se serve,
